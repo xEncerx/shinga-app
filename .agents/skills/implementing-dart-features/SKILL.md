@@ -26,10 +26,13 @@ material ambiguity, and ask none when no material ambiguity remains.
 | Feature implementer | Verifies relevant repository evidence, implements the approved plan, adds tests, and validates an exact candidate |
 | Feature reviewer | Independently derives expected behavior, verifies relevant evidence and the candidate without editing, and returns an acceptance verdict |
 
-Use a general-purpose subagent for both delegated roles. Start a fresh implementer and a fresh
-reviewer for the first candidate produced from an approved architecture. Resume those contexts
-for localized rework under the rules below. Start fresh contexts again when the contract or
-architecture changes, ownership is replaced, or review independence is compromised.
+When the OpenCode project configuration exposes `dart-feature-implementer` and
+`dart-feature-reviewer`, use those subagents for the delegated roles. In environments without
+those local adapters, use fresh general-purpose subagents and reproduce the role boundaries from
+this skill explicitly; disclose that fallback in the handoff. Start a fresh implementer and a
+fresh reviewer for the first candidate produced from an approved architecture. Resume those
+contexts for localized rework under the rules below. Start fresh contexts again when the contract
+or architecture changes, ownership is replaced, or review independence is compromised.
 
 An **architectural candidate** is a sequence of implementation revisions that share the same
 approved contract, architecture, implementation strategy, state ownership, public contracts,
@@ -59,23 +62,29 @@ run an analyzer or complete test suite merely to prepare the plan.
    relevant untracked paths, and pre-existing changes. For a pre-dirty file inside the causal
    neighborhood, retain enough source-linked baseline evidence to attribute later edits. Do not
    copy unrelated whole-repository diffs into handoffs.
-3. Inspect only the feature's bounded causal neighborhood: existing behavior, direct integration
+3. Inspect the feature's bounded causal neighborhood: existing behavior, direct integration
    points, direct callers and dependencies, state ownership, persistence, relevant platform
    implementations, existing tests, and one or two canonical analogous features.
-4. Search for existing utilities, extensions, constructors, factories, widgets, design-system
+4. For every public, serialized, versioned, generated, persisted, or cross-boundary contract that
+   may change, inventory all production producers, consumers, implementations, registries,
+   derived representations, alternate entrypoints, and predecessor or fallback paths across the
+   workspace. Classify every discovered edge as in scope, unaffected with evidence, or an
+   explicit external limitation. This impact inventory closes the causal neighborhood; a fixed
+   number of sibling files does not.
+5. Search for existing utilities, extensions, constructors, factories, widgets, design-system
    components, test fixtures, and architectural patterns that may be reused. Expand beyond the
    causal neighborhood only for a named ambiguity, contradiction, or material risk. Do not
    conduct an unrelated whole-repository audit or reconstruct line-level implementation details.
-5. Rewrite the request as observable behavior: actors, triggers, inputs, outputs, state
+6. Rewrite the request as observable behavior: actors, triggers, inputs, outputs, state
    transitions, errors, empty states, permissions, persistence, and platform-specific behavior.
-6. Identify ambiguities that can materially alter user-visible behavior, architecture, scope,
+7. Identify ambiguities that can materially alter user-visible behavior, architecture, scope,
    compatibility, security, migration, or acceptance. Ask the user focused questions, preferably
    grouped by topic.
-7. Repeat investigation and questioning until no material ambiguity remains. There is no
+8. Repeat investigation and questioning until no material ambiguity remains. There is no
    arbitrary question limit. Do not ask the user for facts that can be established from the
    repository, and do not prolong discovery with preference questions that cannot affect the
    implementation.
-8. Record non-blocking assumptions explicitly. Never silently invent a product decision.
+9. Record non-blocking assumptions explicitly. Never silently invent a product decision.
 
 Stop discovery when repository evidence is sufficient to state observable acceptance criteria,
 affected architectural responsibilities, primary integration points, material risks, validation
@@ -89,10 +98,11 @@ Produce a **Feature Dossier** containing:
 - user and system scenarios;
 - observable acceptance criteria;
 - input boundaries, loading, empty, success, partial-success, and failure behavior;
-- state ownership, persistence, lifecycle, and concurrency expectations when relevant;
+- observable state lifetime, persistence, lifecycle, and concurrency expectations when relevant;
 - supported platforms, responsive behavior, accessibility, and localization when relevant;
 - security, privacy, authorization, and trust-boundary requirements when relevant;
 - compatibility, migration, rollout, and dependency constraints;
+- contract consistency, scale, resource-budget, and clean-checkout expectations when relevant;
 - explicit non-goals and allowed scope;
 - unresolved assumptions, if any, with their proposed defaults;
 - runtime acceptance scenarios for user-facing UI.
@@ -106,6 +116,8 @@ prompts. It is a handoff, not a new repository file. Include only:
 - the implementation baseline and relevant pre-existing changes;
 - relevant paths, public symbols, integration points, and state owners;
 - direct callers and dependencies that bound the causal neighborhood;
+- the change-impact inventory for affected contracts, including alternate entrypoints, generated
+  copies, and all current production implementations;
 - one or two canonical sibling implementations and existing test patterns;
 - applicable repository constraints, generators, and validation commands;
 - source locations for every material factual claim;
@@ -127,9 +139,13 @@ Create an **Implementation Plan** from the Feature Dossier and Repository Eviden
 - existing components and utilities expected to be reused;
 - data flow, state transitions, and ownership;
 - public contracts, persistence schemas, migrations, and integration points;
+- a Contract Authority Map for affected cross-boundary concepts;
+- a Representation And Allocation Ledger for materially transformed or retained data;
+- lifecycle ownership tables and end-to-end error matrices when applicable;
 - error handling and cleanup behavior;
-- a behavior-oriented test matrix;
+- one living Acceptance Evidence Matrix with production entrypoints and independent oracles;
 - generated-code and localization steps;
+- a candidate manifest covering tracked, untracked, ignored, and generated production inputs;
 - any new dependency, platform permission, build-system, or configuration change;
 - an ordered implementation sequence;
 - a command ledger plan containing the exact final commands, separately required suites,
@@ -138,6 +154,29 @@ Create an **Implementation Plan** from the Feature Dossier and Repository Eviden
 
 Keep the plan architectural and outcome-oriented. Do not prescribe line-by-line code or prevent
 the implementer from adapting local details to repository evidence.
+
+The **Contract Authority Map** names the single manually maintained owner of each affected
+version, schema, serialized value, identifier, limit, policy, and cross-package model. It lists
+derived representations, their generation or parity mechanism, and every production consumer.
+Values that are valid only as a coherent tuple must not remain independently selectable.
+
+The **Representation And Allocation Ledger** is required when data is copied, normalized,
+serialized, decoded, generated, retained, transferred, or transformed across a boundary. For each
+material representation, record its origin, trust level, semantic purpose, owner, mutability,
+lifetime, proportional allocations, hard limits, terminal consumer, and why the preceding
+representation cannot be reused. Keep this ledger proportional to the risk; do not inventory
+scalar locals or aliases that create no new object, authority, ownership, or work.
+
+The **candidate manifest** identifies every source and generated artifact required to analyze,
+test, build, or run the candidate from a clean checkout. A production dependency on an ignored or
+untracked local artifact is invalid unless the approved build flow deterministically materializes
+it before every consumer command.
+
+Scale these artifacts to the feature's actual boundary risk. A low-risk change with no affected
+public, serialized, persisted, generated, security, concurrency, dependency, or platform contract
+may record a map or ledger as a short `not applicable` statement with evidence. Do not create
+ceremonial tables for scalar locals or unchanged boundaries, but never omit an applicable artifact
+because the diff is small.
 
 Present the Feature Dossier and Implementation Plan to the user and wait for explicit approval.
 The original request to implement the feature is not plan approval. Highlight dependencies,
@@ -149,12 +188,14 @@ or stale evidence to an implementer.
 
 ## Stage 3: Implementation Candidate
 
-Start a fresh general-purpose subagent for the first implementation of an approved architectural
-candidate and assign it the **Feature Implementer** role. Give it:
+Start a fresh Feature Implementer subagent selected under the Roles section for the first
+implementation of an approved architectural candidate. Give it:
 
 - the approved Feature Dossier;
 - the approved Implementation Plan;
 - the Repository Evidence Brief and its freshness assumptions;
+- the Contract Authority Map, Representation And Allocation Ledger, applicable lifecycle tables,
+  error matrices, and candidate manifest;
 - repository constraints and applicable project skills;
 - the allowed scope and explicit non-goals;
 - the implementation baseline and known unrelated worktree changes;
@@ -169,17 +210,26 @@ The implementer must:
    direct callers, and integration points it will change or rely on. Inspect the cited canonical
    sibling and relevant existing tests. Do not repeat broad discovery unless evidence is stale,
    incomplete, contradicted by source, or insufficient for a demonstrated risk.
-3. Build a test matrix from the acceptance criteria and relevant risks before production edits.
-4. Implement the complete approved feature, including tests, dependency injection,
+3. Verify the affected-contract impact inventory across all producers, consumers, current
+   implementations, alternate entrypoints, and generated or derived copies. Stop with
+   `PLAN_CONFLICT` if the approved ownership or causal boundary is incomplete.
+4. Verify and refine the approved Acceptance Evidence Matrix before production edits. For each
+   material row, identify the production entrypoint, oracle, and realistic regression it must
+   detect. Maintain this as the single test-evidence artifact; do not create a parallel matrix.
+5. Implement the complete approved feature, including tests, dependency injection,
    localization, accessibility, migrations, platform configuration, documentation, and generated
    code where required by the contract or repository.
-5. Preserve unrelated changes and avoid opportunistic refactoring. Report adjacent defects or
+6. Preserve unrelated changes and avoid opportunistic refactoring. Report adjacent defects or
    cleanup opportunities instead of silently expanding scope.
-6. Keep public API and dependency additions minimal. Do not add a dependency, schema change,
+7. Keep public API and dependency additions minimal. Do not add a dependency, schema change,
    permission, or public contract that was not approved.
-7. Follow the repository's architecture and established patterns unless the approved plan
+8. Follow the repository's architecture and established patterns unless the approved plan
    explicitly changes them.
-8. Run the implementation validation gates under the command protocol below.
+9. Before final validation, audit the implemented authority and dataflow against the approved
+   maps. Remove unjustified representations, copies, traversals, wrappers, fields, fallback paths,
+   and independently mutable contract facts. Update the maps for evidence-backed local details
+   that preserve the approved architecture.
+10. Run the implementation validation gates under the command protocol below.
 
 The implementer may adjust local implementation details when repository evidence supports the
 same approved behavior and architecture. It must stop and return `PLAN_CONFLICT` when evidence
@@ -219,9 +269,58 @@ or architectural boundaries, not every internal collaborator. A test must be cap
 for a meaningful regression. Never weaken, delete, skip, or broadly rewrite an existing test only
 to obtain green output.
 
+For each material test, name the realistic regression it detects. A round trip whose expectation
+is produced by the same implementation, a generated expectation derived from the same authority,
+a literal compared only with its production copy, or an assertion that execution merely did not
+throw is not sufficient contract evidence by itself. Use an independent golden, negative corpus,
+reference behavior, externally observable state transition, or separately owned contract as the
+oracle where the risk requires independence. An independent golden must come from an external or
+versioned contract, an independently authored corpus, or a separately implemented reference; a
+fixture generated from the implementation under test and frozen in the same change is not
+independent evidence by itself.
+
+When multiple production implementations claim the same observable interface semantics, apply a
+shared conformance corpus to all of them. Integration coverage must enter through the production
+composition path unless the test explicitly targets a lower boundary. For hard resource limits,
+prove rejection before the component's first additional proportional full-content copy, encoding,
+materialization, or unbounded traversal, not only the final error after a complete intermediate
+buffer has already been created. Caller-owned input may already exist; the component is responsible
+for the work and representations it creates or controls.
+
 ### Implementation Quality
 
 Prefer the smallest design that cleanly owns the approved behavior.
+
+Every semantic contract and retained representation must have one justified owner. A new
+representation is justified only when it has a distinct required trust level, mutability boundary,
+snapshot guarantee, process or serialization boundary, terminal consumer, or lifetime. A copy
+made only because another layer also wants to validate, normalize, wrap, count, or expose the same
+semantic value is not independent ownership.
+
+- Validate and take immutable ownership once at the actual boundary. Reuse the owned value through
+  trusted internal stages instead of defensively copying at every constructor, getter, or adapter.
+- Do not retain source and derived forms together unless both have distinct current consumers or
+  independently required lifetimes. Ephemeral encoder collections do not need immutable wrappers
+  when they never escape before the next owner consumes them.
+- Do not create a canonicalized, encoded, decoded, or copied graph merely to discard it after
+  validation. Validation-only APIs should not materialize unused outputs, and canonical outputs
+  should be passed to their consumer rather than recomputed.
+- Apply hard limits before the component's first potentially over-limit additional proportional
+  copy, encoding, materialization, or unbounded traversal. Include aggregate work, diagnostic
+  growth, repeated scans, and nested fan-out; a final size check does not bound earlier CPU or
+  memory. Do not claim control over caller-owned input that was materialized before the boundary.
+- The representation validated at a trust boundary must be the representation consumed. Any later
+  transformation requires an explicit owner and evidence that it preserves the validated
+  semantics and limits.
+- Correlated identities, versions, policies, and implementations must be constructed as one
+  coherent selection. Do not accept combinations that downstream code must rediscover or reject.
+- Public normalized or validated types must make invalid states unconstructible in every build
+  mode. An `assert` is not runtime boundary validation.
+- Compatibility, fallback, facade, and future-facing surface requires a shipped, persisted, or
+  external consumer. Tests, comments, examples, and hypothetical future work are not consumer
+  evidence.
+- Every error mapping branch and marker must have a reachable producer, one translation owner, a
+  stable safe output, and no parallel raw-error channel.
 
 - Reuse an existing canonical utility or component instead of creating a local duplicate.
 - Do not add speculative APIs, wrappers, configuration, extension points, or abstractions for
@@ -235,8 +334,9 @@ Prefer the smallest design that cleanly owns the approved behavior.
   generalize coincidentally similar lines, and do not duplicate the same rule across files when a
   focused shared function, extension, constructor, or factory is the clearer owner.
 - Keep feature-specific code within the feature unless it has a demonstrated cross-feature owner.
-- Maintain one source of truth for state. Avoid shadow state, temporal-coupling flags, and fields
-  that can desynchronize from the resource they represent.
+- Maintain one source of truth for state, contracts, limits, and identities. Avoid shadow state,
+  temporal-coupling flags, and fields that can desynchronize from the resource or authority they
+  represent.
 - Avoid broad catches, silent fallback values, unexplained force casts, mutable aliasing, and
   cleanup that depends on a success-only path.
 - Do not hand-edit generated files.
@@ -278,7 +378,9 @@ test, generated, dependency, migration, or configuration change.
 
 For the final implementation candidate, run these gates sequentially and fail fast:
 
-1. Run required localization, source generation, schema, or migration commands.
+1. Verify the candidate manifest and run required localization, source generation, schema, or
+   migration commands. Confirm that every required production artifact is present under its
+   approved tracked-output or deterministic pre-consumer policy.
 2. Format all hand-written Dart files changed by the implementer.
 3. Run the repository analyzer once.
 4. Run the complete applicable test suite once. Workspace packages, integration tests, platform
@@ -314,7 +416,9 @@ The implementer returns exactly one status:
 The report includes:
 
 - changed and created files, including overlap with pre-existing changes;
+- the final candidate manifest and any generated or ignored production dependencies;
 - implemented acceptance criteria;
+- the final authority, representation, lifecycle, and error evidence required by the plan;
 - tests added or changed and the behaviors they prove;
 - generator, format, analyzer, test, and runtime commands with compact results;
 - plan deviations that did not change the approved contract;
@@ -325,27 +429,41 @@ acceptance.
 
 ## Stage 4: Independent Acceptance
 
-Start a new general-purpose subagent in a fresh context for the first review of each architectural
-candidate and assign it the **Feature Reviewer** role. Resume that reviewer for localized rework
-within the same architectural candidate. Start a fresh reviewer only under the routing rules
-below. Brief each fresh reviewer in two steps within that reviewer's context so implementation
-evidence cannot anchor its expectations.
+Start a new Feature Reviewer subagent selected under the Roles section in a fresh context for the
+first review of each architectural candidate. Resume that reviewer for localized rework within the
+same architectural candidate. Start a fresh reviewer only under the routing rules below. Brief each
+fresh reviewer in two steps within that reviewer's context so implementation evidence cannot anchor
+its expectations.
 
 First give the reviewer only:
 
 - the original feature goal;
 - the approved Feature Dossier, acceptance criteria, and non-goals;
+- externally fixed product, repository, dependency, persistence, security, and platform
+  constraints, without implementation ownership choices or the selected strategy;
 - repository constraints and allowed scope.
 
 Require it to derive and record its contract, risk, edge-case, and test-adequacy checklist before
 inspecting changed implementation files, the diff, changed tests, or implementation evidence.
-It may read repository instructions during this step.
+The checklist must include contract authority, representation and allocation, lifecycle, error
+translation, generated-artifact, alternate-entrypoint, and oracle-independence risks when
+applicable. It may read repository instructions during this step. It returns
+`CHECKLIST_READY` with that checklist; this is an intermediate response, not a review verdict.
+The primary retains the returned OpenCode `task_id`; a missing checklist, premature verdict, or
+lost context is an orchestration failure and requires a fresh phase-one reviewer.
 
 Then resume that same reviewer context and give it:
 
 - the Repository Evidence Brief and implementation baseline;
+- the candidate manifest and source-linked neutral repository facts;
 - the changed-file inventory and known unrelated or concurrent worktree changes;
 - the implementation diff and changed tests.
+
+Resume by passing the retained `task_id` and the same reviewer agent type. The implementer's
+Contract Authority Map, Representation And Allocation Ledger, lifecycle reasoning, error matrix,
+and plan rationale are candidate claims, not independent review evidence, and are not included in
+the review handoff. The reviewer reconstructs the applicable maps from source and may compare them
+with repository facts, not with the implementer's preferred explanation.
 
 Do **not** give the reviewer the Implementation Plan, selected design, patch explanation, or the
 implementer's reasoning. The reviewer must derive expected state, edge, failure, security,
@@ -356,7 +474,8 @@ independently enumerates deltas from the baseline instead of trusting the implem
 changed-file list.
 
 The reviewer inspects the changed files, affected public contracts, direct callers, changed tests,
-state owners, one relevant sibling path, and areas required by its risk checklist. It verifies
+state owners, all current production implementations of an affected contract, relevant alternate
+entrypoints and generated representations, and areas required by its risk checklist. It verifies
 brief facts where they affect judgment, but does not repeat broad discovery. Expand beyond the
 causal neighborhood only for a documented contradiction, missing fact, or material risk. Return
 `BLOCKED` when overlapping concurrent edits cannot be attributed safely.
@@ -374,7 +493,10 @@ The reviewer never patches findings. It checks:
 - validation and authorization occur at trust boundaries with the approved fail-open or
   fail-closed behavior;
 - demonstrated hot paths avoid unbounded work, avoidable repeated I/O, and materially wasteful
-  allocations without speculative micro-optimization.
+  allocations without speculative micro-optimization;
+- hard limits reject before the component's first additional over-limit proportional copy,
+  encoding, materialization, or unbounded aggregate work;
+- the representation that was validated is the representation ultimately consumed.
 
 ### Test Adequacy
 
@@ -384,6 +506,10 @@ The reviewer never patches findings. It checks:
 - assertions observe public behavior rather than private structure;
 - mocks do not hide the integration being claimed;
 - tests would fail for realistic regressions and are deterministic;
+- test oracles are independent of the implementation authority where independent evidence is
+  required;
+- integration claims exercise the production composition path and shared contracts have parity
+  coverage across their current implementations;
 - existing tests were not weakened, skipped, or rewritten without a contract reason;
 - coverage gaps are not concealed by a numeric coverage percentage.
 
@@ -399,6 +525,13 @@ The reviewer never patches findings. It checks:
 - feature-local behavior was not prematurely moved into a global core package;
 - no duplicate source of truth, shadow state, broad catch, silent fallback, unexplained cast, or
   success-only cleanup was introduced;
+- every retained copy, transformed representation, wrapper, field, and parallel data path has a
+  distinct necessary owner, consumer, boundary, or lifetime;
+- no validation result is discarded and then recomputed, and no source is transformed after
+  validation without semantic-preservation evidence;
+- public validated types enforce their invariants in release builds, and compatibility surface has
+  concrete consumer evidence;
+- generated production dependencies are complete and reproducible from the candidate manifest;
 - documentation, localization, accessibility, and generated artifacts satisfy repository rules.
 
 Do not demand abstraction solely because two snippets look alike. Recommend a shared function,
@@ -406,11 +539,21 @@ extension, constructor, factory, widget, or service only when it would own the s
 and reduce real duplication. Likewise, do not accept repeated private helpers across files when
 an existing or focused shared owner already expresses that rule.
 
-Review is static acceptance, not a second validation run. Everything sent to the reviewer is
-considered formatted, analyzed, fully tested, generated where required, and runtime-checked where
-required because review starts only after `IMPLEMENTED`. The reviewer never runs formatter,
-analyzer, tests, generators, builds, or runtime scenarios. It judges contract coverage,
-correctness, regression risk, test adequacy, and design from repository evidence and the diff.
+Review is independent acceptance, not a repetition of the implementation validation pipeline.
+Everything sent to the reviewer is considered formatted, analyzed, fully tested, generated where
+required, and runtime-checked where required because review starts only after `IMPLEMENTED`. The
+reviewer never runs a formatter, generator, analyzer, complete test suite, build, or full runtime
+acceptance scenario.
+
+The reviewer may run a minimal read-only adversarial probe when it is needed to falsify a concrete
+high-risk assumption that static inspection and existing independent evidence cannot settle. A
+probe must not modify the worktree, must use only an approved scratch location, must be narrower
+than a required validation suite, and must record its hypothesis, command, observed result, and
+limitations. Obtain tool permission before running a probe, record relevant worktree state before
+and after it, and stop if the subprocess changes source or configuration. This is a protocol
+boundary rather than an operating-system sandbox. A probe is evidence discovery, not a replacement
+validation gate. A missing regression test or defect exposed by a probe returns `REWORK`; an
+unavailable material probe returns `BLOCKED` only when no other evidence can support a verdict.
 
 If inspection finds a blocking issue or missing test, return `REWORK`. The implementer owns every
 resulting code or test change and all required validation reruns before review resumes.
@@ -423,6 +566,11 @@ The reviewer returns exactly one verdict:
   or maintainability finding remains;
 - `REWORK`: implementation changes are required;
 - `BLOCKED`: requirements, evidence, environment, or unrelated failures prevent acceptance.
+
+Every `PASS` includes a traceability table mapping each acceptance criterion and material risk to
+the inspected production path, source evidence, independent test or oracle, any targeted probe,
+and the reviewer's conclusion. Each inapplicable risk needs a concrete reason. The implementer's
+report or a green command ledger is supporting evidence, never proof by itself.
 
 Every `REWORK` finding contains:
 
@@ -532,18 +680,25 @@ areas, tests, validation commands, runtime evidence, and residual limitations.
 | "The implementer can decide the unclear UX" | Ask the user when the choice materially changes behavior |
 | "The plan says to create this helper" | First search for an existing canonical owner and verify the abstraction is useful |
 | "Coverage is high" | Check behavior, boundaries, failures, concurrency, and lifecycle risks |
+| "The data is copied defensively" | Identify the mutable alias, ownership boundary, distinct consumer, or lifetime that requires this copy |
+| "The limit rejects oversized data eventually" | Prove rejection before proportional over-limit allocation and aggregate work |
+| "The round trip is green" | Require an oracle not produced solely by the same encoder, decoder, generator, or copied constant |
+| "This fallback may help future versions" | Require a current shipped, persisted, or external consumer |
+| "The variable makes the stages clearer" | Keep aliases that improve clarity, but reject new objects or authorities without distinct semantics |
 | "The analyzer would catch dead code" | Inspect for speculative APIs, redundant wrappers, duplicate rules, and useless private structure |
 | "Targeted tests passed" | The implementer must run the complete applicable suite before returning `IMPLEMENTED` |
 | "The reviewer can fix this tiny issue" | Return it to the implementer and preserve reviewer independence |
 | "Every patch needs a fresh reviewer" | Resume the independent reviewer for local rework; start fresh for a new architectural candidate |
-| "Independent review must rerun every command" | Validation belongs to the implementer; the reviewer performs static acceptance only |
+| "Independent review must rerun every command" | Validation belongs to the implementer; the reviewer uses only evidence-driven targeted probes |
 | "Many changed lines mean a fresh implementer" | Classify rework by contract and architecture, not diff size |
 | "The commands are independent" | Dart and Flutter toolchain commands never overlap |
 
 Red flags include production edits before approval, hidden assumptions, unapproved dependencies
 or migrations, multiple concurrent writers, implementation by the primary agent, a reviewer
 given the selected design, broad rediscovery without a named gap or risk, a reviewer editing files,
-review started before `IMPLEMENTED`, reviewer-run formatter, analyzer, tests, generators, builds,
-or runtime checks, parallel toolchain commands, hand-edited generated code, tests coupled to
-private details, high coverage used to excuse missing behavior, duplicated semantic rules,
-speculative abstractions, hidden command failures, or completion without `PASS`.
+review started before `IMPLEMENTED`, reviewer-run formatter, analyzer, complete suites, generators,
+builds, or full runtime acceptance, parallel toolchain commands, hand-edited generated code, tests
+coupled to private details, high coverage used to excuse missing behavior, duplicated semantic
+rules or retained representations, post-allocation limits, discarded validation outputs,
+untracked production dependencies, speculative abstractions, hidden command failures, or
+completion without evidence-bearing `PASS`.
