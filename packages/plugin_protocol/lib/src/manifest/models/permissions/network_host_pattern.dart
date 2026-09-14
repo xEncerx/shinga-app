@@ -31,24 +31,6 @@ final class NetworkHostPattern {
     return NetworkHostPattern._(host: host, includeSubdomains: includeSubdomains);
   }
 
-  /// Whether [source] is a supported exact or wildcard host pattern.
-  static bool validate(String source) => tryParse(source) != null;
-
-  /// Whether [requestedHost] is allowed by this pattern.
-  bool matches(String requestedHost) {
-    if (!_isAscii(requestedHost)) {
-      return false;
-    }
-    final normalized = requestedHost.toLowerCase();
-    if (!_isValidHost(normalized) || normalized.contains('*')) {
-      return false;
-    }
-    if (!includeSubdomains) {
-      return normalized == host;
-    }
-    return normalized.length > host.length && normalized.endsWith('.$host');
-  }
-
   static bool _isValidHost(String value) {
     if (value.isEmpty || value.length > _maxHostLength) {
       return false;

@@ -11,7 +11,6 @@ void main() {
       ];
 
       for (final id in validIds) {
-        expect(PluginId.validate(id), isTrue, reason: id);
         expect(PluginId.tryParse(id)?.value, id, reason: id);
       }
     });
@@ -29,7 +28,6 @@ void main() {
       ];
 
       for (final id in invalidIds) {
-        expect(PluginId.validate(id), isFalse, reason: id);
         expect(PluginId.tryParse(id), isNull, reason: id);
       }
     });
@@ -40,9 +38,9 @@ void main() {
       final tooLongSegment = 'com.${List.filled(64, 'a').join()}';
 
       expect(maxLengthId.length, 253);
-      expect(PluginId.validate(maxLengthId), isTrue);
-      expect(PluginId.validate(tooLongId), isFalse);
-      expect(PluginId.validate(tooLongSegment), isFalse);
+      expect(PluginId.tryParse(maxLengthId)?.value, maxLengthId);
+      expect(PluginId.tryParse(tooLongId), isNull);
+      expect(PluginId.tryParse(tooLongSegment), isNull);
     });
 
     test('compares parsed identifiers by value', () {

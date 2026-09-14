@@ -13,7 +13,6 @@ void main() {
       ];
 
       for (final version in validVersions) {
-        expect(PluginVersion.validate(version), isTrue, reason: version);
         expect(PluginVersion.tryParse(version)?.value, version, reason: version);
       }
     });
@@ -33,7 +32,6 @@ void main() {
       ];
 
       for (final version in invalidVersions) {
-        expect(PluginVersion.validate(version), isFalse, reason: version);
         expect(PluginVersion.tryParse(version), isNull, reason: version);
       }
     });

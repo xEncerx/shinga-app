@@ -18,15 +18,14 @@ final class PluginVersion implements Comparable<PluginVersion> {
 
   /// Creates a plugin version when [source] is valid SemVer.
   static PluginVersion? tryParse(String source) {
-    if (!validate(source)) {
+    if (!_isValid(source)) {
       return null;
     }
 
     return PluginVersion._(source);
   }
 
-  /// Whether [source] follows Semantic Versioning 2.0.0.
-  static bool validate(String source) {
+  static bool _isValid(String source) {
     final match = _pattern.firstMatch(source);
     if (match == null) {
       return false;

@@ -1,4 +1,3 @@
-import 'package:characters/characters.dart';
 import 'package:plugin_protocol/src/common/common.dart';
 import 'package:plugin_protocol/src/localization/localization.dart';
 import 'package:plugin_protocol/src/manifest/models/models.dart';
@@ -9,7 +8,7 @@ typedef _CommonSettingFields = ({
   LocalizedText? label,
   bool required,
 });
-typedef _DecodedOptions = ({List<PluginSettingOption> options, Set<String> values});
+typedef _DecodedOptions = ({bool isValid, List<PluginSettingOption> options});
 
 const Set<String> _commonFields = {'description', 'id', 'label', 'required', 'type'};
 const Set<String> _defaultFields = {..._commonFields, 'defaultValue'};
@@ -27,7 +26,6 @@ const DiagnosticCode _duplicateOptionValueCode = 'manifest.setting.option.value.
 const DiagnosticCode _defaultNotInOptionsCode = 'manifest.setting.default.not_in_options';
 const DiagnosticCode _duplicateDefaultValueCode = 'manifest.setting.default.duplicate';
 const DiagnosticCode _descriptionTooLongCode = 'manifest.setting.description.too_long';
-const int _maxDescriptionCharacters = 4000;
 
 /// Decodes one plugin setting definition and reports all malformed fields.
 PluginSettingDefinition? decodePluginSettingDefinition(
@@ -35,14 +33,8 @@ PluginSettingDefinition? decodePluginSettingDefinition(
   DiagnosticCollector diagnostics,
 ) {
   final initialDiagnosticCount = diagnostics.diagnostics.length;
-  final valueReader = JsonObjectReader(
-    value: reader.value,
-    path: reader.path,
-    diagnostics: diagnostics,
-  );
-
-  final id = valueReader.requiredString('id');
-  if (id != null && id.trim().isEmpty) {
+  final id = reader.requiredString('id');
+  if (id != null && !PluginSettingDefinition.hasValidId(id)) {
     diagnostics.error(
       code: _emptyIdCode,
       path: reader.path.field('id'),
@@ -50,10 +42,10 @@ PluginSettingDefinition? decodePluginSettingDefinition(
     );
   }
 
-  final labelReader = valueReader.requiredObject('label');
+  final labelReader = reader.requiredObject('label');
   final label = labelReader == null ? null : decodeLocalizedText(labelReader, diagnostics);
-  final description = _decodeDescription(valueReader, diagnostics);
-  final required = valueReader.optionalBool('required') ?? false;
+  final description = _decodeDescription(reader, diagnostics);
+  final required = reader.optionalBool('required') ?? false;
   final common = (
     id: id,
     label: label,
@@ -61,16 +53,16 @@ PluginSettingDefinition? decodePluginSettingDefinition(
     description: description,
   );
 
-  final type = valueReader.requiredString('type');
+  final type = reader.requiredString('type');
   final setting = switch (type) {
-    'text' => _decodeText(valueReader, common),
-    'secret' => _decodeSecret(valueReader, common, diagnostics),
-    'boolean' => _decodeBoolean(valueReader, common),
-    'num' => _decodeNumber(valueReader, common, diagnostics),
-    'select' => _decodeSelect(valueReader, common, diagnostics),
-    'multiSelect' => _decodeMultiSelect(valueReader, common, diagnostics),
-    null => _reportUnknownFields(valueReader),
-    _ => _reportUnknownType(valueReader, diagnostics, type),
+    'text' => _decodeText(reader, common),
+    'secret' => _decodeSecret(reader, common, diagnostics),
+    'boolean' => _decodeBoolean(reader, common),
+    'num' => _decodeNumber(reader, common, diagnostics),
+    'select' => _decodeSelect(reader, common, diagnostics),
+    'multiSelect' => _decodeMultiSelect(reader, common, diagnostics),
+    null => _reportUnknownFields(reader),
+    _ => _reportUnknownType(reader, diagnostics, type),
   };
 
   if (diagnostics.hasErrorsSince(initialDiagnosticCount)) {
@@ -86,14 +78,13 @@ TextPluginSettingDefinition? _decodeText(
   final defaultValue = reader.optionalString('defaultValue');
   reader.reportUnknownFields(_defaultFields);
 
-  final id = common.id;
-  final label = common.label;
-  if (id == null || label == null) {
+  final validatedCommon = _validatedCommon(common);
+  if (validatedCommon == null) {
     return null;
   }
   return TextPluginSettingDefinition(
-    id: id,
-    label: label,
+    id: validatedCommon.id,
+    label: validatedCommon.label,
     required: common.required,
     defaultValue: defaultValue,
     description: common.description,
@@ -114,14 +105,13 @@ SecretPluginSettingDefinition? _decodeSecret(
   }
   reader.reportUnknownFields(_defaultFields);
 
-  final id = common.id;
-  final label = common.label;
-  if (id == null || label == null) {
+  final validatedCommon = _validatedCommon(common);
+  if (validatedCommon == null) {
     return null;
   }
   return SecretPluginSettingDefinition(
-    id: id,
-    label: label,
+    id: validatedCommon.id,
+    label: validatedCommon.label,
     required: common.required,
     description: common.description,
   );
@@ -134,14 +124,13 @@ BooleanPluginSettingDefinition? _decodeBoolean(
   final defaultValue = reader.optionalBool('defaultValue') ?? false;
   reader.reportUnknownFields(_defaultFields);
 
-  final id = common.id;
-  final label = common.label;
-  if (id == null || label == null) {
+  final validatedCommon = _validatedCommon(common);
+  if (validatedCommon == null) {
     return null;
   }
   return BooleanPluginSettingDefinition(
-    id: id,
-    label: label,
+    id: validatedCommon.id,
+    label: validatedCommon.label,
     required: common.required,
     defaultValue: defaultValue,
     description: common.description,
@@ -156,14 +145,13 @@ NumberPluginSettingDefinition? _decodeNumber(
   final defaultValue = _optionalFiniteNumber(reader, diagnostics, 'defaultValue');
   reader.reportUnknownFields(_defaultFields);
 
-  final id = common.id;
-  final label = common.label;
-  if (id == null || label == null) {
+  final validatedCommon = _validatedCommon(common);
+  if (validatedCommon == null) {
     return null;
   }
   return NumberPluginSettingDefinition(
-    id: id,
-    label: label,
+    id: validatedCommon.id,
+    label: validatedCommon.label,
     required: common.required,
     defaultValue: defaultValue,
     description: common.description,
@@ -177,7 +165,11 @@ SelectPluginSettingDefinition? _decodeSelect(
 ) {
   final decodedOptions = _decodeOptions(reader, diagnostics);
   final defaultValue = reader.optionalString('defaultValue');
-  if (defaultValue != null && !decodedOptions.values.contains(defaultValue)) {
+  if (defaultValue != null &&
+      !PluginSettingDefinition.hasDeclaredOptionValue(
+        decodedOptions.options,
+        defaultValue,
+      )) {
     _reportDefaultNotInOptions(
       diagnostics,
       path: reader.path.field('defaultValue'),
@@ -186,14 +178,20 @@ SelectPluginSettingDefinition? _decodeSelect(
   }
   reader.reportUnknownFields(_selectionFields);
 
-  final id = common.id;
-  final label = common.label;
-  if (id == null || label == null) {
+  final validatedCommon = _validatedCommon(common);
+  if (validatedCommon == null ||
+      !decodedOptions.isValid ||
+      decodedOptions.options.isEmpty ||
+      (defaultValue != null &&
+          !PluginSettingDefinition.hasDeclaredOptionValue(
+            decodedOptions.options,
+            defaultValue,
+          ))) {
     return null;
   }
   return SelectPluginSettingDefinition(
-    id: id,
-    label: label,
+    id: validatedCommon.id,
+    label: validatedCommon.label,
     required: common.required,
     options: decodedOptions.options,
     defaultValue: defaultValue,
@@ -210,18 +208,27 @@ MultiSelectPluginSettingDefinition? _decodeMultiSelect(
   final defaultValue = _decodeMultiSelectDefault(
     reader,
     diagnostics,
-    decodedOptions.values,
+    decodedOptions.options,
   );
   reader.reportUnknownFields(_selectionFields);
 
-  final id = common.id;
-  final label = common.label;
-  if (id == null || label == null) {
+  final validatedCommon = _validatedCommon(common);
+  if (validatedCommon == null ||
+      !decodedOptions.isValid ||
+      decodedOptions.options.isEmpty ||
+      (defaultValue != null &&
+          (!PluginSettingDefinition.hasUniqueDefaultValues(defaultValue) ||
+              defaultValue.any(
+                (value) => !PluginSettingDefinition.hasDeclaredOptionValue(
+                  decodedOptions.options,
+                  value,
+                ),
+              )))) {
     return null;
   }
   return MultiSelectPluginSettingDefinition(
-    id: id,
-    label: label,
+    id: validatedCommon.id,
+    label: validatedCommon.label,
     required: common.required,
     options: decodedOptions.options,
     defaultValue: defaultValue,
@@ -241,7 +248,7 @@ LocalizedText? _decodeDescription(
   final description = decodeLocalizedText(descriptionReader, diagnostics);
   for (final entry in descriptionReader.value.entries) {
     final text = entry.value;
-    if (text is String && text.characters.length > _maxDescriptionCharacters) {
+    if (text is String && !PluginSettingDefinition.hasValidDescriptionValue(text)) {
       diagnostics.error(
         code: _descriptionTooLongCode,
         path: descriptionReader.path.field(entry.key),
@@ -252,14 +259,28 @@ LocalizedText? _decodeDescription(
   return description;
 }
 
+({String id, LocalizedText label})? _validatedCommon(_CommonSettingFields common) {
+  final id = common.id;
+  final description = common.description;
+  final label = common.label;
+  if (id == null ||
+      !PluginSettingDefinition.hasValidId(id) ||
+      label == null ||
+      (description != null && !PluginSettingDefinition.hasValidDescription(description))) {
+    return null;
+  }
+  return (id: id, label: label);
+}
+
 _DecodedOptions _decodeOptions(
   JsonObjectReader reader,
   DiagnosticCollector diagnostics,
 ) {
   final optionsPath = reader.path.field('options');
+  final initialDiagnosticCount = diagnostics.diagnostics.length;
   if (!reader.value.containsKey('options')) {
     diagnostics.reportMissingField(optionsPath);
-    return (options: const [], values: const {});
+    return (isValid: false, options: const []);
   }
 
   final rawOptions = reader.value['options'];
@@ -269,10 +290,10 @@ _DecodedOptions _decodeOptions(
       expected: 'array',
       actual: rawOptions,
     );
-    return (options: const [], values: const {});
+    return (isValid: false, options: const []);
   }
 
-  if (rawOptions.isEmpty) {
+  if (!PluginSettingDefinition.hasSelectionOptions(rawOptions)) {
     diagnostics.error(
       code: _emptyOptionsCode,
       path: optionsPath,
@@ -281,7 +302,7 @@ _DecodedOptions _decodeOptions(
   }
 
   final options = <PluginSettingOption>[];
-  final values = <String>{};
+  final optionValuePaths = <JsonPath>[];
   for (final (index, rawOption) in rawOptions.indexed) {
     final optionPath = optionsPath.index(index);
     if (rawOption is! JsonObject) {
@@ -302,17 +323,20 @@ _DecodedOptions _decodeOptions(
     if (option == null) {
       continue;
     }
-    if (!values.add(option.value)) {
-      diagnostics.error(
-        code: _duplicateOptionValueCode,
-        path: optionPath.field('value'),
-        message: 'Option value "${option.value}" is duplicated.',
-      );
-      continue;
-    }
     options.add(option);
+    optionValuePaths.add(optionPath.field('value'));
   }
-  return (options: options, values: values);
+  for (final index in PluginSettingDefinition.duplicateOptionIndexes(options)) {
+    diagnostics.error(
+      code: _duplicateOptionValueCode,
+      path: optionValuePaths[index],
+      message: 'Option value "${options[index].value}" is duplicated.',
+    );
+  }
+  return (
+    isValid: !diagnostics.hasErrorsSince(initialDiagnosticCount),
+    options: options,
+  );
 }
 
 PluginSettingOption? _decodeOption(
@@ -320,7 +344,7 @@ PluginSettingOption? _decodeOption(
   DiagnosticCollector diagnostics,
 ) {
   final value = reader.requiredString('value');
-  if (value != null && value.trim().isEmpty) {
+  if (value != null && !PluginSettingOption.hasValidValue(value)) {
     diagnostics.error(
       code: _emptyOptionValueCode,
       path: reader.path.field('value'),
@@ -332,7 +356,7 @@ PluginSettingOption? _decodeOption(
   final label = labelReader == null ? null : decodeLocalizedText(labelReader, diagnostics);
   reader.reportUnknownFields(_optionFields);
 
-  if (value == null || value.trim().isEmpty || label == null) {
+  if (value == null || !PluginSettingOption.hasValidValue(value) || label == null) {
     return null;
   }
   return PluginSettingOption(value: value, label: label);
@@ -341,7 +365,7 @@ PluginSettingOption? _decodeOption(
 List<String>? _decodeMultiSelectDefault(
   JsonObjectReader reader,
   DiagnosticCollector diagnostics,
-  Set<String> optionValues,
+  List<PluginSettingOption> options,
 ) {
   if (!reader.value.containsKey('defaultValue')) {
     return null;
@@ -359,7 +383,7 @@ List<String>? _decodeMultiSelectDefault(
   }
 
   final values = <String>[];
-  final seenValues = <String>{};
+  final valuePaths = <JsonPath>[];
   for (final (index, rawValue) in rawDefault.indexed) {
     final valuePath = defaultPath.index(index);
     if (rawValue is! String) {
@@ -371,17 +395,18 @@ List<String>? _decodeMultiSelectDefault(
       continue;
     }
 
-    if (!optionValues.contains(rawValue)) {
+    if (!PluginSettingDefinition.hasDeclaredOptionValue(options, rawValue)) {
       _reportDefaultNotInOptions(diagnostics, path: valuePath, value: rawValue);
     }
-    if (!seenValues.add(rawValue)) {
-      diagnostics.error(
-        code: _duplicateDefaultValueCode,
-        path: valuePath,
-        message: 'Default value "$rawValue" is duplicated.',
-      );
-    }
     values.add(rawValue);
+    valuePaths.add(valuePath);
+  }
+  for (final index in PluginSettingDefinition.duplicateDefaultIndexes(values)) {
+    diagnostics.error(
+      code: _duplicateDefaultValueCode,
+      path: valuePaths[index],
+      message: 'Default value "${values[index]}" is duplicated.',
+    );
   }
   return values;
 }
@@ -406,7 +431,7 @@ num? _optionalFiniteNumber(
     return null;
   }
 
-  if (!rawValue.isFinite) {
+  if (!PluginSettingDefinition.hasValidNumberDefault(rawValue)) {
     diagnostics.error(
       code: _nonFiniteNumberCode,
       path: fieldPath,

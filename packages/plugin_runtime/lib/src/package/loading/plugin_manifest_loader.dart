@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/src/package/loading/manifest_load_result.dart';
+import 'package:plugin_runtime/src/package/package_diagnostic.dart';
 import 'package:plugin_runtime/src/package/reader/reader.dart';
 
 /// Loads and parses the manifest stored in a plugin package.
@@ -26,7 +27,7 @@ final class PluginManifestLoader {
     final diagnostics = <PluginDiagnostic>[];
     final PluginPackageEntry? entry;
     try {
-      entry = await package.stat(PluginPackageFormat.manifestPath);
+      entry = await package.stat(pluginManifestPath);
     } on PluginPackageReadException catch (error) {
       diagnostics.add(_readFailureDiagnostic(error));
       return ManifestLoadResult(manifest: null, diagnostics: diagnostics);
@@ -62,7 +63,7 @@ final class PluginManifestLoader {
     final List<int> bytes;
     try {
       bytes = await package.readBytes(
-        PluginPackageFormat.manifestPath,
+        pluginManifestPath,
         maxBytes: maxManifestBytes,
       );
     } on PluginPackageReadException catch (error) {
@@ -129,7 +130,7 @@ final class PluginManifestLoader {
     return PackageDiagnostic.error(
       code: code,
       message: message,
-      relativePath: PluginPackageFormat.manifestPath,
+      relativePath: pluginManifestPath,
     );
   }
 }

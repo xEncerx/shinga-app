@@ -13,7 +13,7 @@ LocalizedText? decodeLocalizedText(
   JsonObjectReader reader,
   DiagnosticCollector diagnostics,
 ) {
-  if (reader.value.isEmpty) {
+  if (!LocalizedText.hasValues(reader.value.entries)) {
     diagnostics.error(
       code: _emptyLocalizedTextCode,
       path: reader.path,
@@ -58,7 +58,7 @@ LocalizedText? decodeLocalizedText(
 
     if (text == null) {
       isValid = false;
-    } else if (text.trim().isEmpty) {
+    } else if (!LocalizedText.hasNonBlankValue(text)) {
       diagnostics.error(
         code: _emptyLocalizedValueCode,
         path: entryPath,

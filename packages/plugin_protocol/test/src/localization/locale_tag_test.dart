@@ -44,7 +44,6 @@ void main() {
       ];
 
       for (final tag in invalidTags) {
-        expect(LocaleTag.validate(tag), isFalse, reason: tag);
         expect(LocaleTag.tryParse(tag), isNull, reason: tag);
       }
     });
@@ -52,6 +51,12 @@ void main() {
     test('compares tags after normalization', () {
       expect(LocaleTag.tryParse('EN'), LocaleTag.tryParse('en'));
       expect(LocaleTag.tryParse('zh-hans-cn'), LocaleTag.tryParse('ZH-Hans-CN'));
+    });
+
+    test('uses normalized equality for map keys', () {
+      final values = <LocaleTag, String>{LocaleTag.tryParse('ZH-hans-cn')!: 'value'};
+
+      expect(values[LocaleTag.tryParse('zh-Hans-CN')], 'value');
     });
   });
 }

@@ -3,22 +3,14 @@ import 'package:test/test.dart';
 
 void main() {
   group('PluginDiagnostic', () {
-    test('is implemented by manifest and package diagnostics', () {
+    test('is implemented by manifest diagnostics', () {
       const manifest = ManifestDiagnostic(
         code: 'manifest.test',
         severity: DiagnosticSeverity.warning,
         path: JsonPath.root(),
         message: 'Manifest warning.',
       );
-      const package = PackageDiagnostic(
-        code: 'plugin.package.test',
-        severity: DiagnosticSeverity.error,
-        relativePath: 'index.js',
-        message: 'Package error.',
-      );
-
-      expect(<PluginDiagnostic>[manifest, package], hasLength(2));
-      expect(package.relativePath, 'index.js');
+      expect(<PluginDiagnostic>[manifest], hasLength(1));
     });
 
     test('reports whether an iterable contains errors', () {
@@ -28,16 +20,16 @@ void main() {
         path: JsonPath.root(),
         message: 'Warning.',
       );
-      const error = PackageDiagnostic(
-        code: 'plugin.package.error',
+      const error = ManifestDiagnostic(
+        code: 'manifest.error',
         severity: DiagnosticSeverity.error,
-        relativePath: 'manifest.json',
+        path: JsonPath.root(),
         message: 'Error.',
       );
 
       expect(const <PluginDiagnostic>[].hasErrors, isFalse);
       expect(const <ManifestDiagnostic>[warning].hasErrors, isFalse);
-      expect(const <PluginDiagnostic>[warning, error].hasErrors, isTrue);
+      expect(<PluginDiagnostic>[warning, error].hasErrors, isTrue);
     });
   });
 }

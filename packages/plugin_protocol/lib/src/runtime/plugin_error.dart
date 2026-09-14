@@ -42,12 +42,6 @@ final class PluginError {
   /// A stable machine-readable reason within [category].
   final String code;
 
-  /// Encodes this error as a version-neutral JSON object.
-  Map<String, Object?> toJson() => <String, Object?>{
-    'category': category.name,
-    'code': code,
-  };
-
   @override
   bool operator ==(Object other) {
     return other is PluginError && other.category == category && other.code == code;
@@ -55,16 +49,4 @@ final class PluginError {
 
   @override
   int get hashCode => Object.hash(category, code);
-}
-
-/// Reports a safe protocol-validation failure.
-final class PluginProtocolException implements Exception {
-  /// Creates a failure identified only by [code].
-  const PluginProtocolException(this.code);
-
-  /// The stable reason for rejection.
-  final String code;
-
-  @override
-  String toString() => 'Plugin protocol violation: $code';
 }

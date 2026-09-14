@@ -1,0 +1,68 @@
+{
+  "getSearchSchema": {
+    "params": null,
+    "result": {
+      "types": ["manga", "oneshot"],
+      "statuses": ["ongoing", "finished"],
+      "genres": ["action"],
+      "categories": ["full_color"],
+      "sorts": ["relevance", "updated"],
+      "yearRange": {"min": 1900, "max": 2100},
+      "customFilters": []
+    }
+  },
+  "search": {
+    "params": {
+      "query": "minimal",
+      "filters": {"types": [], "statuses": [], "genres": [], "categories": []},
+      "continuation": {"page": 2}
+    },
+    "result": {
+      "items": [
+        {
+          "id": "minimal-title",
+          "title": {"en": "Minimal Title"},
+          "cover": {"thumbnailUrl": "https://example.com/minimal.jpg"},
+          "status": "ongoing"
+        }
+      ],
+      "nextContinuation": "cursor-3"
+    }
+  },
+  "getTitle": {
+    "params": "minimal-title",
+    "result": {
+      "id": "minimal-title",
+      "title": {"en": "Minimal Title"},
+      "cover": {},
+      "status": "finished",
+      "type": "manga",
+      "altNames": {"en": ["Minimal"]},
+      "chapters": 1,
+      "rating": 8.5,
+      "releasedAt": "2024-01-01T00:00:00.000Z",
+      "genres": ["action"],
+      "categories": ["full_color"],
+      "authors": ["Shinga"],
+      "description": {"en": "Fixture"}
+    }
+  },
+  "getHome": {
+    "params": null,
+    "result": {
+      "sections": [
+        {
+          "id": "latest",
+          "title": {"en": "Latest"},
+          "kind": "latest",
+          "layout": "carousel",
+          "items": []
+        }
+      ]
+    }
+  },
+  "getInitialReadUrl": {
+    "params": "minimal-title",
+    "result": "https://example.com/read/minimal-title"
+  }
+}

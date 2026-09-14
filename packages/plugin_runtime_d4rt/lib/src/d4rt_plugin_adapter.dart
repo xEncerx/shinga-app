@@ -1,19 +1,13 @@
-import 'dart:async';
-import 'dart:collection';
 import 'dart:convert';
-import 'dart:isolate';
 import 'dart:typed_data';
 
-import 'package:analyzer/dart/analysis/features.dart';
-import 'package:analyzer/dart/analysis/utilities.dart';
-import 'package:analyzer/dart/ast/ast.dart';
-import 'package:analyzer/error/error.dart' as analyzer_error;
 import 'package:d4rt/d4rt.dart';
-import 'package:path/path.dart' as p;
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
+import 'package:plugin_runtime_d4rt/src/d4rt_plugin_conformance.dart';
+import 'package:plugin_runtime_d4rt/src/generated/sdk_source.g.dart';
 
-const _executionObserverZoneKey = #pluginRuntimeD4rtExecutionObserver;
+const _apiV1ProfileId = 'dev.shinga.plugin-api.v1.d4rt.v1';
 
 /// Validated cooperative controls applied by the D4rt adapter.
 final class D4rtExecutionPolicy {
@@ -46,57 +40,33 @@ final class D4rtExecutionPolicy {
   final Duration timeout;
 }
 
-/// Registers Dart source preflight and D4rt worker behavior with the runtime.
+/// Registers exact Plugin API-v1 Dart preflight and D4rt worker behavior.
 final class D4rtPluginAdapter implements PluginRuntimeAdapter {
   /// Creates an adapter with bounded source and cooperative execution policy.
   factory D4rtPluginAdapter({
     D4rtExecutionPolicy policy = const D4rtExecutionPolicy.defaults(),
-    int maxModuleBytes = defaultMaxModuleBytes,
-    int maxAggregateBytes = defaultMaxAggregateBytes,
+    int maxSourceBytes = defaultMaxSourceBytes,
   }) {
-    if (maxModuleBytes <= 0 ||
-        maxModuleBytes > defaultMaxModuleBytes ||
-        maxAggregateBytes <= 0 ||
-        maxAggregateBytes > defaultMaxAggregateBytes ||
-        maxAggregateBytes < maxModuleBytes) {
-      throw ArgumentError('Source limits must be positive and within D4rt ceilings.');
+    if (maxSourceBytes <= 0 || maxSourceBytes > defaultMaxSourceBytes) {
+      throw ArgumentError.value(
+        maxSourceBytes,
+        'maxSourceBytes',
+        'must be within 1..262144',
+      );
     }
-    return D4rtPluginAdapter._(
-      policy: policy,
-      maxModuleBytes: maxModuleBytes,
-      maxAggregateBytes: maxAggregateBytes,
-    );
+    return D4rtPluginAdapter._(policy: policy, maxSourceBytes: maxSourceBytes);
   }
 
-  const D4rtPluginAdapter._({
-    required this.policy,
-    required this.maxModuleBytes,
-    required this.maxAggregateBytes,
-  });
+  const D4rtPluginAdapter._({required this.policy, required this.maxSourceBytes});
 
-  /// Maximum exact UTF-8 bytes in one Dart module.
-  static const int defaultMaxModuleBytes = 256 * 1024;
+  /// Maximum exact UTF-8 bytes in the author entry.
+  static const int defaultMaxSourceBytes = 256 * 1024;
 
-  /// Maximum exact UTF-8 bytes across one Dart source graph.
-  static const int defaultMaxAggregateBytes = 1024 * 1024;
-
-  /// SDK libraries available to inspected Dart source.
-  static const Set<String> allowedDartLibraries = {
-    'dart:async',
-    'dart:collection',
-    'dart:convert',
-    'dart:core',
-    'dart:math',
-  };
-
-  /// D4rt cooperative controls bound into inspected artifacts.
+  /// D4rt cooperative controls bound into worker payloads.
   final D4rtExecutionPolicy policy;
 
-  /// Maximum exact UTF-8 bytes in one Dart module.
-  final int maxModuleBytes;
-
-  /// Maximum exact UTF-8 bytes across one Dart source graph.
-  final int maxAggregateBytes;
+  /// Maximum exact UTF-8 bytes in the author entry.
+  final int maxSourceBytes;
 
   @override
   String get id => 'd4rt';
@@ -105,421 +75,237 @@ final class D4rtPluginAdapter implements PluginRuntimeAdapter {
   Set<String> get entryExtensions => const {'.dart'};
 
   @override
+  String get runtimeProfileId => _apiV1ProfileId;
+
+  @override
+  bool supportsApi(PluginApiAdapter apiAdapter) {
+    return apiAdapter is PluginApiV1Adapter &&
+        apiAdapter.pluginApiVersion == 1 &&
+        apiAdapter.wireProtocolVersion == PluginWireProtocolV1.wireVersion;
+  }
+
+  @override
   Future<PluginArtifactBuildResult> inspect(
     PluginPackageReader package,
     PluginManifest manifest,
-  ) {
-    return _D4rtArtifactBuilder(
-      maxModuleBytes: maxModuleBytes,
-      maxAggregateBytes: maxAggregateBytes,
-    ).build(package, manifest);
+  ) async {
+    final List<int> bytes;
+    try {
+      bytes = await package.readBytes(manifest.entry.value, maxBytes: maxSourceBytes);
+    } on PluginPackageReadException catch (error) {
+      return PluginArtifactBuildResult.failure([_readDiagnostic(error, maxSourceBytes)]);
+    }
+    if (_hasUtf8Bom(bytes)) {
+      return PluginArtifactBuildResult.failure([
+        PackageDiagnostic.error(
+          code: 'plugin.source.bom_forbidden',
+          message: 'Dart source must not begin with a UTF-8 BOM.',
+          relativePath: manifest.entry.value,
+        ),
+      ]);
+    }
+    if (bytes.contains(0)) {
+      return PluginArtifactBuildResult.failure([
+        PackageDiagnostic.error(
+          code: 'plugin.source.nul_forbidden',
+          message: 'Dart source must not contain embedded NUL bytes.',
+          relativePath: manifest.entry.value,
+        ),
+      ]);
+    }
+    final String source;
+    try {
+      source = utf8.decode(bytes, allowMalformed: false);
+    } on FormatException {
+      return PluginArtifactBuildResult.failure([
+        PackageDiagnostic.error(
+          code: 'plugin.source.invalid_utf8',
+          message: 'Dart source must be complete strict UTF-8.',
+          relativePath: manifest.entry.value,
+        ),
+      ]);
+    }
+    final diagnostics = const D4rtPluginConformanceValidator().validate(
+      source,
+      relativePath: manifest.entry.value,
+    );
+    if (diagnostics.hasErrors) return PluginArtifactBuildResult.failure(diagnostics);
+    return PluginArtifactBuildResult.success(bytes, diagnostics: diagnostics);
   }
 
   @override
   Object? createWorkerPayload(PluginExecutableArtifact artifact) {
-    if (artifact.adapterId != id) {
-      throw StateError('Artifact was not inspected by this adapter.');
+    if (artifact.adapterId != id || artifact.runtimeProfileId != runtimeProfileId) {
+      throw StateError('Artifact does not belong to this exact D4rt profile.');
     }
-    final executionObserver = Zone.current[_executionObserverZoneKey];
     return <String, Object?>{
-      'pluginId': artifact.pluginId,
-      'entryPath': artifact.entryPath,
-      'sourceBytes': artifact.copySourceBytes(),
+      'entryBytes': artifact.copyEntryBytes(),
       'maxSteps': policy.maxSteps,
       'timeoutMicroseconds': policy.timeout.inMicroseconds,
-      if (executionObserver is SendPort) 'executionObserver': executionObserver,
     };
   }
 
   @override
-  PluginWorkerEntrypoint get workerEntrypoint => _runD4rt;
+  PluginWorkerEntrypoint get workerEntrypoint => _runD4rtApiV1;
 }
 
-final class _D4rtArtifactBuilder {
-  const _D4rtArtifactBuilder({
-    required this.maxModuleBytes,
-    required this.maxAggregateBytes,
-  });
-
-  final int maxModuleBytes;
-  final int maxAggregateBytes;
-
-  Future<PluginArtifactBuildResult> build(
-    PluginPackageReader package,
-    PluginManifest manifest,
-  ) async {
-    final diagnostics = <PackageDiagnostic>[];
-    final sourceBytes = <String, Uint8List>{};
-    final pendingPaths = Queue<String>()..add(manifest.entry.value);
-    final visitedPaths = <String>{};
-    final caseFoldedPaths = <String, String>{};
-    final loadedPaths = <String>[];
-    var aggregateBytes = 0;
-
-    while (pendingPaths.isNotEmpty) {
-      final relativePath = pendingPaths.removeFirst();
-      if (!visitedPaths.add(relativePath)) continue;
-      final caseFoldedPath = relativePath.toLowerCase();
-      final existingCase = caseFoldedPaths[caseFoldedPath];
-      if (existingCase != null && existingCase != relativePath) {
-        diagnostics.add(
-          PackageDiagnostic.error(
-            code: 'plugin.source.module_case_collision',
-            message: 'Dart module paths must remain distinct under portable case folding.',
-            relativePath: relativePath,
-          ),
-        );
-        continue;
-      }
-      caseFoldedPaths[caseFoldedPath] = relativePath;
-      final bytes = await _readModule(package, relativePath, diagnostics);
-      if (bytes == null) continue;
-      if (await _aliasesLoadedModule(package, relativePath, loadedPaths, diagnostics)) continue;
-      loadedPaths.add(relativePath);
-      aggregateBytes += bytes.length;
-      if (aggregateBytes > maxAggregateBytes) {
-        diagnostics.add(
-          PackageDiagnostic.error(
-            code: 'plugin.source.aggregate_too_large',
-            message: 'Dart source must not exceed $maxAggregateBytes aggregate bytes.',
-            relativePath: relativePath,
-          ),
-        );
-        continue;
-      }
-
-      final source = _decodeStrictUtf8(bytes, relativePath, diagnostics);
-      if (source == null) continue;
-      final parseResult = parseString(
-        content: source,
-        throwIfDiagnostics: false,
-        featureSet: FeatureSet.latestLanguageVersion(),
-      );
-      if (parseResult.errors.any(
-        (error) => error.diagnosticCode.severity == analyzer_error.DiagnosticSeverity.ERROR,
-      )) {
-        diagnostics.add(
-          PackageDiagnostic.error(
-            code: 'plugin.source.invalid_dart',
-            message: 'Module must contain structurally valid Dart source.',
-            relativePath: relativePath,
-          ),
-        );
-        continue;
-      }
-
-      sourceBytes[relativePath] = bytes;
-      for (final directive in parseResult.unit.directives) {
-        final importedPath = _validateDirective(
-          directive,
-          manifest.id.value,
-          relativePath,
-          diagnostics,
-        );
-        if (importedPath != null) pendingPaths.add(importedPath);
-      }
-    }
-
-    if (diagnostics.hasErrors) {
-      return PluginArtifactBuildResult(diagnostics: diagnostics, candidate: null);
-    }
-    return PluginArtifactBuildResult(
-      diagnostics: diagnostics,
-      candidate: PluginArtifactCandidate(sourceBytes: sourceBytes),
-    );
-  }
-
-  Future<bool> _aliasesLoadedModule(
-    PluginPackageReader package,
-    String relativePath,
-    List<String> loadedPaths,
-    List<PackageDiagnostic> diagnostics,
-  ) async {
-    try {
-      for (final loadedPath in loadedPaths) {
-        if (await package.refersToSameEntry(loadedPath, relativePath)) {
-          diagnostics.add(
-            PackageDiagnostic.error(
-              code: 'plugin.source.module_alias_forbidden',
-              message: 'Distinct Dart module paths must not identify the same package file.',
-              relativePath: relativePath,
-            ),
-          );
-          return true;
-        }
-      }
-      return false;
-    } on PluginPackageReadException catch (error) {
-      diagnostics.add(_moduleReadDiagnostic(error));
-      return true;
-    }
-  }
-
-  Future<Uint8List?> _readModule(
-    PluginPackageReader package,
-    String relativePath,
-    List<PackageDiagnostic> diagnostics,
-  ) async {
-    try {
-      final bytes = await package.readBytes(relativePath, maxBytes: maxModuleBytes);
-      return Uint8List.fromList(bytes);
-    } on PluginPackageReadException catch (error) {
-      diagnostics.add(_moduleReadDiagnostic(error));
-      return null;
-    }
-  }
-
-  String? _decodeStrictUtf8(
-    Uint8List bytes,
-    String relativePath,
-    List<PackageDiagnostic> diagnostics,
-  ) {
-    if ((bytes.length >= 3 && bytes[0] == 0xef && bytes[1] == 0xbb && bytes[2] == 0xbf) ||
-        bytes.contains(0)) {
-      diagnostics.add(
-        PackageDiagnostic.error(
-          code: bytes.contains(0) ? 'plugin.source.nul_forbidden' : 'plugin.source.bom_forbidden',
-          message: bytes.contains(0)
-              ? 'Dart source must not contain embedded NUL bytes.'
-              : 'Dart source must not begin with a UTF-8 BOM.',
-          relativePath: relativePath,
-        ),
-      );
-      return null;
-    }
-    try {
-      return utf8.decode(bytes, allowMalformed: false);
-    } on FormatException {
-      diagnostics.add(
-        PackageDiagnostic.error(
-          code: 'plugin.source.invalid_utf8',
-          message: 'Dart source must be complete strict UTF-8.',
-          relativePath: relativePath,
-        ),
-      );
-      return null;
-    }
-  }
-
-  String? _validateDirective(
-    Directive directive,
-    String pluginId,
-    String importerPath,
-    List<PackageDiagnostic> diagnostics,
-  ) {
-    final String? uriSource;
-    if (directive is ImportDirective) {
-      if (directive.deferredKeyword != null || directive.configurations.isNotEmpty) {
-        return _forbiddenImport(importerPath, diagnostics);
-      }
-      uriSource = directive.uri.stringValue;
-    } else if (directive is ExportDirective) {
-      if (directive.configurations.isNotEmpty) {
-        return _forbiddenImport(importerPath, diagnostics);
-      }
-      uriSource = directive.uri.stringValue;
-    } else if (directive is PartDirective || directive is PartOfDirective) {
-      return _forbiddenImport(importerPath, diagnostics);
-    } else {
-      return null;
-    }
-    if (uriSource == null) return _forbiddenImport(importerPath, diagnostics);
-    final uri = Uri.tryParse(uriSource);
-    if (uri == null || uri.hasQuery || uri.hasFragment) {
-      return _forbiddenImport(importerPath, diagnostics);
-    }
-    if (uri.scheme == 'dart') {
-      if (!D4rtPluginAdapter.allowedDartLibraries.contains(uriSource)) {
-        _forbiddenImport(importerPath, diagnostics);
-      }
-      return null;
-    }
-    if (uri.scheme == 'package') {
-      final prefix = 'package:$pluginId/';
-      if (!uriSource.startsWith(prefix)) {
-        return _forbiddenImport(importerPath, diagnostics);
-      }
-      final packagePath = uriSource.substring(prefix.length);
-      if (!_validDartModulePath(packagePath)) {
-        return _forbiddenImport(importerPath, diagnostics);
-      }
-      return packagePath;
-    }
-    if (uri.hasScheme || uri.hasAuthority || uriSource.startsWith('/')) {
-      return _forbiddenImport(importerPath, diagnostics);
-    }
-    final resolved = p.posix.normalize(p.posix.join(p.posix.dirname(importerPath), uriSource));
-    if (!_validDartModulePath(resolved)) {
-      return _forbiddenImport(importerPath, diagnostics);
-    }
-    return resolved;
-  }
-
-  String? _forbiddenImport(String importerPath, List<PackageDiagnostic> diagnostics) {
-    diagnostics.add(
-      PackageDiagnostic.error(
-        code: 'plugin.source.import_forbidden',
-        message: 'Module contains an import or export outside the D4rt allowlist.',
-        relativePath: importerPath,
-      ),
-    );
-    return null;
-  }
-
-  bool _validDartModulePath(String path) {
-    return path.endsWith('.dart') && isPortablePluginPackagePath(path);
-  }
-
-  PackageDiagnostic _moduleReadDiagnostic(PluginPackageReadException error) {
-    final (code, message) = switch (error.failure) {
-      PluginPackageReadFailure.notFound => (
-        'plugin.source.module_missing',
-        'Imported Dart module does not exist.',
-      ),
-      PluginPackageReadFailure.notFile => (
-        'plugin.source.module_not_file',
-        'Imported Dart module must be a regular file.',
-      ),
-      PluginPackageReadFailure.tooLarge => (
-        'plugin.source.module_too_large',
-        'Dart module must not exceed $maxModuleBytes bytes.',
-      ),
-      PluginPackageReadFailure.symbolicLink => (
-        'plugin.source.module_symbolic_link_forbidden',
-        'Imported Dart module must not be a symbolic link.',
-      ),
-      PluginPackageReadFailure.changedDuringRead => (
-        'plugin.source.module_changed_during_read',
-        'Imported Dart module changed while it was being read.',
-      ),
-      PluginPackageReadFailure.pathCaseMismatch => (
-        'plugin.source.module_path_case_mismatch',
-        'Imported Dart module path must match exact on-disk casing.',
-      ),
-      PluginPackageReadFailure.invalidPath || PluginPackageReadFailure.outsidePackage => (
-        'plugin.source.import_forbidden',
-        'Imported Dart module must remain inside the plugin package.',
-      ),
-      PluginPackageReadFailure.io => (
-        'plugin.source.module_unreadable',
-        'Imported Dart module could not be read.',
-      ),
-    };
-    return PackageDiagnostic.error(
-      code: code,
-      message: message,
-      relativePath: error.relativePath,
-    );
-  }
-}
-
-Future<PluginInvocationResponse> _runD4rt(
+Future<PluginInvocationResponse> _runD4rtApiV1(
   PluginWorkerContext context,
   Object? adapterPayload,
 ) async {
-  final payload = adapterPayload! as Map<Object?, Object?>;
-  PluginInvocationResponse response;
   try {
-    final d4rt = D4rt()
-      ..registertopLevelFunction(
-        '__shingaHostCall',
-        (visitor, positionalArgs, namedArgs, typeArgs) {
-          final operation = positionalArgs.firstOrNull;
-          if (positionalArgs.length != 2 || operation is! String) {
-            return Future<Map<String, Object?>>.value(
-              context.hostCalls.encodeResponse(
-                PluginHostCallResponse.failure(
-                  callId: 'call-invalid',
-                  error: PluginError(
-                    category: PluginErrorCategory.protocolViolation,
-                    code: 'host_call.arguments_invalid',
-                  ),
-                ),
-              ),
-            );
-          }
-          return context.hostCalls
-              .call(operation, positionalArgs[1])
-              .then(
-                context.hostCalls.encodeResponse,
-              );
-        },
-      );
-    final pluginId = payload['pluginId']! as String;
-    final sourceBytes = payload['sourceBytes']! as Map<Object?, Object?>;
-    final sources = <String, String>{
-      for (final entry in sourceBytes.entries)
-        'package:$pluginId/${entry.key! as String}': utf8.decode(
-          entry.value! as Uint8List,
-          allowMalformed: false,
-        ),
-    };
-    final configuredTimeoutMicroseconds = payload['timeoutMicroseconds']! as int;
-    final remainingMicroseconds =
-        context.deadlineEpochMicroseconds - DateTime.now().microsecondsSinceEpoch;
-    final executionObserver = payload['executionObserver'];
-    if (remainingMicroseconds <= 0) {
-      if (executionObserver is SendPort) {
-        executionObserver.send(<String, Object?>{
-          'didExecute': false,
-          'remainingMicroseconds': remainingMicroseconds,
-        });
-      }
-      response = PluginInvocationResponse.failure(
-        PluginError(category: PluginErrorCategory.timeout, code: 'invocation.hard_timeout'),
-      );
-    } else {
-      final cooperativeTimeoutMicroseconds = configuredTimeoutMicroseconds < remainingMicroseconds
-          ? configuredTimeoutMicroseconds
-          : remainingMicroseconds;
-      if (executionObserver is SendPort) {
-        executionObserver.send(<String, Object?>{
-          'didExecute': true,
-          'remainingMicroseconds': remainingMicroseconds,
-          'cooperativeTimeoutMicroseconds': cooperativeTimeoutMicroseconds,
-        });
-      }
-      final result = await Future<Object?>.value(
-        d4rt.execute(
-              library: 'package:$pluginId/${payload['entryPath']! as String}',
-              sources: sources,
-              name: context.request.method,
-              positionalArgs: [context.request.params],
-              // Keep the security boundary explicit even though D4rt defaults to false.
-              // ignore: avoid_redundant_argument_values
-              allowFileSystemImports: false,
-              maxSteps: payload['maxSteps']! as int,
-              timeout: Duration(microseconds: cooperativeTimeoutMicroseconds),
-              onPrint: (_) {},
-            )
-            as Object?,
-      );
-      response = PluginInvocationResponse.success(result);
+    if (adapterPayload is! Map<Object?, Object?> ||
+        adapterPayload['entryBytes'] is! Uint8List ||
+        adapterPayload['maxSteps'] is! int ||
+        adapterPayload['timeoutMicroseconds'] is! int) {
+      return _engineFailure('adapter.payload_invalid');
     }
+    final authorSource = utf8.decode(
+      adapterPayload['entryBytes']! as Uint8List,
+      allowMalformed: false,
+    );
+    final remaining = context.deadlineEpochMicroseconds - DateTime.now().microsecondsSinceEpoch;
+    if (remaining <= 0) return _timeoutFailure('invocation.hard_timeout');
+    final configured = adapterPayload['timeoutMicroseconds']! as int;
+    final cooperative = configured < remaining ? configured : remaining;
+    final sources = <String, String>{
+      ...apiV1SdkSources,
+      apiV1AuthorUri: authorSource,
+    };
+    final result = await Future<Object?>.value(
+      D4rt().execute(
+            library: apiV1DispatcherUri,
+            sources: sources,
+            name: apiV1DispatcherFunction,
+            positionalArgs: [context.request.method, context.request.params],
+            // Keep the security boundary explicit even though D4rt defaults to false.
+            // ignore: avoid_redundant_argument_values
+            allowFileSystemImports: false,
+            maxSteps: adapterPayload['maxSteps']! as int,
+            timeout: Duration(microseconds: cooperative),
+            onPrint: (_) {},
+          )
+          as Object?,
+    );
+    return _decodeDispatcherOutcome(result);
   } on ExecutionLimitException {
-    response = PluginInvocationResponse.failure(
-      PluginError(category: PluginErrorCategory.executionLimit, code: 'execution.step_limit'),
-    );
+    return _executionFailure();
   } on ExecutionTimeoutException {
-    response = PluginInvocationResponse.failure(
-      PluginError(category: PluginErrorCategory.timeout, code: 'execution.d4rt_timeout'),
-    );
-  } on PluginProtocolException {
-    response = PluginInvocationResponse.failure(
-      PluginError(category: PluginErrorCategory.protocolViolation, code: 'execution.value_invalid'),
-    );
+    return _timeoutFailure('execution.d4rt_timeout');
   } on SourceCodeException {
-    response = PluginInvocationResponse.failure(
-      PluginError(category: PluginErrorCategory.engineFailure, code: 'engine.source_failure'),
-    );
+    return _engineFailure('engine.source_failure');
+  } on FormatException {
+    return _engineFailure('engine.source_failure');
   } on RuntimeError {
-    response = PluginInvocationResponse.failure(
-      PluginError(category: PluginErrorCategory.pluginException, code: 'plugin.exception'),
-    );
+    return _pluginFailure('plugin.exception');
   } on Object {
-    response = PluginInvocationResponse.failure(
-      PluginError(category: PluginErrorCategory.engineFailure, code: 'engine.failure'),
-    );
+    return _engineFailure('engine.failure');
   }
-  return response;
+}
+
+PluginInvocationResponse _decodeDispatcherOutcome(Object? value) {
+  if (value is! Map<Object?, Object?> || value['kind'] is! String) {
+    return _protocolFailure('worker.message_invalid');
+  }
+  switch (value['kind']) {
+    case 'success':
+      if (value.length != 2 || !value.containsKey('value')) {
+        return _protocolFailure('worker.message_invalid');
+      }
+      return PluginInvocationResponse.success(value['value']);
+    case 'failure':
+      if (value.length != 3 || value['category'] is! String || value['code'] is! String) {
+        return _protocolFailure('worker.message_invalid');
+      }
+      final category = switch (value['category']) {
+        'pluginException' => PluginErrorCategory.pluginException,
+        'protocolViolation' => PluginErrorCategory.protocolViolation,
+        _ => null,
+      };
+      if (category == null) return _protocolFailure('worker.message_invalid');
+      try {
+        return PluginInvocationResponse.failure(
+          PluginError(category: category, code: value['code']! as String),
+        );
+      } on PluginProtocolException {
+        return _protocolFailure('worker.message_invalid');
+      }
+    default:
+      return _protocolFailure('worker.message_invalid');
+  }
+}
+
+PackageDiagnostic _readDiagnostic(PluginPackageReadException error, int maxBytes) {
+  final (code, message) = switch (error.failure) {
+    PluginPackageReadFailure.notFound => (
+      'plugin.source.entry_missing',
+      'The declared Dart entry does not exist.',
+    ),
+    PluginPackageReadFailure.notFile => (
+      'plugin.source.entry_not_file',
+      'The declared Dart entry must be a regular file.',
+    ),
+    PluginPackageReadFailure.tooLarge => (
+      'plugin.source.entry_too_large',
+      'The Dart entry must not exceed $maxBytes bytes.',
+    ),
+    PluginPackageReadFailure.symbolicLink => (
+      'plugin.source.entry_link_forbidden',
+      'The declared Dart entry must not be a link.',
+    ),
+    PluginPackageReadFailure.invalidPath || PluginPackageReadFailure.outsidePackage => (
+      'plugin.source.entry_path_invalid',
+      'The declared Dart entry path is unsafe.',
+    ),
+    PluginPackageReadFailure.changedDuringRead => (
+      'plugin.source.entry_changed_during_read',
+      'The declared Dart entry changed while it was read.',
+    ),
+    PluginPackageReadFailure.pathCaseMismatch => (
+      'plugin.source.entry_path_case_mismatch',
+      'The declared Dart entry path must match exact casing.',
+    ),
+    PluginPackageReadFailure.io => (
+      'plugin.source.entry_unreadable',
+      'The declared Dart entry could not be read.',
+    ),
+  };
+  return PackageDiagnostic.error(code: code, message: message, relativePath: error.relativePath);
+}
+
+bool _hasUtf8Bom(List<int> bytes) {
+  return bytes.length >= 3 && bytes[0] == 0xef && bytes[1] == 0xbb && bytes[2] == 0xbf;
+}
+
+PluginInvocationResponse _pluginFailure(String code) {
+  return PluginInvocationResponse.failure(
+    PluginError(category: PluginErrorCategory.pluginException, code: code),
+  );
+}
+
+PluginInvocationResponse _protocolFailure(String code) {
+  return PluginInvocationResponse.failure(
+    PluginError(category: PluginErrorCategory.protocolViolation, code: code),
+  );
+}
+
+PluginInvocationResponse _executionFailure() {
+  return PluginInvocationResponse.failure(
+    PluginError(
+      category: PluginErrorCategory.executionLimit,
+      code: 'execution.step_limit',
+    ),
+  );
+}
+
+PluginInvocationResponse _timeoutFailure(String code) {
+  return PluginInvocationResponse.failure(
+    PluginError(category: PluginErrorCategory.timeout, code: code),
+  );
+}
+
+PluginInvocationResponse _engineFailure(String code) {
+  return PluginInvocationResponse.failure(
+    PluginError(category: PluginErrorCategory.engineFailure, code: code),
+  );
 }

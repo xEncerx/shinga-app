@@ -15,12 +15,6 @@ PluginPermissions? decodePermissions(
   }
 
   final initialDiagnosticCount = diagnostics.diagnostics.length;
-  final valueReader = JsonObjectReader(
-    value: reader.value,
-    path: reader.path,
-    diagnostics: diagnostics,
-  );
-
   for (final permission in reader.value.keys) {
     if (permission != 'network') {
       diagnostics.error(
@@ -33,7 +27,7 @@ PluginPermissions? decodePermissions(
 
   NetworkPermission? network;
   if (reader.value.containsKey('network')) {
-    final networkReader = valueReader.optionalObject('network');
+    final networkReader = reader.optionalObject('network');
     if (networkReader != null) {
       network = _decodeNetworkPermission(networkReader, diagnostics);
     }
@@ -45,13 +39,14 @@ PluginPermissions? decodePermissions(
   return PluginPermissions(network: network);
 }
 
-NetworkPermission _decodeNetworkPermission(
+NetworkPermission? _decodeNetworkPermission(
   JsonObjectReader reader,
   DiagnosticCollector diagnostics,
 ) {
+  final initialDiagnosticCount = diagnostics.diagnostics.length;
   final hostsPath = reader.path.field('hosts');
   final hosts = <NetworkHostPattern>[];
-  final uniquePatterns = <NetworkHostPattern>{};
+  final hostPaths = <JsonPath>[];
 
   if (!reader.value.containsKey('hosts')) {
     diagnostics.reportMissingField(hostsPath);
@@ -84,19 +79,22 @@ NetworkPermission _decodeNetworkPermission(
           );
           continue;
         }
-        if (!uniquePatterns.add(pattern)) {
-          diagnostics.error(
-            code: _duplicateHostPatternCode,
-            path: hostPath,
-            message: 'Network host pattern "$pattern" is duplicated.',
-          );
-          continue;
-        }
         hosts.add(pattern);
+        hostPaths.add(hostPath);
       }
     }
   }
 
   reader.reportUnknownFields(const {'hosts'});
+  for (final index in NetworkPermission.duplicateHostIndexes(hosts)) {
+    diagnostics.error(
+      code: _duplicateHostPatternCode,
+      path: hostPaths[index],
+      message: 'Network host pattern "${hosts[index]}" is duplicated.',
+    );
+  }
+  if (diagnostics.hasErrorsSince(initialDiagnosticCount)) {
+    return null;
+  }
   return NetworkPermission(hosts: hosts);
 }

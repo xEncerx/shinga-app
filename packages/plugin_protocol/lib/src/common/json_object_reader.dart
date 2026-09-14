@@ -145,39 +145,11 @@ final class JsonObjectReader {
     return result;
   }
 
-  /// Reads an optional string array and skips malformed elements.
-  List<String> optionalStringList(String key) {
-    if (!value.containsKey(key)) {
-      return const [];
-    }
-
-    final fieldPath = path.field(key);
-    final fieldValue = value[key];
-    if (fieldValue is! JsonArray) {
-      diagnostics.reportTypeMismatch(path: fieldPath, expected: 'array', actual: fieldValue);
-      return const [];
-    }
-
-    final result = <String>[];
-    for (final (index, element) in fieldValue.indexed) {
-      if (element is! String) {
-        diagnostics.reportTypeMismatch(
-          path: fieldPath.index(index),
-          expected: 'string',
-          actual: element,
-        );
-        continue;
-      }
-      result.add(element);
-    }
-    return result;
-  }
-
-  /// Reports fields that are not included in [allowed].
+  /// Rejects fields that are not included in [allowed].
   void reportUnknownFields(Set<String> allowed) {
     for (final key in value.keys) {
       if (!allowed.contains(key)) {
-        diagnostics.warning(
+        diagnostics.error(
           code: _unknownFieldCode,
           path: path.field(key),
           message: 'Unknown field.',

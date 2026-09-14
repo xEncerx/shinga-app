@@ -1,5 +1,3 @@
-import 'dart:collection';
-
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/src/api/plugin_api_adapter.dart';
 
@@ -44,7 +42,7 @@ final class PluginApiRegistry {
       }
       byVersion[apiVersion] = adapter;
     }
-    _byVersion = UnmodifiableMapView(Map<int, PluginApiAdapter>.of(byVersion));
+    _byVersion = Map<int, PluginApiAdapter>.unmodifiable(byVersion);
     supportedVersions = Set.unmodifiable(_byVersion.keys);
   }
 
@@ -68,4 +66,6 @@ final class PluginApiRegistry {
   PluginApiAdapter? adapterForVersion(int version) => _byVersion[version];
 }
 
-bool _validVersion(int value) => value > 0 && value <= 9007199254740991;
+bool _validVersion(int value) {
+  return value > 0 && value <= PluginProtocolLimits.maxJsSafeInteger;
+}

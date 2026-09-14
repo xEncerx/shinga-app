@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:plugin_protocol/src/runtime/plugin_error.dart';
+import 'package:plugin_protocol/src/runtime/plugin_protocol_exception.dart';
 import 'package:plugin_protocol/src/runtime/plugin_protocol_limits.dart';
 
 /// Validates a stable identifier for use in plugin protocol messages.

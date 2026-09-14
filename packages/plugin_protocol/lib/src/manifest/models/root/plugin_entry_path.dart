@@ -11,12 +11,7 @@ final class PluginEntryPath {
 
   /// Creates an entry path when [source] is syntactically safe.
   static PluginEntryPath? tryParse(String source) {
-    return validate(source) ? PluginEntryPath._(source) : null;
-  }
-
-  /// Whether [source] is a safe package-relative path.
-  static bool validate(String source) {
-    return isPortablePluginPackagePath(source);
+    return isPortablePluginPackagePath(source) ? PluginEntryPath._(source) : null;
   }
 
   @override

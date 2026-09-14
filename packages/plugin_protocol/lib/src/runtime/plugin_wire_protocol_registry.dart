@@ -1,6 +1,5 @@
-import 'dart:collection';
-
-import 'package:plugin_protocol/src/runtime/plugin_wire_codec.dart';
+import 'package:plugin_protocol/src/runtime/plugin_invocation.dart';
+import 'package:plugin_protocol/src/runtime/plugin_protocol_limits.dart';
 import 'package:plugin_protocol/src/runtime/plugin_wire_protocol.dart';
 
 /// Immutable exact-version registry of trusted wire protocol codecs.
@@ -10,7 +9,7 @@ final class PluginWireProtocolRegistry {
     final byVersion = <int, PluginWireProtocol>{};
     for (final protocol in protocols) {
       final version = protocol.version;
-      if (version <= 0 || version > 9007199254740991) {
+      if (version <= 0 || version > PluginProtocolLimits.maxJsSafeInteger) {
         throw ArgumentError.value(
           version,
           'protocol.version',
@@ -22,7 +21,7 @@ final class PluginWireProtocolRegistry {
       }
       byVersion[version] = protocol;
     }
-    _byVersion = UnmodifiableMapView(Map<int, PluginWireProtocol>.of(byVersion));
+    _byVersion = Map<int, PluginWireProtocol>.unmodifiable(byVersion);
     supportedVersions = Set.unmodifiable(_byVersion.keys);
   }
 

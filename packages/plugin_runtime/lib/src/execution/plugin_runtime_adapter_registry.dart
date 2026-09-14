@@ -1,5 +1,3 @@
-import 'dart:collection';
-
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/src/execution/plugin_runtime_adapter.dart';
 
@@ -42,8 +40,8 @@ final class PluginRuntimeAdapterRegistry {
         byExtension[extension] = adapter;
       }
     }
-    _byId = UnmodifiableMapView(byId);
-    _byExtension = UnmodifiableMapView(byExtension);
+    _byId = Map.unmodifiable(byId);
+    _byExtension = Map.unmodifiable(byExtension);
   }
 
   late final Map<String, PluginRuntimeAdapter> _byId;

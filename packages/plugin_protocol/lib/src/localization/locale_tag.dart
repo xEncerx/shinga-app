@@ -1,7 +1,4 @@
-import 'package:meta/meta.dart';
-
 /// A normalized locale tag containing language, script, and region subtags.
-@immutable
 final class LocaleTag {
   const LocaleTag._({
     required this.language,
@@ -21,6 +18,9 @@ final class LocaleTag {
 
   /// The uppercase alphabetic or numeric region subtag when declared.
   final String? region;
+
+  /// The complete normalized locale tag.
+  String get value => toString();
 
   /// Creates a normalized locale tag when [source] is supported.
   static LocaleTag? tryParse(String source) {
@@ -55,10 +55,9 @@ final class LocaleTag {
     );
   }
 
-  /// Whether [source] can be represented by this locale model.
-  static bool validate(String source) => tryParse(source) != null;
-
   @override
+  // This final value type intentionally provides map-key semantics.
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
   bool operator ==(Object other) {
     return other is LocaleTag &&
         other.language == language &&
@@ -67,6 +66,8 @@ final class LocaleTag {
   }
 
   @override
+  // This final value type intentionally provides map-key semantics.
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
   int get hashCode => Object.hash(language, script, region);
 
   @override

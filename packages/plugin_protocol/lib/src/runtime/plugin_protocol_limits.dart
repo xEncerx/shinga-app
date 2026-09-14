@@ -1,13 +1,13 @@
-/// Hard ceilings shared by inspection, invocation, and host-call validation.
+/// Hard ceilings shared by inspection and invocation validation.
 abstract final class PluginProtocolLimits {
+  /// Largest integer represented exactly by JavaScript-compatible JSON consumers.
+  static const int maxJsSafeInteger = 9007199254740991;
+
   /// Maximum serialized invocation input bytes, inclusive.
   static const int maxInputBytes = 256 * 1024;
 
   /// Maximum serialized invocation output bytes, inclusive.
   static const int maxOutputBytes = 256 * 1024;
-
-  /// Maximum serialized bytes in one complete host-call envelope, inclusive.
-  static const int maxHostCallBytes = 256 * 1024;
 
   /// Maximum JSON container nesting below the root, inclusive.
   static const int maxJsonDepth = 32;
@@ -21,12 +21,6 @@ abstract final class PluginProtocolLimits {
   /// Maximum UTF-8 bytes in one JSON string or object key, inclusive.
   static const int maxStringBytes = 64 * 1024;
 
-  /// Maximum host calls created by one invocation, inclusive.
-  static const int maxTotalHostCalls = 256;
-
-  /// Maximum simultaneously pending host calls, inclusive.
-  static const int maxPendingHostCalls = 32;
-
-  /// Maximum UTF-8 bytes in a host operation or call identifier, inclusive.
+  /// Maximum UTF-8 bytes in an invocation identifier, inclusive.
   static const int maxIdentifierBytes = 128;
 }

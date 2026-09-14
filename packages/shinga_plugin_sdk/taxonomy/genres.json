@@ -1,0 +1,186 @@
+{
+  "action": {
+    "en": "Action",
+    "ru": "Экшен"
+  },
+  "adventure": {
+    "en": "Adventure",
+    "ru": "Приключения"
+  },
+  "avant_garde": {
+    "en": "Avant garde",
+    "ru": "Авангард"
+  },
+  "award_winning": {
+    "en": "Award winning",
+    "ru": "Лауреат премий"
+  },
+  "boys_love": {
+    "en": "Boy's love",
+    "ru": "Яой"
+  },
+  "comedy": {
+    "en": "Comedy",
+    "ru": "Комедия"
+  },
+  "cyberpunk": {
+    "en": "Cyberpunk",
+    "ru": "Киберпанк"
+  },
+  "demography_josei": {
+    "en": "Josei",
+    "ru": "Дзёсэй"
+  },
+  "demography_kodomo": {
+    "en": "Kodomo",
+    "ru": "Кодомо"
+  },
+  "demography_seinen": {
+    "en": "Seinen",
+    "ru": "Сэйнэн"
+  },
+  "demography_shoujo": {
+    "en": "Shoujo",
+    "ru": "Сёдзё"
+  },
+  "demography_shounen": {
+    "en": "Shounen",
+    "ru": "Сёнэн"
+  },
+  "detective": {
+    "en": "Detective",
+    "ru": "Детектив"
+  },
+  "doujinshi": {
+    "en": "Doujinshi",
+    "ru": "Додзинси"
+  },
+  "drama": {
+    "en": "Drama",
+    "ru": "Драма"
+  },
+  "ecchi": {
+    "en": "Ecchi",
+    "ru": "Этти"
+  },
+  "erotica": {
+    "en": "Erotica",
+    "ru": "Эротика"
+  },
+  "fantasy": {
+    "en": "Fantasy",
+    "ru": "Фэнтези"
+  },
+  "gag_humor": {
+    "en": "Gag humor",
+    "ru": "Элементы юмора"
+  },
+  "gender_bender": {
+    "en": "Gender bender",
+    "ru": "Гендерная интрига"
+  },
+  "girls_love": {
+    "en": "Girl's love",
+    "ru": "Юри"
+  },
+  "gourmet": {
+    "en": "Gourmet",
+    "ru": "Гурме"
+  },
+  "harem": {
+    "en": "Harem",
+    "ru": "Гарем"
+  },
+  "hentai": {
+    "en": "Hentai",
+    "ru": "Хентай"
+  },
+  "heroic_fantasy": {
+    "en": "Heroic fantasy",
+    "ru": "Героическое фэнтези"
+  },
+  "historical": {
+    "en": "Historical",
+    "ru": "История"
+  },
+  "horror": {
+    "en": "Horror",
+    "ru": "Ужасы"
+  },
+  "isekai": {
+    "en": "Isekai",
+    "ru": "Исекай"
+  },
+  "mahou_shoujo": {
+    "en": "Mahou shoujo",
+    "ru": "Махо-сёдзё"
+  },
+  "martial_arts": {
+    "en": "Martial arts",
+    "ru": "Боевые искусства"
+  },
+  "mecha": {
+    "en": "Mecha",
+    "ru": "Меха"
+  },
+  "murim": {
+    "en": "Murim",
+    "ru": "Мурим"
+  },
+  "music": {
+    "en": "Music",
+    "ru": "Музыка"
+  },
+  "mystery": {
+    "en": "Mystery",
+    "ru": "Мистика"
+  },
+  "post_apocalyptic": {
+    "en": "Post-apocalyptic",
+    "ru": "Постапокалиптика"
+  },
+  "psychological": {
+    "en": "Psychological",
+    "ru": "Психология"
+  },
+  "romance": {
+    "en": "Romance",
+    "ru": "Романтика"
+  },
+  "school_life": {
+    "en": "School life",
+    "ru": "Школьники"
+  },
+  "science_fiction": {
+    "en": "Science fiction",
+    "ru": "Научная фантастика"
+  },
+  "slice_of_life": {
+    "en": "Slice of life",
+    "ru": "Повседневность"
+  },
+  "sports": {
+    "en": "Sports",
+    "ru": "Спорт"
+  },
+  "student_life": {
+    "en": "Student life",
+    "ru": "Студенты"
+  },
+  "supernatural": {
+    "en": "Supernatural",
+    "ru": "Сверхъестественное"
+  },
+  "suspense": {
+    "en": "Suspense",
+    "ru": "Триллер"
+  },
+  "thriller": {
+    "en": "Thriller",
+    "ru": "Триллер"
+  },
+  "tragedy": {
+    "en": "Tragedy",
+    "ru": "Трагедия"
+  }
+}

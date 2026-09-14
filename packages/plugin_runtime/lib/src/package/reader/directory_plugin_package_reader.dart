@@ -2,9 +2,8 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
-import 'package:plugin_runtime/src/package/reader/package_path.dart';
+import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/src/package/reader/plugin_package_entry.dart';
 import 'package:plugin_runtime/src/package/reader/plugin_package_read_exception.dart';
 import 'package:plugin_runtime/src/package/reader/plugin_package_reader.dart';
@@ -24,7 +23,49 @@ final class DirectoryPluginPackageReader implements PluginPackageReader {
   final Directory _directory;
 
   @override
-  Future<bool> exists(String relativePath) async => await stat(relativePath) != null;
+  Future<List<PluginPackageEntry>> listEntries({required int maxEntries}) async {
+    if (maxEntries < 0) {
+      throw ArgumentError.value(maxEntries, 'maxEntries', 'must not be negative');
+    }
+    final entries = <PluginPackageEntry>[];
+    try {
+      final root = await _directory.resolveSymbolicLinks();
+      await for (final entity in Directory(root).list(recursive: true, followLinks: false)) {
+        final relativePath = p.posix.joinAll(
+          p.relative(entity.path, from: root).split(p.separator),
+        );
+        final type = FileSystemEntity.typeSync(entity.path, followLinks: false);
+        final entryType = type.pluginPackageEntryType;
+        if (entryType == PluginPackageEntryType.directory) continue;
+        entries.add(
+          PluginPackageEntry(
+            relativePath: relativePath,
+            type: entryType,
+            size: entryType == PluginPackageEntryType.file
+                ? FileStat.statSync(entity.path).size
+                : 0,
+          ),
+        );
+        if (entries.length > maxEntries) {
+          throw PluginPackageReadException(
+            failure: PluginPackageReadFailure.tooLarge,
+            relativePath: '.',
+            maxBytes: maxEntries,
+          );
+        }
+      }
+    } on PluginPackageReadException {
+      rethrow;
+    } on FileSystemException catch (error) {
+      throw PluginPackageReadException(
+        failure: PluginPackageReadFailure.io,
+        relativePath: '.',
+        cause: error,
+      );
+    }
+    entries.sort((left, right) => left.relativePath.compareTo(right.relativePath));
+    return List.unmodifiable(entries);
+  }
 
   @override
   Future<PluginPackageEntry?> stat(String relativePath) async {
@@ -36,12 +77,7 @@ final class DirectoryPluginPackageReader implements PluginPackageReader {
         return null;
       }
 
-      final entryType = switch (type) {
-        FileSystemEntityType.file => PluginPackageEntryType.file,
-        FileSystemEntityType.directory => PluginPackageEntryType.directory,
-        FileSystemEntityType.link => PluginPackageEntryType.symbolicLink,
-        _ => PluginPackageEntryType.other,
-      };
+      final entryType = type.pluginPackageEntryType;
       final size = entryType == PluginPackageEntryType.file
           ? await FileStat.stat(resolved).then((value) => value.size)
           : 0;
@@ -62,59 +98,12 @@ final class DirectoryPluginPackageReader implements PluginPackageReader {
   }
 
   @override
-  Future<bool> refersToSameEntry(
-    String firstRelativePath,
-    String secondRelativePath,
-  ) async {
-    final first = await _resolve(firstRelativePath);
-    final second = await _resolve(secondRelativePath);
-    await _rejectParentLinks(first, firstRelativePath);
-    await _rejectParentLinks(second, secondRelativePath);
-    try {
-      return await FileSystemEntity.identical(first, second);
-    } on FileSystemException catch (error) {
-      throw PluginPackageReadException(
-        failure: PluginPackageReadFailure.io,
-        relativePath: secondRelativePath,
-        cause: error,
-      );
-    }
-  }
-
-  @override
   Future<List<int>> readBytes(
     String relativePath, {
     required int maxBytes,
   }) async {
     if (maxBytes < 0) {
       throw ArgumentError.value(maxBytes, 'maxBytes', 'must not be negative');
-    }
-
-    final entry = await stat(relativePath);
-    if (entry == null) {
-      throw PluginPackageReadException(
-        failure: PluginPackageReadFailure.notFound,
-        relativePath: relativePath,
-      );
-    }
-    if (entry.type == PluginPackageEntryType.symbolicLink) {
-      throw PluginPackageReadException(
-        failure: PluginPackageReadFailure.symbolicLink,
-        relativePath: relativePath,
-      );
-    }
-    if (entry.type != PluginPackageEntryType.file) {
-      throw PluginPackageReadException(
-        failure: PluginPackageReadFailure.notFile,
-        relativePath: relativePath,
-      );
-    }
-    if (entry.size > maxBytes) {
-      throw PluginPackageReadException(
-        failure: PluginPackageReadFailure.tooLarge,
-        relativePath: relativePath,
-        maxBytes: maxBytes,
-      );
     }
 
     final resolved = await _resolve(relativePath);
@@ -161,7 +150,10 @@ final class DirectoryPluginPackageReader implements PluginPackageReader {
     }
   }
 
-  Future<_FileSnapshot> _snapshotRegularFile(String resolved, String relativePath) async {
+  Future<({int size, DateTime modified, DateTime changed, int mode})> _snapshotRegularFile(
+    String resolved,
+    String relativePath,
+  ) async {
     await _rejectParentLinks(resolved, relativePath);
     final type = FileSystemEntity.typeSync(resolved, followLinks: false);
     if (type == FileSystemEntityType.link) {
@@ -190,11 +182,17 @@ final class DirectoryPluginPackageReader implements PluginPackageReader {
         relativePath: relativePath,
       );
     }
-    return _FileSnapshot.fromStat(await FileStat.stat(resolved));
+    final stat = await FileStat.stat(resolved);
+    return (
+      size: stat.size,
+      modified: stat.modified,
+      changed: stat.changed,
+      mode: stat.mode,
+    );
   }
 
   Future<String> _resolve(String relativePath) async {
-    if (!isSafePackagePath(relativePath)) {
+    if (!isPortablePluginPackagePath(relativePath)) {
       throw PluginPackageReadException(
         failure: PluginPackageReadFailure.invalidPath,
         relativePath: relativePath,
@@ -294,36 +292,11 @@ final class DirectoryPluginPackageReader implements PluginPackageReader {
   }
 }
 
-@immutable
-final class _FileSnapshot {
-  const _FileSnapshot({
-    required this.size,
-    required this.modified,
-    required this.changed,
-    required this.mode,
-  });
-
-  factory _FileSnapshot.fromStat(FileStat stat) => _FileSnapshot(
-    size: stat.size,
-    modified: stat.modified,
-    changed: stat.changed,
-    mode: stat.mode,
-  );
-
-  final int size;
-  final DateTime modified;
-  final DateTime changed;
-  final int mode;
-
-  @override
-  bool operator ==(Object other) {
-    return other is _FileSnapshot &&
-        other.size == size &&
-        other.modified == modified &&
-        other.changed == changed &&
-        other.mode == mode;
-  }
-
-  @override
-  int get hashCode => Object.hash(size, modified, changed, mode);
+extension on FileSystemEntityType {
+  PluginPackageEntryType get pluginPackageEntryType => switch (this) {
+    FileSystemEntityType.file => PluginPackageEntryType.file,
+    FileSystemEntityType.directory => PluginPackageEntryType.directory,
+    FileSystemEntityType.link => PluginPackageEntryType.symbolicLink,
+    _ => PluginPackageEntryType.other,
+  };
 }

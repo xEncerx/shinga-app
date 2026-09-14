@@ -20,5 +20,15 @@ void main() {
 
       expect(permission.hosts, isEmpty);
     });
+
+    test('rejects duplicate normalized host patterns from direct construction', () {
+      final first = NetworkHostPattern.tryParse('API.Example.COM')!;
+      final duplicate = NetworkHostPattern.tryParse('api.example.com')!;
+
+      expect(
+        () => NetworkPermission(hosts: [first, duplicate]),
+        throwsArgumentError,
+      );
+    });
   });
 }

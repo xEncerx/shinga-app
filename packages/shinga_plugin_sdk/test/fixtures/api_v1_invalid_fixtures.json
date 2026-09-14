@@ -1,0 +1,60 @@
+[
+  {
+    "name": "unknown request field",
+    "direction": "params",
+    "method": "search",
+    "value": {
+      "query": "x",
+      "filters": {"types": [], "statuses": [], "genres": [], "categories": []},
+      "customFilters": {},
+      "typo": true
+    },
+    "code": "search_request.fields.invalid"
+  },
+  {
+    "name": "unknown canonical taxonomy ID",
+    "direction": "params",
+    "method": "search",
+    "value": {
+      "filters": {
+        "types": ["future_type"],
+        "statuses": [],
+        "genres": [],
+        "categories": []
+      },
+      "customFilters": {}
+    },
+    "code": "filters.types.unknown"
+  },
+  {
+    "name": "wrong search items type",
+    "direction": "result",
+    "method": "search",
+    "value": {"items": {}},
+    "code": "search.items.not_list"
+  },
+  {
+    "name": "unknown home layout",
+    "direction": "result",
+    "method": "getHome",
+    "value": {
+      "sections": [
+        {
+          "id": "latest",
+          "title": {"en": "Latest"},
+          "kind": "latest",
+          "layout": "list",
+          "items": []
+        }
+      ]
+    },
+    "code": "home.layout.unknown"
+  },
+  {
+    "name": "unexpected params for nullary method",
+    "direction": "params",
+    "method": "getHome",
+    "value": {},
+    "code": "params.must_be_null"
+  }
+]

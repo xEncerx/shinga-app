@@ -1,7 +1,10 @@
-export 'src/common/diagnostics/diagnostics.dart';
-export 'src/localization/localization.dart';
+export 'src/common/diagnostics/json_path.dart' show JsonPath;
+export 'src/common/diagnostics/manifest_diagnostic.dart';
+export 'src/common/diagnostics/plugin_diagnostic.dart';
+export 'src/common/json_value.dart' show JsonValue;
+export 'src/localization/locale_tag.dart';
+export 'src/localization/localized_text.dart';
 export 'src/manifest/models/models.dart';
 export 'src/manifest/parsing/plugin_manifest_parser.dart';
-export 'src/package/plugin_package_format.dart';
 export 'src/package/plugin_package_path.dart';
 export 'src/runtime/runtime.dart';

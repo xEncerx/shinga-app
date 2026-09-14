@@ -1,80 +1,78 @@
-import 'dart:async';
+import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
 
-var _invocationState = 0;
+final class SourceProvider extends SourceProviderBase {
+  @override
+  Future<SourceSearchSchema> getSearchSchema() async {
+    return SourceSearchSchema(
+      types: const [TitleType.manga, TitleType.oneshot],
+      statuses: const [TitleStatus.ongoing, TitleStatus.finished],
+      genres: const [TitleGenre.action],
+      categories: const [TitleCategory.fullColor],
+      sorts: const [SourceSort.relevance, SourceSort.updated],
+      yearRange: SourceIntRange(min: 1900, max: 2100),
+    );
+  }
 
-/// Returns the invocation parameters unchanged.
-Future<Object?> echo(Object? params) async => params;
+  @override
+  Future<SourceSearchResult> search(SourceSearchRequest request) async {
+    return SourceSearchResult(
+      items: [_preview()],
+      nextContinuation: request.continuation == null ? 'page-2' : null,
+    );
+  }
 
-/// Increments isolated mutable state to expose cross-invocation reuse.
-int stateIsolation(Object? params) {
-  return ++_invocationState;
-}
+  @override
+  Future<SourceTitleDetails> getTitle(SourceTitleId id) async {
+    final preview = _preview();
+    if (id.value != preview.id.value) throw const SourceNotFoundException();
+    return SourceTitleDetails(
+      id: id,
+      title: preview.title,
+      cover: preview.cover,
+      status: preview.status,
+      type: TitleType.manga,
+      altNames: <LocaleTag, List<String>>{
+        _english(): const ['Minimal Source Title'],
+      },
+      chapters: 12,
+      rating: 8.5,
+      releasedAt: DateTime.parse('2024-01-01T00:00:00.000Z'),
+      genres: const [TitleGenre.action],
+      categories: const [TitleCategory.fullColor],
+      authors: const ['Shinga'],
+      description: LocalizedText(
+        <LocaleTag, String>{_english(): 'A complete Plugin API v1 example.'},
+      ),
+    );
+  }
 
-/// Exercises synchronous and concurrent asynchronous host calls.
-Future<List<Object?>> hostFlow(Object? params) async {
-  final input = (params as Map<String, Object?>?)!;
-  final first = await _context.call('fixture.sync', input['value']);
-  final concurrent = await Future.wait<Object?>([
-    _context.call('fixture.async', first),
-    _context.call('fixture.async', input['value']),
-  ]);
-  return [first, ...concurrent];
-}
+  @override
+  Future<SourceHome> getHome() async {
+    return SourceHome([
+      SourceHomeSection(
+        id: 'latest',
+        title: LocalizedText(<LocaleTag, String>{_english(): 'Latest'}),
+        kind: SourceHomeSectionKind.latest,
+        layout: SourceHomeSectionLayout.carousel,
+        items: [_preview()],
+      ),
+    ]);
+  }
 
-/// Converts a structured host rejection into fixture-visible JSON.
-Future<Object?> hostRejection(Object? params) async {
-  try {
-    return await _context.call('fixture.reject', params);
-  } on _HostCallRejected catch (error) {
-    return {'category': error.category, 'code': error.code};
+  @override
+  Future<Uri> getInitialReadUrl(SourceTitleId id) async {
+    if (id.value != _preview().id.value) throw const SourceNotFoundException();
+    return Uri.parse('https://example.com/read/minimal-title');
   }
 }
 
-/// Leaves one cancellable host operation pending for lifecycle tests.
-Future<Object?> cancellableHostCall(Object? params) {
-  return _context.call('fixture.cancellable', params);
-}
+LocaleTag _english() => LocaleTag.tryParse('en')!;
 
-/// Runs an unbounded while loop for execution-limit tests.
-Never infiniteWhile(Object? params) {
-  while (true) {}
-}
-
-/// Runs an unbounded for loop for execution-limit tests.
-Never infiniteFor(Object? params) {
-  for (;;) {}
-}
-
-/// Recurses without a base case for execution-limit tests.
-Object? infiniteRecursion(Object? params) {
-  return infiniteRecursion(params);
-}
-
-final _context = _FixtureContext();
-
-final class _FixtureContext {
-  Future<Object?> call(String operation, Object? payload) async {
-    final response = (await _hostCall(operation, payload) as Map<Object?, Object?>?)!;
-    final error = response['error'];
-    if (error is Map<Object?, Object?>) {
-      throw _HostCallRejected(
-        (error['category'] as String?)!,
-        (error['code'] as String?)!,
-      );
-    }
-    return response['result'];
-  }
-}
-
-Future<Object?> _hostCall(String operation, Object? payload) {
-  // D4rt injects this single native transport only inside the worker isolate.
-  // ignore: undefined_function
-  return __shingaHostCall(operation, payload) as Future<Object?>;
-}
-
-final class _HostCallRejected implements Exception {
-  _HostCallRejected(this.category, this.code);
-
-  final String category;
-  final String code;
-}
+SourceTitlePreview _preview() => SourceTitlePreview(
+  id: SourceTitleId('minimal-title'),
+  title: LocalizedText(<LocaleTag, String>{_english(): 'Minimal Title'}),
+  cover: SourceCover(
+    thumbnailUrl: Uri.parse('https://example.com/minimal-thumb.jpg'),
+  ),
+  status: TitleStatus.ongoing,
+);

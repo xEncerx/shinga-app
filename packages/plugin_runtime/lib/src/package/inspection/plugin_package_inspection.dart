@@ -1,4 +1,4 @@
-part of 'inspection.dart';
+part of 'package:plugin_runtime/src/execution/plugin_executable_artifact.dart';
 
 /// The result of statically inspecting a plugin package.
 sealed class PluginPackageInspection {
@@ -18,7 +18,7 @@ final class ValidPluginPackage extends PluginPackageInspection {
     required super.diagnostics,
   });
 
-  /// The normalized manifest that can proceed to installation policy.
+  /// The normalized manifest approved by inspection.
   final PluginManifest manifest;
 
   /// The exact immutable source artifact approved by inspection.

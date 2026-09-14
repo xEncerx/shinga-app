@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:plugin_protocol/plugin_protocol.dart';
+import 'package:plugin_runtime/src/api/plugin_api_adapter.dart';
 import 'package:plugin_runtime/src/execution/plugin_executable_artifact.dart';
 import 'package:plugin_runtime/src/execution/plugin_worker.dart';
 import 'package:plugin_runtime/src/package/reader/plugin_package_reader.dart';
@@ -12,6 +13,12 @@ abstract interface class PluginRuntimeAdapter {
 
   /// Exact case-sensitive entry extensions handled by this adapter.
   Set<String> get entryExtensions;
+
+  /// The exact compiled profile bound into artifacts created by this adapter.
+  String get runtimeProfileId;
+
+  /// Whether this adapter implements the coherent profile for [apiAdapter].
+  bool supportsApi(PluginApiAdapter apiAdapter);
 
   /// Performs language-specific source preflight without executing plugin code.
   Future<PluginArtifactBuildResult> inspect(

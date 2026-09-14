@@ -21,35 +21,6 @@ abstract interface class PluginWireProtocol {
   /// Encodes a terminal invocation response for this exact wire version.
   Map<String, Object?> encodeInvocationResponse(PluginInvocationResponse response);
 
-  /// Decodes a host-call request for this exact wire version.
-  PluginHostCallRequest decodeHostCallRequest(Object? value);
-
-  /// Encodes a host-call request for this exact wire version.
-  Map<String, Object?> encodeHostCallRequest(PluginHostCallRequest request);
-
-  /// Decodes a host-call response for this exact wire version.
-  PluginHostCallResponse decodeHostCallResponse(Object? value);
-
-  /// Encodes a host-call response for this exact wire version.
-  Map<String, Object?> encodeHostCallResponse(PluginHostCallResponse response);
-
-  /// Creates a validated host-call request owned by this wire version.
-  PluginHostCallRequest createHostCallRequest({
-    required String invocationId,
-    required String callId,
-    required String pluginId,
-    required int pluginApiVersion,
-    required String operation,
-    required int deadlineEpochMilliseconds,
-    required Object? payload,
-  });
-
   /// Creates a failed invocation response owned by this wire version.
   PluginInvocationResponse createInvocationFailure(PluginError error);
-
-  /// Creates a failed host-call response owned by this wire version.
-  PluginHostCallResponse createHostCallFailure({
-    required String callId,
-    required PluginError error,
-  });
 }

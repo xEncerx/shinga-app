@@ -1,91 +1,81 @@
-import 'dart:convert';
+import 'dart:io';
 
-import 'package:flutter_test/flutter_test.dart';
-import 'package:integration_test/integration_test.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
-import 'package:plugin_runtime/plugin_runtime_testing.dart';
 import 'package:plugin_runtime_d4rt/plugin_runtime_d4rt.dart';
+import 'package:test/test.dart';
 
 void main() {
-  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-
-  testWidgets('inspects and executes a D4rt plugin through the shared runtime', (tester) async {
-    expect(tester.binding, isNotNull);
-    final parser = PluginManifestParser();
-    final wireProtocols = PluginWireProtocolRegistry.builtIn();
-    final apiRegistry = PluginApiRegistry.builtIn(wireProtocols);
+  test('minimal source completes the full production Plugin API-v1 flow', () async {
+    final wire = PluginWireProtocolRegistry.builtIn();
+    final api = PluginApiRegistry.builtIn(wire);
     final adapters = PluginRuntimeAdapterRegistry([D4rtPluginAdapter()]);
     final inspector = PluginPackageInspector(
-      manifestLoader: PluginManifestLoader(parser: parser),
-      packageValidator: const PluginPackageValidator(),
-      compatibilityPolicy: PluginCompatibilityPolicy(
-        parser: parser,
-        apiRegistry: apiRegistry,
-      ),
+      manifestLoader: const PluginManifestLoader(parser: PluginManifestParser()),
+      apiRegistry: api,
       adapterRegistry: adapters,
     );
-    final inspection = await inspector.inspect(
-      MemoryPluginPackageReader(
-        files: {
-          PluginPackageFormat.manifestPath: utf8.encode(
-            jsonEncode({
-              'manifestVersion': 1,
-              'id': 'dev.shinga.platform-smoke',
-              'name': 'Platform smoke',
-              'version': '1.0.0',
-              'pluginApiVersion': 1,
-              'entry': 'index.dart',
-            }),
-          ),
-          'index.dart': utf8.encode('Object? echo(Object? value) => value;'),
-        },
-      ),
+    final inspected = await inspector.inspect(
+      DirectoryPluginPackageReader(Directory('examples/plugins/minimal_source')),
     );
-    expect(inspection, isA<ValidPluginPackage>());
-    final artifact = (inspection as ValidPluginPackage).artifact;
-    expect(artifact.adapterId, 'd4rt');
+    expect(
+      inspected,
+      isA<ValidPluginPackage>(),
+      reason: inspected.diagnostics.map((item) => '${item.code}: ${item.message}').join('\n'),
+    );
+    final artifact = (inspected as ValidPluginPackage).artifact;
+    final scheduler = PluginInvocationScheduler();
     final executor = PluginRuntimeExecutor(
-      apiRegistry: apiRegistry,
-      wireProtocols: wireProtocols,
+      apiRegistry: api,
       adapters: adapters,
-      admission: PluginAdmissionController(maxConcurrent: 1),
-      hostCalls: const _DeniedHostCalls(),
+      scheduler: scheduler,
     );
+    final cases = <String, Object?>{
+      'getSearchSchema': null,
+      'search': {
+        'query': 'minimal',
+        'filters': {
+          'types': <Object?>[],
+          'statuses': <Object?>[],
+          'genres': <Object?>[],
+          'categories': <Object?>[],
+        },
+        'customFilters': <String, Object?>{},
+      },
+      'getTitle': 'minimal-title',
+      'getHome': null,
+      'getInitialReadUrl': 'minimal-title',
+    };
 
-    final response = await executor.invoke(
-      PluginInvocation(
-        artifact: artifact,
-        request: PluginInvocationRequestV1(
-          invocationId: 'platform-smoke',
-          pluginId: artifact.pluginId,
-          pluginVersion: artifact.pluginVersion,
-          pluginApiVersion: artifact.pluginApiVersion,
-          method: 'echo',
-          params: const {'platform': 'worker-isolate'},
+    final responses = <String, PluginInvocationResponse>{};
+    for (final entry in cases.entries) {
+      responses[entry.key] = await executor.invoke(
+        PluginInvocation(
+          artifact: artifact,
+          request: PluginInvocationRequestV1(
+            invocationId: 'smoke-${entry.key}',
+            pluginId: artifact.pluginId,
+            pluginVersion: artifact.pluginVersion,
+            pluginApiVersion: artifact.pluginApiVersion,
+            method: entry.key,
+            params: entry.value,
+          ),
+          limits: PluginInvocationLimits(hardDeadline: const Duration(seconds: 10)),
         ),
-        limits: PluginInvocationLimits(hardDeadline: const Duration(seconds: 3)),
-      ),
-    );
+      );
+    }
 
-    expect(response.result, {'platform': 'worker-isolate'});
-    expect(response.error, isNull);
-  });
-}
-
-final class _DeniedHostCalls implements PluginHostCallHandler {
-  const _DeniedHostCalls();
-
-  @override
-  PluginHostOperation start(PluginHostCallRequest request) {
-    return PluginHostOperation.completed(
-      PluginHostCallResponse.failure(
-        callId: request.callId,
-        error: PluginError(
-          category: PluginErrorCategory.hostDenied,
-          code: 'smoke.no_host_calls',
-        ),
-      ),
-    );
-  }
+    for (final entry in responses.entries) {
+      expect(
+        entry.value.isSuccess,
+        isTrue,
+        reason: '${entry.key}: ${entry.value.error?.category.name}/${entry.value.error?.code}',
+      );
+    }
+    expect((responses['search']!.result! as Map<String, Object?>)['items'], isNotEmpty);
+    expect(responses['getInitialReadUrl']!.result, 'https://example.com/read/minimal-title');
+    expect(scheduler.active, 0);
+    expect(scheduler.queued, 0);
+    expect(scheduler.quarantined, 0);
+  }, timeout: const Timeout(Duration(minutes: 4)));
 }

@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:plugin_runtime/src/package/reader/package_path.dart';
+import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/src/package/reader/plugin_package_entry.dart';
 import 'package:plugin_runtime/src/package/reader/plugin_package_read_exception.dart';
 import 'package:plugin_runtime/src/package/reader/plugin_package_reader.dart';
@@ -21,7 +21,27 @@ final class MemoryPluginPackageReader implements PluginPackageReader {
   final Set<String> _directories;
 
   @override
-  Future<bool> exists(String relativePath) async => await stat(relativePath) != null;
+  Future<List<PluginPackageEntry>> listEntries({required int maxEntries}) async {
+    if (maxEntries < 0) {
+      throw ArgumentError.value(maxEntries, 'maxEntries', 'must not be negative');
+    }
+    final entries = <PluginPackageEntry>[
+      for (final entry in _files.entries)
+        PluginPackageEntry(
+          relativePath: entry.key,
+          type: PluginPackageEntryType.file,
+          size: entry.value.length,
+        ),
+    ]..sort((left, right) => left.relativePath.compareTo(right.relativePath));
+    if (entries.length > maxEntries) {
+      throw PluginPackageReadException(
+        failure: PluginPackageReadFailure.tooLarge,
+        relativePath: '.',
+        maxBytes: maxEntries,
+      );
+    }
+    return List.unmodifiable(entries);
+  }
 
   @override
   Future<PluginPackageEntry?> stat(String relativePath) async {
@@ -42,16 +62,6 @@ final class MemoryPluginPackageReader implements PluginPackageReader {
       );
     }
     return null;
-  }
-
-  @override
-  Future<bool> refersToSameEntry(
-    String firstRelativePath,
-    String secondRelativePath,
-  ) async {
-    _validatePath(firstRelativePath);
-    _validatePath(secondRelativePath);
-    return firstRelativePath == secondRelativePath && await exists(firstRelativePath);
   }
 
   @override
@@ -88,7 +98,7 @@ final class MemoryPluginPackageReader implements PluginPackageReader {
   }
 
   static void _validatePath(String relativePath) {
-    if (!isSafePackagePath(relativePath)) {
+    if (!isPortablePluginPackagePath(relativePath)) {
       throw PluginPackageReadException(
         failure: PluginPackageReadFailure.invalidPath,
         relativePath: relativePath,

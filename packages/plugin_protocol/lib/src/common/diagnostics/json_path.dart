@@ -1,8 +1,7 @@
 import 'dart:convert';
 
-/// A segment identifying one part of a JSON path.
-sealed class JsonPathSegment {
-  const JsonPathSegment();
+sealed class _JsonPathSegment {
+  const _JsonPathSegment();
 
   void _writeTo(StringBuffer buffer);
 }
@@ -10,19 +9,18 @@ sealed class JsonPathSegment {
 /// A path identifying a value in a JSON document.
 final class JsonPath {
   /// Creates a path pointing to the document root.
-  const JsonPath.root() : segments = const [];
+  const JsonPath.root() : _segments = const [];
 
-  const JsonPath._(this.segments);
+  const JsonPath._(this._segments);
 
   static final RegExp _fieldPattern = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
 
-  /// The ordered segments following the document root.
-  final List<JsonPathSegment> segments;
+  final List<_JsonPathSegment> _segments;
 
   /// Returns a path extended with [name].
   JsonPath field(String name) {
     return JsonPath._(
-      List.unmodifiable(<JsonPathSegment>[...segments, _JsonFieldPathSegment(name)]),
+      List.unmodifiable(<_JsonPathSegment>[..._segments, _JsonFieldPathSegment(name)]),
     );
   }
 
@@ -33,7 +31,7 @@ final class JsonPath {
     }
 
     return JsonPath._(
-      List.unmodifiable(<JsonPathSegment>[...segments, _JsonIndexPathSegment(index)]),
+      List.unmodifiable(<_JsonPathSegment>[..._segments, _JsonIndexPathSegment(index)]),
     );
   }
 
@@ -41,14 +39,14 @@ final class JsonPath {
   @override
   String toString() {
     final buffer = StringBuffer(r'$');
-    for (final segment in segments) {
+    for (final segment in _segments) {
       segment._writeTo(buffer);
     }
     return buffer.toString();
   }
 }
 
-final class _JsonFieldPathSegment extends JsonPathSegment {
+final class _JsonFieldPathSegment extends _JsonPathSegment {
   const _JsonFieldPathSegment(this.name);
 
   final String name;
@@ -69,7 +67,7 @@ final class _JsonFieldPathSegment extends JsonPathSegment {
   }
 }
 
-final class _JsonIndexPathSegment extends JsonPathSegment {
+final class _JsonIndexPathSegment extends _JsonPathSegment {
   const _JsonIndexPathSegment(this.index);
 
   final int index;

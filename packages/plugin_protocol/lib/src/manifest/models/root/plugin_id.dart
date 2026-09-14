@@ -15,11 +15,10 @@ final class PluginId {
 
   /// Creates a plugin identifier when [source] is valid.
   static PluginId? tryParse(String source) {
-    return validate(source) ? PluginId._(source) : null;
+    return _isValid(source) ? PluginId._(source) : null;
   }
 
-  /// Whether [source] is a safe lowercase reverse-DNS identifier.
-  static bool validate(String source) {
+  static bool _isValid(String source) {
     if (source.isEmpty || source.length > _maxLength || source != source.toLowerCase()) {
       return false;
     }

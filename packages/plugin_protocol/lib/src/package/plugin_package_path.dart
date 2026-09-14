@@ -32,6 +32,9 @@ const Set<String> _windowsReservedNames = {
   'LPT³',
 };
 
+/// The exact package-relative manifest path.
+const String pluginManifestPath = 'manifest.json';
+
 /// Whether [value] is a portable package-relative POSIX path.
 ///
 /// Windows device names and characters are rejected so a manifest parsed on

@@ -15,7 +15,6 @@ void main() {
       ];
 
       for (final path in validPaths) {
-        expect(PluginEntryPath.validate(path), isTrue, reason: path);
         expect(PluginEntryPath.tryParse(path)?.value, path, reason: path);
       }
     });
@@ -29,7 +28,6 @@ void main() {
       ];
 
       for (final path in invalidPaths) {
-        expect(PluginEntryPath.validate(path), isFalse, reason: path);
         expect(PluginEntryPath.tryParse(path), isNull, reason: path);
       }
     });
@@ -45,7 +43,7 @@ void main() {
       ];
 
       for (final path in invalidPaths) {
-        expect(PluginEntryPath.validate(path), isFalse, reason: path);
+        expect(PluginEntryPath.tryParse(path), isNull, reason: path);
       }
     });
 
@@ -61,7 +59,7 @@ void main() {
       ];
 
       for (final path in invalidPaths) {
-        expect(PluginEntryPath.validate(path), isFalse, reason: path);
+        expect(PluginEntryPath.tryParse(path), isNull, reason: path);
       }
     });
 
@@ -69,12 +67,12 @@ void main() {
       const invalidPaths = ['', 'index.dart?debug=true'];
 
       for (final path in invalidPaths) {
-        expect(PluginEntryPath.validate(path), isFalse, reason: path);
+        expect(PluginEntryPath.tryParse(path), isNull, reason: path);
       }
     });
 
     test('rejects null bytes', () {
-      expect(PluginEntryPath.validate('index\u0000.dart'), isFalse);
+      expect(PluginEntryPath.tryParse('index\u0000.dart'), isNull);
     });
 
     test('compares parsed paths by value', () {

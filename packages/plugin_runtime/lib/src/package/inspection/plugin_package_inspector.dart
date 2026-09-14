@@ -1,25 +1,21 @@
-part of 'inspection.dart';
+part of 'package:plugin_runtime/src/execution/plugin_executable_artifact.dart';
 
 /// Runs the complete non-executing plugin package inspection pipeline.
 final class PluginPackageInspector {
-  /// Creates an inspector from independent pipeline stages.
+  /// Creates the sole artifact-producing inspection authority.
   const PluginPackageInspector({
     required this.manifestLoader,
-    required this.packageValidator,
-    required this.compatibilityPolicy,
+    required this.apiRegistry,
     required this.adapterRegistry,
   });
 
   /// The bounded manifest loading stage.
   final PluginManifestLoader manifestLoader;
 
-  /// The package entry validation stage.
-  final PluginPackageValidator packageValidator;
+  /// The coherent Plugin API and wire registry.
+  final PluginApiRegistry apiRegistry;
 
-  /// The manifest and Plugin API compatibility stage.
-  final PluginCompatibilityPolicy compatibilityPolicy;
-
-  /// The single extension and artifact-identity dispatch registry.
+  /// The registered compiled runtime adapters.
   final PluginRuntimeAdapterRegistry adapterRegistry;
 
   /// Inspects [package] without executing plugin code.
@@ -31,47 +27,119 @@ final class PluginPackageInspector {
       return InvalidPluginPackage(diagnostics: diagnostics);
     }
 
-    final compatibility = compatibilityPolicy.validate(manifest);
-    diagnostics.addAll(compatibility.diagnostics);
-    if (!compatibility.isCompatible) {
+    final apiAdapter = apiRegistry.adapterForVersion(manifest.pluginApiVersion.value);
+    if (apiAdapter == null) {
+      diagnostics.add(
+        PackageDiagnostic.error(
+          code: 'plugin.compatibility.api_version_unsupported',
+          message: 'The declared Plugin API version is unsupported.',
+          manifestPath: const JsonPath.root().field('pluginApiVersion'),
+        ),
+      );
       return InvalidPluginPackage(diagnostics: diagnostics);
     }
-    final apiAdapter = compatibilityPolicy.apiRegistry.adapterForVersion(
-      manifest.pluginApiVersion.value,
-    )!;
+    final wire = apiRegistry.wireProtocols.protocolForVersion(apiAdapter.wireProtocolVersion);
+    if (wire == null) {
+      diagnostics.add(
+        PackageDiagnostic.error(
+          code: 'plugin.api.wire_unavailable',
+          message: 'The compiled wire profile is unavailable.',
+          manifestPath: const JsonPath.root().field('pluginApiVersion'),
+        ),
+      );
+      return InvalidPluginPackage(diagnostics: diagnostics);
+    }
     final adapter = adapterRegistry.adapterForEntry(manifest.entry);
-    final PackageValidationResult packageValidation;
     if (adapter == null) {
-      final extension = adapterRegistry.extensionOf(manifest.entry);
       diagnostics.add(
         PackageDiagnostic.error(
           code: 'plugin.entry.adapter_unsupported',
-          message: extension.isEmpty
-              ? 'Entry path has no supported extension.'
-              : 'Entry extension "$extension" is not supported.',
+          message: 'The entry extension is unsupported.',
           relativePath: manifest.entry.value,
           manifestPath: const JsonPath.root().field('entry'),
         ),
       );
-      packageValidation = PackageValidationResult(diagnostics: const []);
-    } else {
-      packageValidation = await packageValidator.validate(
-        package,
-        manifest,
-        adapter,
-        wireProtocolVersion: apiAdapter.wireProtocolVersion,
-      );
-      diagnostics.addAll(packageValidation.diagnostics);
-    }
-
-    final artifact = packageValidation.artifact;
-    if (diagnostics.hasErrors || artifact == null) {
       return InvalidPluginPackage(diagnostics: diagnostics);
     }
+    if (!adapter.supportsApi(apiAdapter)) {
+      diagnostics.add(
+        PackageDiagnostic.error(
+          code: 'plugin.api.bridge_unavailable',
+          message: 'No exact runtime profile is available for this Plugin API.',
+          relativePath: manifest.entry.value,
+        ),
+      );
+      return InvalidPluginPackage(diagnostics: diagnostics);
+    }
+
+    final shapeDiagnostics = await _inspectPackageShape(package, manifest.entry.value);
+    diagnostics.addAll(shapeDiagnostics);
+    if (diagnostics.hasErrors) {
+      return InvalidPluginPackage(diagnostics: diagnostics);
+    }
+
+    final built = await adapter.inspect(package, manifest);
+    diagnostics.addAll(built.diagnostics);
+    final entryBytes = built.entryBytes;
+    if (diagnostics.hasErrors || entryBytes == null) {
+      return InvalidPluginPackage(diagnostics: diagnostics);
+    }
+    final artifact = _mintPluginExecutableArtifact(
+      manifest: manifest,
+      wireProtocolVersion: wire.version,
+      adapterId: adapter.id,
+      runtimeProfileId: adapter.runtimeProfileId,
+      entryBytes: entryBytes,
+    );
     return ValidPluginPackage._(
       manifest: manifest,
       artifact: artifact,
       diagnostics: diagnostics,
     );
+  }
+
+  Future<List<PackageDiagnostic>> _inspectPackageShape(
+    PluginPackageReader package,
+    String entryPath,
+  ) async {
+    final List<PluginPackageEntry> entries;
+    try {
+      entries = await package.listEntries(maxEntries: 3);
+    } on PluginPackageReadException {
+      return [
+        PackageDiagnostic.error(
+          code: 'plugin.package.entries_unreadable',
+          message: 'Plugin package entries could not be read safely.',
+          relativePath: '.',
+        ),
+      ];
+    }
+    final diagnostics = <PackageDiagnostic>[];
+    for (final entry in entries) {
+      if (entry.type != PluginPackageEntryType.file) {
+        diagnostics.add(
+          PackageDiagnostic.error(
+            code: entry.type == PluginPackageEntryType.symbolicLink
+                ? 'plugin.package.link_forbidden'
+                : 'plugin.package.entry_kind_forbidden',
+            message: 'Plugin packages may contain only regular files.',
+            relativePath: entry.relativePath,
+          ),
+        );
+      }
+    }
+    final files = entries.where((entry) => entry.type == PluginPackageEntryType.file).toList();
+    final expected = {pluginManifestPath, entryPath};
+    final actual = files.map((entry) => entry.relativePath).toSet();
+    if (files.length != 2 || actual.length != 2 || !actual.containsAll(expected)) {
+      diagnostics.add(
+        PackageDiagnostic.error(
+          code: 'plugin.package.shape_invalid',
+          message: 'Plugin API v1 packages require exactly manifest.json and the declared entry.',
+          relativePath: '.',
+        ),
+      );
+    }
+    return diagnostics;
   }
 }

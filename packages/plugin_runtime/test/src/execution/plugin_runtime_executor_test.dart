@@ -1,749 +1,506 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:isolate';
-import 'dart:typed_data';
 
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
 import 'package:plugin_runtime/plugin_runtime_testing.dart';
 import 'package:test/test.dart';
 
-final _artifacts = <String, PluginExecutableArtifact>{};
-
 void main() {
-  setUpAll(() async {
-    for (final mode in [
-      'echo',
-      'failure',
-      'hostNever',
-      'hostSequential',
-      'hostConcurrent',
-    ]) {
-      _artifacts['fixture:$mode'] = await _mintArtifact(mode, 'fixture');
-    }
-    _artifacts['missing:echo'] = await _mintArtifact('echo', 'missing');
-    _artifacts['fixture:apiVersionEcho'] = await _mintArtifact(
-      'apiVersionEcho',
-      'fixture',
-      pluginApiVersion: 2,
+  test('invalid API params are rejected before scheduling or spawning', () async {
+    final setup = await _setup('success');
+    var spawned = false;
+    final response = await runZoned(
+      () => setup.executor.invoke(
+        _invocation(setup.artifact, method: 'search', params: const {'wrong': true}),
+      ),
+      zoneValues: {
+        #pluginRuntimeWorkerSpawner: (Future<dynamic> Function() spawn) {
+          spawned = true;
+          return spawn();
+        },
+      },
     );
+
+    expect(response.error?.category, PluginErrorCategory.protocolViolation);
+    expect(response.error?.code, 'api.params_invalid');
+    expect(spawned, isFalse);
+    expect(setup.scheduler.active, 0);
   });
 
-  test('executes adapter success and failure in runtime-created workers', () async {
-    final executor = _executor(_Host());
+  test('artifact profile mismatch is rejected before admission or spawn', () async {
+    final setup = await _setup('success');
+    var spawned = false;
+    final executor = PluginRuntimeExecutor(
+      apiRegistry: PluginApiRegistry.builtIn(PluginWireProtocolRegistry.builtIn()),
+      adapters: PluginRuntimeAdapterRegistry(const []),
+      scheduler: setup.scheduler,
+    );
 
-    final success = await executor.invoke(_invocation(_artifact('echo'), params: {'value': 1}));
-    final failure = await executor.invoke(_invocation(_artifact('failure')));
+    final response = await runZoned(
+      () => executor.invoke(_invocation(setup.artifact)),
+      zoneValues: {
+        #pluginRuntimeWorkerSpawner: (Future<Isolate> Function() spawn) {
+          spawned = true;
+          return spawn();
+        },
+      },
+    );
 
-    expect(success.result, {'value': 1});
-    expect(failure.error?.code, 'fixture.failure');
+    expect(response.error?.category, PluginErrorCategory.engineFailure);
+    expect(response.error?.code, 'adapter.profile_invalid');
+    expect(spawned, isFalse);
+    expect(setup.scheduler.active, 0);
   });
 
-  test('executes coexisting API1 and API2 over wire1 in real workers', () async {
-    final wireProtocols = PluginWireProtocolRegistry.builtIn();
-    final apiRegistry = PluginApiRegistry(
-      adapters: const [PluginApiV1Adapter(), _FixtureApiAdapter(2, 1)],
-      wireProtocols: wireProtocols,
-    );
-    final admission = PluginAdmissionController(maxConcurrent: 1);
-    final startMessages = <Map<String, Object?>>[];
+  test('real worker returns a validated result and releases physical capacity', () async {
+    final setup = await _setup('success');
 
-    Future<Isolate> spawner(
-      Map<String, Object?> message,
-      Future<Isolate> Function() spawn,
-    ) {
-      startMessages.add(Map<String, Object?>.of(message));
-      return spawn();
+    final response = await setup.executor.invoke(_invocation(setup.artifact));
+
+    expect(response.isSuccess, isTrue);
+    expect(response.result, {
+      'types': <Object?>[],
+      'statuses': <Object?>[],
+      'genres': <Object?>[],
+      'categories': <Object?>[],
+      'sorts': <Object?>[],
+      'customFilters': <Object?>[],
+    });
+    expect(setup.scheduler.active, 0);
+  });
+
+  test('passes pre-admission canonical params through the worker request', () async {
+    final setup = await _setup('validate-params');
+    final params = <String, Object?>{
+      'filters': <String, Object?>{
+        'types': <Object?>[],
+        'statuses': <Object?>[],
+        'genres': <Object?>[],
+        'categories': <Object?>[],
+      },
+      'customFilters': <String, Object?>{
+        'language': <String, Object?>{'value': 'en'},
+      },
+    };
+
+    final response = await setup.executor.invoke(
+      _invocation(setup.artifact, method: 'search', params: params),
+    );
+
+    expect(response.isSuccess, isTrue);
+    expect(response.result, {'items': <Object?>[]});
+    expect(setup.scheduler.active, 0);
+  });
+
+  test('malformed worker success becomes api.result_invalid after cleanup', () async {
+    final setup = await _setup('malformed-result');
+
+    final response = await setup.executor.invoke(_invocation(setup.artifact));
+
+    expect(response.error?.category, PluginErrorCategory.protocolViolation);
+    expect(response.error?.code, 'api.result_invalid');
+    expect(setup.scheduler.active, 0);
+  });
+
+  test('adapter payload failure is distinct from request wire rejection', () async {
+    final payloadSetup = await _setup('payload-error');
+    final payloadResponse = await payloadSetup.executor.invoke(
+      _invocation(payloadSetup.artifact),
+    );
+    final wireSetup = await _setup(
+      'success',
+      wireProtocols: PluginWireProtocolRegistry([const _RejectingRequestWireProtocol()]),
+    );
+    var spawned = false;
+    final wireResponse = await runZoned(
+      () => wireSetup.executor.invoke(_invocation(wireSetup.artifact)),
+      zoneValues: {
+        #pluginRuntimeWorkerSpawner: (Future<Isolate> Function() spawn) {
+          spawned = true;
+          return spawn();
+        },
+      },
+    );
+
+    expect(payloadResponse.error?.category, PluginErrorCategory.engineFailure);
+    expect(payloadResponse.error?.code, 'adapter.payload_invalid');
+    expect(payloadSetup.scheduler.active, 0);
+    expect(wireResponse.error?.category, PluginErrorCategory.protocolViolation);
+    expect(wireResponse.error?.code, 'invocation.request_invalid');
+    expect(wireSetup.scheduler.active, 0);
+    expect(spawned, isFalse);
+  });
+
+  test('cancellation claims one terminal outcome and leaves no active worker', () async {
+    final setup = await _setup('success');
+    final cancellation = PluginCancellationController()..cancel();
+
+    final response = await setup.executor.invoke(
+      _invocation(setup.artifact, cancellation: cancellation.token),
+    );
+
+    expect(response.error?.code, 'invocation.cancelled');
+    expect(setup.scheduler.active, 0);
+  });
+
+  test('cancellation before a delayed spawn prevents physical worker creation', () async {
+    final setup = await _setup('success');
+    final cancellation = PluginCancellationController();
+    final spawnerResult = Completer<Isolate>();
+    Future<Isolate> Function()? delayedSpawn;
+    final pending = runZoned(
+      () => setup.executor.invoke(
+        _invocation(setup.artifact, cancellation: cancellation.token),
+      ),
+      zoneValues: {
+        #pluginRuntimeWorkerSpawner: (Future<Isolate> Function() spawn) {
+          delayedSpawn = spawn;
+          return spawnerResult.future;
+        },
+      },
+    );
+    while (delayedSpawn == null) {
+      await Future<void>.delayed(Duration.zero);
     }
 
-    final executor = _executor(
-      _Host(),
-      admission: admission,
-      apiRegistry: apiRegistry,
-      wireProtocols: wireProtocols,
-    );
-    final api1 = await runZoned(
-      () => executor.invoke(_invocation(_artifact('echo'), params: 'api1')),
-      zoneValues: {#pluginRuntimeWorkerSpawner: spawner},
-    );
-    final api2 = await runZoned(
-      () => executor.invoke(_invocation(_artifact('apiVersionEcho'), params: 'api2')),
-      zoneValues: {#pluginRuntimeWorkerSpawner: spawner},
-    );
+    cancellation.cancel();
+    final response = await pending;
+    final rejectedSpawn = delayedSpawn!();
+    spawnerResult.completeError(StateError('delayed test spawner stopped'));
 
-    expect(api1.result, 'api1');
-    expect(api2.result, {'pluginApiVersion': 2, 'params': 'api2'});
-    expect(admission.active, 0);
-    expect(startMessages, hasLength(2));
-    expect(
-      startMessages,
-      everyElement(
-        allOf(
-          isNot(contains('wireProtocol')),
-          containsPair('wireProtocolIdentity', 'dev.shinga.plugin-wire.v1'),
-          containsPair('wireProtocolVersion', 1),
-        ),
+    expect(response.error?.code, 'invocation.cancelled');
+    await expectLater(rejectedSpawn, throwsStateError);
+    await Future<void>.delayed(Duration.zero);
+    expect(setup.scheduler.active, 0);
+  });
+
+  test('queue time does not consume the admitted worker deadline', () async {
+    final setup = await _setup('success');
+    final blocker = (await setup.scheduler.schedule('blocker')).lease!;
+    final pending = setup.executor.invoke(
+      _invocation(
+        setup.artifact,
+        hardDeadline: const Duration(milliseconds: 30),
       ),
     );
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    blocker.releaseConfirmed();
+
+    final response = await pending;
+
+    expect(response.isSuccess, isTrue);
+    expect(setup.scheduler.active, 0);
   });
 
-  test('pre-cancellation avoids admission and worker execution', () async {
-    final controller = PluginCancellationController()..cancel();
-    final admission = PluginAdmissionController(maxConcurrent: 1);
-    final executor = _executor(_Host(), admission: admission);
+  test('hard timeout claims once and releases only after worker exit', () async {
+    final setup = await _setup('never');
 
-    final response = await executor.invoke(
-      _invocation(_artifact('echo'), cancellationToken: controller.token),
-    );
-
-    expect(response.error?.category, PluginErrorCategory.cancelled);
-    expect(admission.active, 0);
-  });
-
-  test('denies saturation immediately and releases after cancellation cleanup', () async {
-    final host = _Host();
-    final admission = PluginAdmissionController(maxConcurrent: 1);
-    final executor = _executor(host, admission: admission);
-    final controller = PluginCancellationController();
-    final first = executor.invoke(
-      _invocation(_artifact('hostNever'), cancellationToken: controller.token),
-    );
-    await host.started.future;
-
-    final denied = await executor.invoke(_invocation(_artifact('echo')));
-    controller.cancel();
-    final cancelled = await first;
-
-    expect(denied.error?.code, 'admission.saturated');
-    expect(cancelled.error?.category, PluginErrorCategory.cancelled);
-    expect(host.cancelCount, 1);
-    expect(admission.active, 0);
-  });
-
-  test('hard deadline kills the worker and cancels pending host work', () async {
-    final host = _Host();
-    final admission = PluginAdmissionController(maxConcurrent: 1);
-
-    final response = await _executor(host, admission: admission).invoke(
+    final response = await setup.executor.invoke(
       _invocation(
-        _artifact('hostNever'),
+        setup.artifact,
         hardDeadline: const Duration(milliseconds: 30),
       ),
     );
 
     expect(response.error?.category, PluginErrorCategory.timeout);
     expect(response.error?.code, 'invocation.hard_timeout');
-    expect(host.cancelCount, 1);
-    expect(admission.active, 0);
+    expect(setup.scheduler.active, 0);
+    expect(setup.scheduler.quarantined, 0);
   });
 
-  test('terminal response and admission release wait for bounded cleanup', () async {
-    final cleanup = Completer<void>();
-    final host = _Host(cleanup: cleanup);
-    final admission = PluginAdmissionController(maxConcurrent: 1);
-    final controller = PluginCancellationController();
-    var completed = false;
-    final future = _executor(host, admission: admission)
-        .invoke(
-          _invocation(_artifact('hostNever'), cancellationToken: controller.token),
-        )
-        .whenComplete(() => completed = true);
-    await host.started.future;
-
-    controller.cancel();
-    await Future<void>.delayed(Duration.zero);
-
-    expect(completed, isFalse);
-    expect(admission.active, 1);
-    cleanup.complete();
-    final response = await future;
-    expect(response.error?.category, PluginErrorCategory.cancelled);
-    expect(admission.active, 0);
-  });
-
-  test('bounds a never-settling or throwing cancellation handle', () async {
-    for (final host in [_Host(cancelNeverSettles: true), _Host(cancelThrows: true)]) {
-      final controller = PluginCancellationController();
-      final future = _executor(host).invoke(
-        _invocation(_artifact('hostNever'), cancellationToken: controller.token),
-      );
-      await host.started.future;
-
-      controller.cancel();
-      final response = await future.timeout(const Duration(seconds: 1));
-
-      expect(response.error?.category, PluginErrorCategory.cancelled);
-      expect(host.cancelCount, 1);
-    }
-  });
-
-  test('correlates sequential and concurrent generic worker host calls', () async {
-    final host = _Host();
-    final executor = _executor(host);
-
-    final sequential = await executor.invoke(_invocation(_artifact('hostSequential')));
-    final concurrent = await executor.invoke(_invocation(_artifact('hostConcurrent')));
-
-    expect(sequential.result, [2, 4]);
-    expect(concurrent.result, [2, 4, 6]);
-    expect(host.requests.map((request) => request.callId), [
-      'call-1',
-      'call-2',
-      'call-1',
-      'call-2',
-      'call-3',
-    ]);
-  });
-
-  test('enforces pending and total host-call limits in the generic worker channel', () async {
-    final pending = await _executor(_Host()).invoke(
-      _invocation(
-        _artifact('hostConcurrent'),
-        maxPendingHostCalls: 1,
-        maxTotalHostCalls: 3,
-      ),
+  test('memory and directory readers accept the same nested two-file package', () async {
+    final composition = _fixtureComposition();
+    final memory = _fixturePackage(
+      entry: 'src/index.dart',
+      directories: const {'src', 'empty', 'nested/empty'},
     );
-    final total = await _executor(_Host()).invoke(
-      _invocation(
-        _artifact('hostSequential'),
-        maxPendingHostCalls: 1,
-        maxTotalHostCalls: 1,
-      ),
+    final root = await Directory.systemTemp.createTemp('plugin-runtime-inspection-');
+    addTearDown(() => root.delete(recursive: true));
+    await Directory('${root.path}/src').create(recursive: true);
+    await Directory('${root.path}/empty/nested').create(recursive: true);
+    await File(
+      '${root.path}/manifest.json',
+    ).writeAsString(_fixtureManifest(entry: 'src/index.dart'));
+    await File('${root.path}/src/index.dart').writeAsString('success');
+
+    final memoryResult = await composition.inspector.inspect(memory);
+    final directoryResult = await composition.inspector.inspect(
+      DirectoryPluginPackageReader(root),
     );
 
-    expect((pending.result! as List<Object?>).skip(1), everyElement('host_call.limit_exceeded'));
-    expect(total.result, [2, 'host_call.limit_exceeded']);
+    expect(memoryResult, isA<ValidPluginPackage>());
+    expect(directoryResult, isA<ValidPluginPackage>());
+    expect(
+      (memoryResult as ValidPluginPackage).artifact.copyEntryBytes(),
+      (directoryResult as ValidPluginPackage).artifact.copyEntryBytes(),
+    );
   });
 
-  test('cancellation synchronously wins an already-queued host result', () async {
-    final host = _Host();
-    final controller = PluginCancellationController();
-    final future = _executor(host).invoke(
-      _invocation(_artifact('hostNever'), cancellationToken: controller.token),
+  test('extra regular file fails closed before adapter execution', () async {
+    final composition = _fixtureComposition();
+
+    final result = await composition.inspector.inspect(
+      _fixturePackage(extraFiles: {'extra.txt': utf8.encode('extra')}),
     );
-    await host.started.future;
 
-    host.completeNever(42);
-    controller.cancel();
-    final response = await future;
-
-    expect(response.error?.category, PluginErrorCategory.cancelled);
+    expect(result, isA<InvalidPluginPackage>());
+    expect(result.diagnostics.map((item) => item.code), contains('plugin.package.shape_invalid'));
   });
 
-  test('returns a safe failure when the artifact adapter is unavailable', () async {
-    final registry = PluginRuntimeAdapterRegistry([const _FakeAdapter()]);
-    final wireProtocols = PluginWireProtocolRegistry.builtIn();
-    final executor = PluginRuntimeExecutor(
-      apiRegistry: PluginApiRegistry.builtIn(wireProtocols),
-      wireProtocols: wireProtocols,
-      adapters: registry,
-      admission: PluginAdmissionController(maxConcurrent: 1),
-      hostCalls: _Host(),
+  test('artifact owns one immutable author entry snapshot', () async {
+    final composition = _fixtureComposition();
+    final source = utf8.encode('success');
+    final reader = MemoryPluginPackageReader(
+      files: {
+        pluginManifestPath: utf8.encode(_fixtureManifest()),
+        'index.dart': source,
+      },
     );
+    final result = await composition.inspector.inspect(reader) as ValidPluginPackage;
+    source.fillRange(0, source.length, 0);
+    final first = result.artifact.copyEntryBytes();
+    first.fillRange(0, first.length, 0);
 
-    final response = await executor.invoke(_invocation(_artifact('echo', adapterId: 'missing')));
-
-    expect(response.error?.category, PluginErrorCategory.engineFailure);
-    expect(response.error?.code, 'adapter.unavailable');
+    expect(utf8.decode(result.artifact.copyEntryBytes()), 'success');
   });
 
-  test('rejects unavailable API binding before admission or spawn', () async {
-    final wireProtocols = PluginWireProtocolRegistry.builtIn();
-    final admission = PluginAdmissionController(maxConcurrent: 1);
-    var spawnCount = 0;
-    final artifact = await _mintArtifact('echo', 'fixture');
-    final executor = _executor(
-      _Host(),
-      admission: admission,
-      apiRegistry: PluginApiRegistry(
-        adapters: const [],
-        wireProtocols: wireProtocols,
-      ),
-      wireProtocols: wireProtocols,
-    );
-
-    final response = await runZoned(
-      () => executor.invoke(_invocation(artifact)),
-      zoneValues: {
-        #pluginRuntimeWorkerSpawner: (Future<Isolate> Function() spawn) {
-          spawnCount += 1;
-          return spawn();
-        },
+  test('unsupported API and unsupported entry never mint an artifact', () async {
+    final composition = _fixtureComposition();
+    final unsupportedApi = MemoryPluginPackageReader(
+      files: {
+        pluginManifestPath: utf8.encode(
+          _fixtureManifest().replaceFirst('"pluginApiVersion":1', '"pluginApiVersion":2'),
+        ),
+        'index.dart': utf8.encode('success'),
       },
     );
 
-    expect(response.error?.code, 'api.unavailable');
-    expect(admission.active, 0);
-    expect(spawnCount, 0);
-  });
-
-  test('rejects mismatched API-to-wire artifact binding before admission', () async {
-    final wireProtocols = PluginWireProtocolRegistry.builtIn();
-    final admission = PluginAdmissionController(maxConcurrent: 1);
-    final artifact = await _mintArtifact(
-      'echo',
-      'fixture',
-      wireProtocolVersion: 2,
+    final apiResult = await composition.inspector.inspect(unsupportedApi);
+    final extensionResult = await composition.inspector.inspect(
+      _fixturePackage(entry: 'index.js'),
     );
 
-    final response = await _executor(
-      _Host(),
-      admission: admission,
-      wireProtocols: wireProtocols,
-    ).invoke(_invocation(artifact));
-
-    expect(response.error?.code, 'api.wire_binding_mismatch');
-    expect(admission.active, 0);
-  });
-
-  test('rejects an unavailable wire codec before admission', () async {
-    final inspectionWireProtocols = PluginWireProtocolRegistry.builtIn();
-    final executionWireProtocols = PluginWireProtocolRegistry(const []);
-    final admission = PluginAdmissionController(maxConcurrent: 1);
-
-    final response = await _executor(
-      _Host(),
-      admission: admission,
-      apiRegistry: PluginApiRegistry.builtIn(inspectionWireProtocols),
-      wireProtocols: executionWireProtocols,
-    ).invoke(_invocation(_artifact('echo')));
-
-    expect(response.error?.code, 'wire_protocol.unavailable');
-    expect(admission.active, 0);
-  });
-
-  test('rejects a registered codec unavailable to workers before spawn', () async {
-    final wireProtocols = PluginWireProtocolRegistry(const [
-      PluginWireProtocolV1(),
-      _FixtureWireProtocol(2),
-    ]);
-    final apiRegistry = PluginApiRegistry(
-      adapters: const [_FixtureApiAdapter(2, 2)],
-      wireProtocols: wireProtocols,
-    );
-    final admission = PluginAdmissionController(maxConcurrent: 1);
-    final artifact = await _mintArtifact(
-      'echo',
-      'fixture',
-      pluginApiVersion: 2,
-      wireProtocolVersion: 2,
-    );
-    var spawnCount = 0;
-
-    final response = await runZoned(
-      () => _executor(
-        _Host(),
-        admission: admission,
-        apiRegistry: apiRegistry,
-        wireProtocols: wireProtocols,
-      ).invoke(_invocation(artifact)),
-      zoneValues: {
-        #pluginRuntimeWorkerSpawner: (Future<Isolate> Function() spawn) {
-          spawnCount += 1;
-          return spawn();
-        },
-      },
-    );
-
-    expect(response.error?.code, 'wire_protocol.worker_unavailable');
-    expect(admission.active, 0);
-    expect(spawnCount, 0);
-  });
-
-  test('rejects an incompatible wire1 codec before admission and spawn', () async {
-    final wireProtocols = PluginWireProtocolRegistry(const [_FixtureWireProtocol(1)]);
-    final admission = PluginAdmissionController(maxConcurrent: 1);
-    var spawnCount = 0;
-
-    final response = await runZoned(
-      () => _executor(
-        _Host(),
-        admission: admission,
-        apiRegistry: PluginApiRegistry.builtIn(wireProtocols),
-        wireProtocols: wireProtocols,
-      ).invoke(_invocation(_artifact('echo'))),
-      zoneValues: {
-        #pluginRuntimeWorkerSpawner: (Future<Isolate> Function() spawn) {
-          spawnCount += 1;
-          return spawn();
-        },
-      },
-    );
-
-    expect(response.error?.code, 'wire_protocol.worker_unavailable');
-    expect(admission.active, 0);
-    expect(spawnCount, 0);
-  });
-
-  test('worker exact-rejects a mismatched scalar codec identity', () async {
-    Future<Isolate> spawner(
-      Map<String, Object?> message,
-      Future<Isolate> Function() spawn,
-    ) {
-      message['wireProtocolIdentity'] = 'dev.shinga.plugin-wire.v2';
-      return spawn();
-    }
-
-    final response = await runZoned(
-      () => _executor(_Host()).invoke(_invocation(_artifact('echo'))),
-      zoneValues: {#pluginRuntimeWorkerSpawner: spawner},
-    );
-
-    expect(response.error?.category, PluginErrorCategory.engineFailure);
-    expect(response.error?.code, 'worker.failure');
-  });
-
-  test('contains a worker entrypoint getter failure through terminal cleanup', () async {
-    final admission = PluginAdmissionController(maxConcurrent: 1);
-    final executor = _executor(
-      _Host(),
-      admission: admission,
-      adapter: const _FakeAdapter('fixture', true),
-    );
-    var completionCount = 0;
-
-    final response = await executor
-        .invoke(
-          _invocation(
-            _artifact('echo'),
-            hardDeadline: const Duration(milliseconds: 30),
-          ),
-        )
-        .whenComplete(() => completionCount += 1);
-    await Future<void>.delayed(const Duration(milliseconds: 50));
-
-    expect(response.error?.category, PluginErrorCategory.engineFailure);
-    expect(response.error?.code, 'adapter.payload_invalid');
-    expect(completionCount, 1);
-    expect(admission.active, 0);
-  });
-
-  test('rejects a malformed worker message and ignores later worker output', () async {
-    Future<Isolate> spawner(
-      Map<String, Object?> message,
-      Future<Isolate> Function() _,
-    ) {
-      return Isolate.spawn<Map<String, Object?>>(_sendMalformedWorkerMessage, message);
-    }
-
-    final response = await runZoned(
-      () => _executor(_Host()).invoke(_invocation(_artifact('echo'))),
-      zoneValues: {#pluginRuntimeWorkerSpawner: spawner},
-    );
-
-    expect(response.error?.category, PluginErrorCategory.engineFailure);
-    expect(response.error?.code, 'worker.message_invalid');
+    expect(apiResult, isA<InvalidPluginPackage>());
+    expect(extensionResult, isA<InvalidPluginPackage>());
   });
 }
 
-void _sendMalformedWorkerMessage(Map<String, Object?> start) {
-  (start['supervisorPort']! as SendPort)
-    ..send('malformed')
-    ..send(<String, Object?>{
-      'type': 'terminal',
-      'response': const PluginWireProtocolV1().encodeInvocationResponse(
-        PluginInvocationResponse.success('late'),
-      ),
-    });
-}
-
-PluginRuntimeExecutor _executor(
-  _Host host, {
-  PluginAdmissionController? admission,
-  PluginRuntimeAdapter adapter = const _FakeAdapter(),
-  PluginApiRegistry? apiRegistry,
+Future<
+  ({
+    PluginRuntimeExecutor executor,
+    PluginExecutableArtifact artifact,
+    PluginInvocationScheduler scheduler,
+  })
+>
+_setup(
+  String mode, {
   PluginWireProtocolRegistry? wireProtocols,
-}) {
-  final selectedWireProtocols = wireProtocols ?? PluginWireProtocolRegistry.builtIn();
-  return PluginRuntimeExecutor(
-    apiRegistry: apiRegistry ?? PluginApiRegistry.builtIn(selectedWireProtocols),
-    wireProtocols: selectedWireProtocols,
-    adapters: PluginRuntimeAdapterRegistry([adapter]),
-    admission: admission ?? PluginAdmissionController(maxConcurrent: 1),
-    hostCalls: host,
-  );
-}
-
-PluginInvocation _invocation(
-  PluginExecutableArtifact artifact, {
-  Object? params,
-  Duration hardDeadline = const Duration(seconds: 1),
-  PluginCancellationToken? cancellationToken,
-  int maxPendingHostCalls = PluginProtocolLimits.maxPendingHostCalls,
-  int maxTotalHostCalls = PluginProtocolLimits.maxTotalHostCalls,
-}) {
-  return PluginInvocation(
-    artifact: artifact,
-    request: PluginInvocationRequestV1(
-      invocationId: 'invocation-${DateTime.now().microsecondsSinceEpoch}',
-      pluginId: artifact.pluginId,
-      pluginVersion: artifact.pluginVersion,
-      pluginApiVersion: artifact.pluginApiVersion,
-      method: 'run',
-      params: params,
-    ),
-    limits: PluginInvocationLimits(
-      hardDeadline: hardDeadline,
-      maxPendingHostCalls: maxPendingHostCalls,
-      maxTotalHostCalls: maxTotalHostCalls,
-    ),
-    cancellationToken: cancellationToken,
-  );
-}
-
-PluginExecutableArtifact _artifact(String mode, {String adapterId = 'fixture'}) {
-  return _artifacts['$adapterId:$mode']!;
-}
-
-Future<PluginExecutableArtifact> _mintArtifact(
-  String mode,
-  String adapterId, {
-  int pluginApiVersion = 1,
-  int wireProtocolVersion = 1,
 }) async {
-  final manifest = PluginManifest(
-    manifestVersion: ManifestFormatVersion.tryParse(1)!,
-    id: PluginId.tryParse('dev.shinga.fixture')!,
-    name: 'Fixture',
-    version: PluginVersion.tryParse('1.0.0')!,
-    pluginApiVersion: PluginApiVersion.tryParse(pluginApiVersion)!,
-    entry: PluginEntryPath.tryParse('index.fixture')!,
-    permissions: const PluginPermissions(),
-    settings: const [],
+  final composition = _fixtureComposition(wireProtocols: wireProtocols);
+  final inspected = await composition.inspector.inspect(_fixturePackage(source: mode));
+  final scheduler = PluginInvocationScheduler();
+  return (
+    executor: PluginRuntimeExecutor(
+      apiRegistry: composition.apiRegistry,
+      adapters: composition.adapters,
+      scheduler: scheduler,
+    ),
+    artifact: (inspected as ValidPluginPackage).artifact,
+    scheduler: scheduler,
   );
-  final result = await const PluginPackageValidator().validate(
-    MemoryPluginPackageReader(files: {'index.fixture': utf8.encode(mode)}),
-    manifest,
-    _FakeAdapter(adapterId),
-    wireProtocolVersion: wireProtocolVersion,
-  );
-  return result.artifact!;
 }
 
-final class _FakeAdapter implements PluginRuntimeAdapter {
-  const _FakeAdapter([
-    this.id = 'fixture',
-    this.throwsReadingWorkerEntrypoint = false,
-  ]);
+({
+  PluginPackageInspector inspector,
+  PluginApiRegistry apiRegistry,
+  PluginRuntimeAdapterRegistry adapters,
+})
+_fixtureComposition({PluginWireProtocolRegistry? wireProtocols}) {
+  final wire = wireProtocols ?? PluginWireProtocolRegistry.builtIn();
+  final api = PluginApiRegistry.builtIn(wire);
+  final adapters = PluginRuntimeAdapterRegistry([_FixtureRuntimeAdapter()]);
+  return (
+    inspector: PluginPackageInspector(
+      manifestLoader: const PluginManifestLoader(parser: PluginManifestParser()),
+      apiRegistry: api,
+      adapterRegistry: adapters,
+    ),
+    apiRegistry: api,
+    adapters: adapters,
+  );
+}
+
+MemoryPluginPackageReader _fixturePackage({
+  String entry = 'index.dart',
+  String source = 'success',
+  Map<String, List<int>> extraFiles = const {},
+  Set<String> directories = const {},
+}) {
+  return MemoryPluginPackageReader(
+    files: {
+      pluginManifestPath: utf8.encode(_fixtureManifest(entry: entry)),
+      entry: utf8.encode(source),
+      ...extraFiles,
+    },
+    directories: directories,
+  );
+}
+
+String _fixtureManifest({String entry = 'index.dart'}) {
+  return jsonEncode({
+    'manifestVersion': 1,
+    'id': 'dev.shinga.fixture',
+    'name': 'Fixture',
+    'version': '1.0.0',
+    'pluginApiVersion': 1,
+    'entry': entry,
+  });
+}
+
+final class _FixtureRuntimeAdapter implements PluginRuntimeAdapter {
+  @override
+  String get id => 'fixture';
 
   @override
-  final String id;
-
-  final bool throwsReadingWorkerEntrypoint;
+  Set<String> get entryExtensions => const {'.dart'};
 
   @override
-  Set<String> get entryExtensions => const {'.fixture'};
+  String get runtimeProfileId => 'fixture.api-v1';
 
   @override
-  Object? createWorkerPayload(PluginExecutableArtifact artifact) {
-    return <String, Object?>{
-      'mode': utf8.decode(artifact.copySourceBytes()[artifact.entryPath]!),
-    };
-  }
+  bool supportsApi(PluginApiAdapter apiAdapter) => apiAdapter is PluginApiV1Adapter;
 
   @override
   Future<PluginArtifactBuildResult> inspect(
     PluginPackageReader package,
     PluginManifest manifest,
   ) async {
-    return PluginArtifactBuildResult(
-      diagnostics: const [],
-      candidate: PluginArtifactCandidate(
-        sourceBytes: {
-          manifest.entry.value: Uint8List.fromList(
-            await package.readBytes(manifest.entry.value, maxBytes: 32),
-          ),
-        },
-      ),
-    );
+    final bytes = await package.readBytes(manifest.entry.value, maxBytes: 256 * 1024);
+    return PluginArtifactBuildResult.success(bytes);
   }
 
   @override
-  PluginWorkerEntrypoint get workerEntrypoint {
-    if (throwsReadingWorkerEntrypoint) {
-      throw StateError('private adapter entrypoint failure');
-    }
-    return _runFixtureWorker;
+  Object? createWorkerPayload(PluginExecutableArtifact artifact) {
+    final payload = utf8.decode(artifact.copyEntryBytes());
+    if (payload == 'payload-error') throw StateError('fixture payload failure');
+    return payload;
   }
+
+  @override
+  PluginWorkerEntrypoint get workerEntrypoint => _fixtureWorkerEntrypoint;
 }
 
-Future<PluginInvocationResponse> _runFixtureWorker(
+Future<PluginInvocationResponse> _fixtureWorkerEntrypoint(
   PluginWorkerContext context,
   Object? payload,
 ) async {
-  final mode = (payload! as Map<Object?, Object?>)['mode']! as String;
-  switch (mode) {
-    case 'echo':
-      return PluginInvocationResponse.success(context.request.params);
-    case 'failure':
+  if (payload == 'never') await Completer<void>().future;
+  if (payload == 'validate-params') {
+    final expected = <String, Object?>{
+      'filters': <String, Object?>{
+        'types': <Object?>[],
+        'statuses': <Object?>[],
+        'genres': <Object?>[],
+        'categories': <Object?>[],
+      },
+      'customFilters': <String, Object?>{
+        'language': <String, Object?>{'value': 'en'},
+      },
+    };
+    if (context.request.method != 'search' || !_deepEquals(context.request.params, expected)) {
       return PluginInvocationResponse.failure(
-        PluginError(category: PluginErrorCategory.pluginException, code: 'fixture.failure'),
+        PluginError(category: PluginErrorCategory.engineFailure, code: 'fixture.params_changed'),
       );
-    case 'apiVersionEcho':
-      return PluginInvocationResponse.success({
-        'pluginApiVersion': context.request.pluginApiVersion,
-        'params': context.request.params,
-      });
-    case 'hostNever':
-      final response = await context.hostCalls.call('never', null);
-      return PluginInvocationResponse.success(response.result);
-    case 'hostSequential':
-      final first = await context.hostCalls.call('double', 1);
-      final second = await context.hostCalls.call('double', 2);
-      return PluginInvocationResponse.success([
-        first.error?.code ?? first.result,
-        second.error?.code ?? second.result,
-      ]);
-    case 'hostConcurrent':
-      final responses = await Future.wait([
-        context.hostCalls.call('double', 1),
-        context.hostCalls.call('double', 2),
-        context.hostCalls.call('double', 3),
-      ]);
-      return PluginInvocationResponse.success([
-        for (final response in responses) response.error?.code ?? response.result,
-      ]);
-    default:
-      throw StateError('Unknown fixture mode.');
+    }
+    return PluginInvocationResponse.success(const {'items': <Object?>[]});
   }
+  return switch (payload) {
+    'malformed-result' => PluginInvocationResponse.success(const {'wrong': true}),
+    'plugin-failure' => PluginInvocationResponse.failure(
+      PluginError(category: PluginErrorCategory.pluginException, code: 'fixture.failure'),
+    ),
+    _ => PluginInvocationResponse.success(const {
+      'types': <Object?>[],
+      'statuses': <Object?>[],
+      'genres': <Object?>[],
+      'categories': <Object?>[],
+      'sorts': <Object?>[],
+      'customFilters': <Object?>[],
+    }),
+  };
 }
 
-final class _FixtureApiAdapter implements PluginApiAdapter {
-  const _FixtureApiAdapter(this.pluginApiVersion, this.wireProtocolVersion);
-
-  @override
-  final int pluginApiVersion;
-
-  @override
-  final int wireProtocolVersion;
+bool _deepEquals(Object? left, Object? right) {
+  if (left is Map<Object?, Object?> && right is Map<Object?, Object?>) {
+    return left.length == right.length &&
+        left.keys.every(
+          (key) => right.containsKey(key) && _deepEquals(left[key], right[key]),
+        );
+  }
+  if (left is List<Object?> && right is List<Object?>) {
+    return left.length == right.length &&
+        List.generate(left.length, (index) => index).every(
+          (index) => _deepEquals(left[index], right[index]),
+        );
+  }
+  return left == right;
 }
 
-final class _FixtureWireProtocol implements PluginWireProtocol {
-  const _FixtureWireProtocol(this.version);
+PluginInvocation _invocation(
+  PluginExecutableArtifact artifact, {
+  String method = 'getSearchSchema',
+  Object? params,
+  PluginCancellationToken? cancellation,
+  Duration hardDeadline = const Duration(seconds: 2),
+}) {
+  return PluginInvocation(
+    artifact: artifact,
+    request: PluginInvocationRequestV1(
+      invocationId: 'invoke-1',
+      pluginId: artifact.pluginId,
+      pluginVersion: artifact.pluginVersion,
+      pluginApiVersion: artifact.pluginApiVersion,
+      method: method,
+      params: params,
+    ),
+    limits: PluginInvocationLimits(hardDeadline: hardDeadline),
+    cancellationToken: cancellation,
+  );
+}
 
-  static const _wire1 = PluginWireProtocolV1();
+final class _RejectingRequestWireProtocol implements PluginWireProtocol {
+  const _RejectingRequestWireProtocol();
 
-  @override
-  final int version;
-
-  @override
-  PluginHostCallRequest createHostCallRequest({
-    required String invocationId,
-    required String callId,
-    required String pluginId,
-    required int pluginApiVersion,
-    required String operation,
-    required int deadlineEpochMilliseconds,
-    required Object? payload,
-  }) {
-    return _wire1.createHostCallRequest(
-      invocationId: invocationId,
-      callId: callId,
-      pluginId: pluginId,
-      pluginApiVersion: pluginApiVersion,
-      operation: operation,
-      deadlineEpochMilliseconds: deadlineEpochMilliseconds,
-      payload: payload,
-    );
-  }
+  static const PluginWireProtocolV1 _delegate = PluginWireProtocolV1();
 
   @override
-  PluginHostCallResponse createHostCallFailure({
-    required String callId,
-    required PluginError error,
-  }) => _wire1.createHostCallFailure(callId: callId, error: error);
-
-  @override
-  PluginInvocationResponse createInvocationFailure(PluginError error) {
-    return _wire1.createInvocationFailure(error);
-  }
-
-  @override
-  PluginHostCallRequest decodeHostCallRequest(Object? value) {
-    return _wire1.decodeHostCallRequest(value);
-  }
-
-  @override
-  PluginHostCallResponse decodeHostCallResponse(Object? value) {
-    return _wire1.decodeHostCallResponse(value);
-  }
+  int get version => 1;
 
   @override
   PluginInvocationRequest decodeInvocationRequest(Object? value) {
-    return _wire1.decodeInvocationRequest(value);
+    return _delegate.decodeInvocationRequest(value);
   }
 
   @override
   PluginInvocationResponse decodeInvocationResponse(Object? value) {
-    return _wire1.decodeInvocationResponse(value);
-  }
-
-  @override
-  Map<String, Object?> encodeHostCallRequest(PluginHostCallRequest request) {
-    return _wire1.encodeHostCallRequest(request);
-  }
-
-  @override
-  Map<String, Object?> encodeHostCallResponse(PluginHostCallResponse response) {
-    return _wire1.encodeHostCallResponse(response);
+    return _delegate.decodeInvocationResponse(value);
   }
 
   @override
   Map<String, Object?> encodeInvocationRequest(PluginInvocationRequest request) {
-    return _wire1.encodeInvocationRequest(request);
+    throw const PluginProtocolException('fixture.request_rejected');
   }
 
   @override
   Map<String, Object?> encodeInvocationResponse(PluginInvocationResponse response) {
-    return _wire1.encodeInvocationResponse(response);
-  }
-}
-
-final class _Host implements PluginHostCallHandler {
-  _Host({
-    this.cleanup,
-    this.cancelNeverSettles = false,
-    this.cancelThrows = false,
-  });
-
-  final Completer<void>? cleanup;
-  final bool cancelNeverSettles;
-  final bool cancelThrows;
-  final Completer<void> started = Completer<void>();
-  final Completer<PluginHostCallResponse> _neverResponse = Completer();
-  final List<PluginHostCallRequest> requests = [];
-  int cancelCount = 0;
-
-  void completeNever(Object? result) {
-    final request = requests.last;
-    _neverResponse.complete(
-      PluginHostCallResponse.success(callId: request.callId, result: result),
-    );
+    return _delegate.encodeInvocationResponse(response);
   }
 
   @override
-  PluginHostOperation start(PluginHostCallRequest request) {
-    requests.add(request);
-    if (request.operation == 'double') {
-      return PluginHostOperation(
-        response: Future.delayed(
-          Duration(milliseconds: 4 - (request.payload! as int)),
-          () => PluginHostCallResponse.success(
-            callId: request.callId,
-            result: (request.payload! as int) * 2,
-          ),
-        ),
-      );
-    }
-    if (!started.isCompleted) started.complete();
-    return PluginHostOperation(
-      response: _neverResponse.future,
-      onCancel: () {
-        cancelCount += 1;
-        if (cancelThrows) throw StateError('cancel failed');
-        if (cancelNeverSettles) return Completer<void>().future;
-        return cleanup?.future;
-      },
-    );
+  PluginInvocationResponse createInvocationFailure(PluginError error) {
+    return _delegate.createInvocationFailure(error);
   }
 }

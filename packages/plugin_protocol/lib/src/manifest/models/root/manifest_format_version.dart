@@ -10,11 +10,8 @@ final class ManifestFormatVersion {
 
   /// Creates a manifest format version when [source] is valid.
   static ManifestFormatVersion? tryParse(int source) {
-    return validate(source) ? ManifestFormatVersion._(source) : null;
+    return source > 0 ? ManifestFormatVersion._(source) : null;
   }
-
-  /// Whether [source] is a positive manifest schema version number.
-  static bool validate(int source) => source > 0;
 
   @override
   bool operator ==(Object other) => other is ManifestFormatVersion && other.value == value;

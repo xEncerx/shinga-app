@@ -10,11 +10,8 @@ final class PluginApiVersion {
 
   /// Creates an API version when [source] is valid.
   static PluginApiVersion? tryParse(int source) {
-    return validate(source) ? PluginApiVersion._(source) : null;
+    return source > 0 ? PluginApiVersion._(source) : null;
   }
-
-  /// Whether [source] is a positive API version number.
-  static bool validate(int source) => source > 0;
 
   @override
   bool operator ==(Object other) => other is PluginApiVersion && other.value == value;

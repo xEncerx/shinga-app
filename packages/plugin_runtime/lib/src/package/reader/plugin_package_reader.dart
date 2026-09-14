@@ -2,17 +2,11 @@ import 'package:plugin_runtime/src/package/reader/plugin_package_entry.dart';
 
 /// Provides bounded access to files inside a plugin package.
 abstract interface class PluginPackageReader {
-  /// Whether an entry exists at [relativePath].
-  Future<bool> exists(String relativePath);
+  /// Lists non-directory entries without following links, bounded by [maxEntries].
+  Future<List<PluginPackageEntry>> listEntries({required int maxEntries});
 
   /// Reads metadata for [relativePath], or returns `null` when it is missing.
   Future<PluginPackageEntry?> stat(String relativePath);
-
-  /// Whether two paths refer to the same physical package entry.
-  Future<bool> refersToSameEntry(
-    String firstRelativePath,
-    String secondRelativePath,
-  );
 
   /// Reads a complete regular file without exceeding [maxBytes].
   ///

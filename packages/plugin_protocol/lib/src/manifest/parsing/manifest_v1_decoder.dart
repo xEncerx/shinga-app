@@ -15,50 +15,27 @@ const Set<String> _manifestV1Fields = {
   'version',
 };
 
-const Set<String> _supportedIconExtensions = {
-  '.apng',
-  '.avif',
-  '.bmp',
-  '.gif',
-  '.ico',
-  '.jpeg',
-  '.jpg',
-  '.png',
-  '.svg',
-  '.svgz',
-  '.tif',
-  '.tiff',
-  '.webp',
-};
-
 /// Decodes a validated JSON object using plugin manifest schema version 1.
 PluginManifest? decodeManifestV1(
   JsonObjectReader reader,
   DiagnosticCollector diagnostics,
+  ManifestFormatVersion manifestVersion,
 ) {
   final initialDiagnosticCount = diagnostics.diagnostics.length;
-  final valueReader = JsonObjectReader(
-    value: reader.value,
-    path: reader.path,
-    diagnostics: diagnostics,
-  );
+  final id = _decodePluginId(reader, diagnostics);
+  final name = _decodeName(reader, diagnostics);
+  final version = _decodePluginVersion(reader, diagnostics);
+  final pluginApiVersion = _decodePluginApiVersion(reader, diagnostics);
+  final entry = _decodeEntry(reader, diagnostics);
+  final icon = _decodeIcon(reader, diagnostics);
 
-  final manifestVersion = _decodeManifestVersion(valueReader, diagnostics);
-  final id = _decodePluginId(valueReader, diagnostics);
-  final name = _decodeName(valueReader, diagnostics);
-  final version = _decodePluginVersion(valueReader, diagnostics);
-  final pluginApiVersion = _decodePluginApiVersion(valueReader, diagnostics);
-  final entry = _decodeEntry(valueReader, diagnostics);
-  final icon = _decodeIcon(valueReader, diagnostics);
-
-  final permissionsReader = valueReader.optionalObject('permissions');
+  final permissionsReader = reader.optionalObject('permissions');
   final permissions = decodePermissions(permissionsReader, diagnostics);
-  final settings = _decodeSettings(valueReader, diagnostics);
+  final settings = _decodeSettings(reader, diagnostics);
 
-  valueReader.reportUnknownFields(_manifestV1Fields);
+  reader.reportUnknownFields(_manifestV1Fields);
 
   if (diagnostics.hasErrorsSince(initialDiagnosticCount) ||
-      manifestVersion == null ||
       id == null ||
       name == null ||
       version == null ||
@@ -79,34 +56,6 @@ PluginManifest? decodeManifestV1(
     permissions: permissions,
     settings: settings,
   );
-}
-
-ManifestFormatVersion? _decodeManifestVersion(
-  JsonObjectReader reader,
-  DiagnosticCollector diagnostics,
-) {
-  final rawVersion = reader.requiredInt('manifestVersion');
-  if (rawVersion == null) {
-    return null;
-  }
-
-  final version = ManifestFormatVersion.tryParse(rawVersion);
-  if (version == null) {
-    diagnostics.error(
-      code: 'manifest.version.invalid',
-      path: reader.path.field('manifestVersion'),
-      message: 'Manifest version must be a positive integer.',
-    );
-    return null;
-  }
-  if (version.value != 1) {
-    diagnostics.error(
-      code: 'manifest.version.unexpected',
-      path: reader.path.field('manifestVersion'),
-      message: 'Expected manifest version 1, got ${version.value}.',
-    );
-  }
-  return version;
 }
 
 PluginId? _decodePluginId(
@@ -134,7 +83,7 @@ String? _decodeName(
   DiagnosticCollector diagnostics,
 ) {
   final name = reader.requiredString('name');
-  if (name != null && name.trim().isEmpty) {
+  if (name != null && !PluginManifest.hasNonBlankName(name)) {
     diagnostics.error(
       code: 'manifest.name.empty',
       path: reader.path.field('name'),
@@ -210,14 +159,7 @@ String? _decodeIcon(
   final icon = reader.optionalString('icon');
   if (icon == null) return null;
 
-  final uri = Uri.tryParse(icon);
-  final scheme = uri?.scheme.toLowerCase();
-  final hasSupportedExtension =
-      uri != null && _supportedIconExtensions.any(uri.path.toLowerCase().endsWith);
-  if (uri == null ||
-      (scheme != 'http' && scheme != 'https') ||
-      uri.host.isEmpty ||
-      !hasSupportedExtension) {
+  if (!PluginManifest.hasValidIcon(icon)) {
     diagnostics.error(
       code: 'manifest.icon.invalid',
       path: reader.path.field('icon'),
@@ -233,22 +175,22 @@ List<PluginSettingDefinition> _decodeSettings(
   DiagnosticCollector diagnostics,
 ) {
   final settings = <PluginSettingDefinition>[];
-  final settingIds = <String>{};
+  final settingIdPaths = <JsonPath>[];
 
   for (final settingReader in reader.optionalObjectList('settings')) {
     final setting = decodePluginSettingDefinition(settingReader, diagnostics);
     if (setting == null) {
       continue;
     }
-    if (!settingIds.add(setting.id)) {
-      diagnostics.error(
-        code: 'manifest.setting.id.duplicate',
-        path: settingReader.path.field('id'),
-        message: 'Setting id "${setting.id}" is duplicated.',
-      );
-      continue;
-    }
     settings.add(setting);
+    settingIdPaths.add(settingReader.path.field('id'));
+  }
+  for (final index in PluginManifest.duplicateSettingIndexes(settings)) {
+    diagnostics.error(
+      code: 'manifest.setting.id.duplicate',
+      path: settingIdPaths[index],
+      message: 'Setting id "${settings[index].id}" is duplicated.',
+    );
   }
   return settings;
 }

@@ -1,25 +1,16 @@
 import 'dart:typed_data';
 
 import 'package:plugin_protocol/plugin_protocol.dart';
-import 'package:plugin_runtime/src/execution/plugin_runtime_adapter.dart';
+import 'package:plugin_runtime/src/api/plugin_api_registry.dart';
+import 'package:plugin_runtime/src/execution/plugin_runtime_adapter_registry.dart';
+import 'package:plugin_runtime/src/package/loading/plugin_manifest_loader.dart';
+import 'package:plugin_runtime/src/package/package_diagnostic.dart';
 import 'package:plugin_runtime/src/package/reader/reader.dart';
-import 'package:plugin_runtime/src/package/validation/package_validation_result.dart';
 
-part '../package/validation/plugin_package_validator.dart';
+part '../package/inspection/plugin_package_inspection.dart';
+part '../package/inspection/plugin_package_inspector.dart';
 
-/// Non-executable source input returned by a runtime adapter after preflight.
-final class PluginArtifactCandidate {
-  /// Creates a candidate from defensive copies of package-relative source bytes.
-  PluginArtifactCandidate({required Map<String, Uint8List> sourceBytes})
-    : _sourceBytes = _copySourceMap(sourceBytes);
-
-  final Map<String, Uint8List> _sourceBytes;
-
-  /// Returns defensive copies of the exact source bytes offered for validation.
-  Map<String, Uint8List> copySourceBytes() => _copySourceMap(_sourceBytes);
-}
-
-/// Immutable inspected plugin input bound to one registered runtime adapter.
+/// Immutable inspected plugin input bound to one coherent compiled profile.
 final class PluginExecutableArtifact {
   PluginExecutableArtifact._({
     required this.pluginId,
@@ -28,8 +19,9 @@ final class PluginExecutableArtifact {
     required this.wireProtocolVersion,
     required this.entryPath,
     required this.adapterId,
-    required Map<String, Uint8List> sourceBytes,
-  }) : _sourceBytes = _copySourceMap(sourceBytes);
+    required this.runtimeProfileId,
+    required List<int> entryBytes,
+  }) : _entryBytes = Uint8List.fromList(entryBytes);
 
   /// The manifest plugin identity bound to these exact bytes.
   final String pluginId;
@@ -43,41 +35,50 @@ final class PluginExecutableArtifact {
   /// The exact internal transport selected by the Plugin API adapter.
   final int wireProtocolVersion;
 
-  /// The manifest entry path bound to this artifact and its source bytes.
+  /// The manifest entry path bound to this artifact.
   final String entryPath;
 
-  /// The registry identity of the adapter selected during inspection.
+  /// The registered runtime adapter identity.
   final String adapterId;
 
-  final Map<String, Uint8List> _sourceBytes;
+  /// The exact compiled runtime profile identity.
+  final String runtimeProfileId;
 
-  /// Returns defensive copies of the exact inspected source bytes.
-  Map<String, Uint8List> copySourceBytes() => _copySourceMap(_sourceBytes);
+  final Uint8List _entryBytes;
+
+  /// Copies the immutable author entry for one isolate payload boundary.
+  Uint8List copyEntryBytes() => Uint8List.fromList(_entryBytes);
 }
 
 /// The result of adapter-owned source preflight.
 final class PluginArtifactBuildResult {
-  /// Creates a result from immutable diagnostics and an optional [candidate].
-  PluginArtifactBuildResult({
-    required List<PackageDiagnostic> diagnostics,
-    required this.candidate,
+  /// Creates a failed source inspection.
+  PluginArtifactBuildResult.failure(List<PackageDiagnostic> diagnostics)
+    : diagnostics = List.unmodifiable(diagnostics),
+      entryBytes = null;
+
+  /// Creates a successful source inspection from trusted adapter-owned bytes.
+  PluginArtifactBuildResult.success(
+    List<int> this.entryBytes, {
+    List<PackageDiagnostic> diagnostics = const [],
   }) : diagnostics = List.unmodifiable(diagnostics);
 
-  /// Safe structural diagnostics in deterministic traversal order.
+  /// Safe structural diagnostics in deterministic order.
   final List<PackageDiagnostic> diagnostics;
 
-  /// The non-executable source candidate when preflight completed without errors.
-  final PluginArtifactCandidate? candidate;
+  /// Ephemeral validated reader bytes transferred to the inspector.
+  final List<int>? entryBytes;
 
-  /// Whether a source candidate was produced without errors.
-  bool get isValid => candidate != null && !diagnostics.hasErrors;
+  /// Whether source preflight completed without errors.
+  bool get isValid => entryBytes != null && !diagnostics.hasErrors;
 }
 
 PluginExecutableArtifact _mintPluginExecutableArtifact({
   required PluginManifest manifest,
-  required String adapterId,
   required int wireProtocolVersion,
-  required Map<String, Uint8List> sourceBytes,
+  required String adapterId,
+  required String runtimeProfileId,
+  required List<int> entryBytes,
 }) {
   return PluginExecutableArtifact._(
     pluginId: manifest.id.value,
@@ -86,12 +87,7 @@ PluginExecutableArtifact _mintPluginExecutableArtifact({
     wireProtocolVersion: wireProtocolVersion,
     entryPath: manifest.entry.value,
     adapterId: adapterId,
-    sourceBytes: sourceBytes,
+    runtimeProfileId: runtimeProfileId,
+    entryBytes: entryBytes,
   );
-}
-
-Map<String, Uint8List> _copySourceMap(Map<String, Uint8List> source) {
-  return Map.unmodifiable({
-    for (final entry in source.entries) entry.key: Uint8List.fromList(entry.value),
-  });
 }
