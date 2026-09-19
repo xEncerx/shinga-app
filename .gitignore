@@ -145,6 +145,9 @@ graphify-out/
 # OpenCode local configuration
 .opencode/
 
+# Oh My Pi local configuration
+.omp/
+
 # Exceptions to above rules
 !**/ios/**/default.mode1v3
 !**/ios/**/default.mode2v3

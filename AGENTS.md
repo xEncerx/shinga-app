@@ -40,10 +40,11 @@ dart fix --apply
 ## AI Agent Skills Router
 
 **CRITICAL INSTRUCTION FOR AI AGENTS:**
-Do NOT guess how to implement features in this project. You MUST use the `skill` tool to load the relevant instructions before writing code. Look at the table below and invoke the matching skill for your task.
+Do NOT guess how to implement features in this project. You MUST load every skill applicable to the task before writing code.
 
 | Task / Goal                                  | Skill to Load                       | Description                                                                                                            |
 | :------------------------------------------- | :---------------------------------- | :--------------------------------------------------------------------------------------------------------------------- |
+| **Coordinate Feature Delivery**              | `orchestrating-dart-features`       | Runs the approved-plan, single-writer, phased-review, and final-validation workflow used by OMP.                       |
 | **Understand Architecture / Create Feature** | `flutter-clean-architecture`        | Explains the Feature-First layers, BLoC + custom `Either`, Retrofit DTOs, and the strict rules for Repositories.       |
 | **Build UI / Theming / Layout**              | `flutter-ui-theming`                | Rules for NO HARDCODING. Explains how to use `ui_kit` (AppSpacing, AppColors, AppRadius) and `responsive_framework`.   |
 | **Write Tests**                              | `flutter-testing-guide`             | Explains the AAA pattern using `mocktail` (no codegen), `bloc_test`, and `flutter_test`.                               |
