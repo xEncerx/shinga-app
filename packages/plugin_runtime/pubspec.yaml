@@ -9,6 +9,7 @@ environment:
 resolution: workspace
 
 dependencies:
+  cryptography: ^2.9.0
   path: ^1.9.1
   plugin_protocol: ^0.1.0
 
