@@ -32,7 +32,7 @@ PluginSettingDefinition? decodePluginSettingDefinition(
   JsonObjectReader reader,
   DiagnosticCollector diagnostics,
 ) {
-  final initialDiagnosticCount = diagnostics.diagnostics.length;
+  final initialDiagnosticCount = diagnostics.count;
   final id = reader.requiredString('id');
   if (id != null && !PluginSettingDefinition.hasValidId(id)) {
     diagnostics.error(
@@ -277,7 +277,7 @@ _DecodedOptions _decodeOptions(
   DiagnosticCollector diagnostics,
 ) {
   final optionsPath = reader.path.field('options');
-  final initialDiagnosticCount = diagnostics.diagnostics.length;
+  final initialDiagnosticCount = diagnostics.count;
   if (!reader.value.containsKey('options')) {
     diagnostics.reportMissingField(optionsPath);
     return (isValid: false, options: const []);

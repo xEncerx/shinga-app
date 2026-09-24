@@ -4,16 +4,22 @@ import 'package:plugin_protocol/src/common/common.dart';
 final class DiagnosticCollector {
   final List<ManifestDiagnostic> _diagnostics = [];
 
-  /// The collected diagnostics in reporting order.
-  List<ManifestDiagnostic> get diagnostics => List.unmodifiable(_diagnostics);
+  /// The number of diagnostics collected so far.
+  int get count => _diagnostics.length;
 
   /// Whether at least one error has been reported.
   bool get hasErrors => _diagnostics.hasErrors;
 
   /// Whether an error was added at or after [initialDiagnosticCount].
   bool hasErrorsSince(int initialDiagnosticCount) {
-    return diagnostics.skip(initialDiagnosticCount).hasErrors;
+    for (var index = initialDiagnosticCount; index < _diagnostics.length; index += 1) {
+      if (_diagnostics[index].severity == DiagnosticSeverity.error) return true;
+    }
+    return false;
   }
+
+  /// Creates the stable terminal snapshot transferred to a parse result.
+  DiagnosticSnapshot snapshot() => DiagnosticSnapshot._(_diagnostics);
 
   /// Reports a missing required field at [path].
   void reportMissingField(JsonPath path) {
@@ -80,6 +86,15 @@ final class DiagnosticCollector {
       ),
     );
   }
+}
+
+/// A stable terminal snapshot of collected manifest diagnostics.
+final class DiagnosticSnapshot {
+  DiagnosticSnapshot._(List<ManifestDiagnostic> diagnostics)
+    : values = List.unmodifiable(diagnostics);
+
+  /// Diagnostics in deterministic reporting order.
+  final List<ManifestDiagnostic> values;
 }
 
 /// Returns a stable human-readable name for a JSON value type.

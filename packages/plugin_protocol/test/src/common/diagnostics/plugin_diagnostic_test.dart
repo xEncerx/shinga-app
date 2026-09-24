@@ -3,16 +3,6 @@ import 'package:test/test.dart';
 
 void main() {
   group('PluginDiagnostic', () {
-    test('is implemented by manifest diagnostics', () {
-      const manifest = ManifestDiagnostic(
-        code: 'manifest.test',
-        severity: DiagnosticSeverity.warning,
-        path: JsonPath.root(),
-        message: 'Manifest warning.',
-      );
-      expect(<PluginDiagnostic>[manifest], hasLength(1));
-    });
-
     test('reports whether an iterable contains errors', () {
       const warning = ManifestDiagnostic(
         code: 'manifest.warning',

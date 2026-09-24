@@ -21,7 +21,7 @@ PluginManifest? decodeManifestV1(
   DiagnosticCollector diagnostics,
   ManifestFormatVersion manifestVersion,
 ) {
-  final initialDiagnosticCount = diagnostics.diagnostics.length;
+  final initialDiagnosticCount = diagnostics.count;
   final id = _decodePluginId(reader, diagnostics);
   final name = _decodeName(reader, diagnostics);
   final version = _decodePluginVersion(reader, diagnostics);

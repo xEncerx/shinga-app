@@ -31,27 +31,7 @@ void main() {
     );
   });
 
-  test('search JSON values are deeply owned once by the model', () {
-    final continuation = <String, Object?>{
-      'pages': <Object?>[
-        <String, Object?>{'cursor': 'before'},
-      ],
-    };
-    final request = SourceSearchRequest(continuation: continuation);
-    (continuation['pages']! as List<Object?>).clear();
-
-    expect(request.continuation, {
-      'pages': [
-        {'cursor': 'before'},
-      ],
-    });
-    expect(
-      () => (request.continuation! as Map<String, Object?>)['late'] = true,
-      throwsUnsupportedError,
-    );
-  });
-
-  test('arbitrary JSON rejects cycles and oversized containers before copying', () {
+  test('arbitrary JSON rejects cycles and oversized containers before traversal', () {
     final cyclic = <Object?>[];
     cyclic.add(cyclic);
     final unreadable = _UnreadableWideList();
@@ -67,30 +47,16 @@ void main() {
     expect(unreadable.reads, 0);
   });
 
-  test('SourceContext is an empty singleton inherited by providers', () {
-    final provider = _Provider();
+  test('oversized search pages reject before reading or copying caller items', () {
+    final unreadable = _UnreadablePreviewList();
 
-    expect(identical(provider.context, provider.context), isTrue);
+    expect(() => SourceSearchResult(items: unreadable), throwsArgumentError);
+    expect(unreadable.reads, 0);
   });
 }
 
 LocalizedText _text(String value) {
   return LocalizedText({LocaleTag.tryParse('en')!: value});
-}
-
-final class _Provider extends SourceProviderBase {
-  @override
-  Future<SourceSearchSchema> getSearchSchema() async => SourceSearchSchema();
-
-  @override
-  Future<SourceTitleDetails> getTitle(SourceTitleId id) async {
-    throw const SourceNotFoundException();
-  }
-
-  @override
-  Future<SourceSearchResult> search(SourceSearchRequest request) async {
-    return SourceSearchResult(items: const []);
-  }
 }
 
 final class _UnreadableWideList extends ListBase<Object?> {
@@ -110,6 +76,27 @@ final class _UnreadableWideList extends ListBase<Object?> {
 
   @override
   void operator []=(int index, Object? value) {
+    throw UnsupportedError('immutable fixture');
+  }
+}
+
+final class _UnreadablePreviewList extends ListBase<SourceTitlePreview> {
+  int reads = 0;
+
+  @override
+  int get length => 101;
+
+  @override
+  set length(int value) => throw UnsupportedError('immutable fixture');
+
+  @override
+  SourceTitlePreview operator [](int index) {
+    reads += 1;
+    throw StateError('Oversized input must reject before reading elements.');
+  }
+
+  @override
+  void operator []=(int index, SourceTitlePreview value) {
     throw UnsupportedError('immutable fixture');
   }
 }

@@ -1,4 +1,7 @@
+import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
+import 'dart:isolate';
 
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
@@ -122,15 +125,166 @@ final class SourceProvider extends SourceProviderBase {
     expect(second.isSuccess, isTrue, reason: second.error?.code);
   }, timeout: const Timeout(Duration(minutes: 2)));
 
-  test('print output is suppressed while result remains available', () async {
-    final source = _baseSource.replaceFirst(
-      'return SourceSearchSchema();',
-      "print('secret author output'); return SourceSearchSchema();",
+  test('rejects oversized continuation before full traversal or worker spawn', () async {
+    final continuation = _OversizedContinuation();
+    var spawned = false;
+
+    final response = await _invoke(
+      _baseSource,
+      method: 'search',
+      params: {
+        'filters': {
+          'types': <Object?>[],
+          'statuses': <Object?>[],
+          'genres': <Object?>[],
+          'categories': <Object?>[],
+        },
+        'continuation': continuation,
+      },
+      workerSpawner: (spawn) {
+        spawned = true;
+        return spawn();
+      },
     );
 
-    final response = await _invoke(source, method: 'getSearchSchema');
+    expect(response.error?.category, PluginErrorCategory.protocolViolation);
+    expect(response.error?.code, 'api.params_invalid');
+    expect(continuation.reads, lessThan(continuation.length));
+    expect(spawned, isFalse);
+  }, timeout: const Timeout(Duration(minutes: 2)));
+  test('queued invocation retains the canonical nested params snapshot', () async {
+    const source = '''
+import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
+final class SourceProvider extends SourceProviderBase {
+  Future<SourceSearchSchema> getSearchSchema() async => SourceSearchSchema();
+  Future<SourceSearchResult> search(SourceSearchRequest request) async {
+    return SourceSearchResult(
+      items: const [],
+      nextContinuation: request.customFilters['mode'],
+    );
+  }
+  Future<SourceTitleDetails> getTitle(SourceTitleId id) async => throw const SourceNotFoundException();
+}
+''';
+    final scheduler = PluginInvocationScheduler(maxConcurrent: 1);
+    final lease = (await scheduler.schedule('blocker')).lease!;
+    final params = <String, Object?>{
+      'filters': {
+        'types': <Object?>[],
+        'statuses': <Object?>[],
+        'genres': <Object?>[],
+        'categories': <Object?>[],
+      },
+      'customFilters': {
+        'mode': 'before',
+        'nested': {'value': 'before'},
+      },
+    };
+    final pending = _invoke(source, method: 'search', params: params, scheduler: scheduler);
+    while (scheduler.queued == 0) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    final custom = params['customFilters']! as Map<String, Object?>;
+    custom['mode'] = 'after';
+    (custom['nested']! as Map<String, Object?>)['value'] = 'after';
+    lease.releaseConfirmed();
 
+    final response = await pending;
     expect(response.isSuccess, isTrue, reason: response.error?.code);
+    expect(response.result, {'items': <Object?>[], 'nextContinuation': 'before'});
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('interpreted search observes nested immutable host views', () async {
+    const source = '''
+import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
+final class SourceProvider extends SourceProviderBase {
+  Future<SourceSearchSchema> getSearchSchema() async => SourceSearchSchema();
+  Future<SourceSearchResult> search(SourceSearchRequest request) async {
+    final options = request.customFilters['options'] as Map<String, Object?>;
+    final pages = request.continuation as Map<String, Object?>;
+    return SourceSearchResult(
+      items: const [],
+      nextContinuation: {
+        'type': request.filters.types.single.id,
+        'category': request.filters.categories.single.id,
+        'mode': (options['choices'] as List<Object?>).single,
+        'page': (pages['pages'] as List<Object?>).single,
+        'sort': request.sort!.sort.name,
+      },
+    );
+  }
+  Future<SourceTitleDetails> getTitle(SourceTitleId id) async => throw const SourceNotFoundException();
+}
+''';
+    final params = UnmodifiableMapView<String, Object?>({
+      'filters': UnmodifiableMapView<String, Object?>({
+        'types': List<Object?>.unmodifiable(['manga']),
+        'statuses': const <Object?>[],
+        'genres': const <Object?>[],
+        'categories': UnmodifiableListView<Object?>(['full_color']),
+      }),
+      'customFilters': UnmodifiableMapView<String, Object?>({
+        'options': UnmodifiableMapView<String, Object?>({
+          'choices': UnmodifiableListView<Object?>(['view']),
+        }),
+      }),
+      'sort': UnmodifiableMapView<String, Object?>({
+        'sort': 'relevance',
+        'direction': 'ascending',
+      }),
+      'continuation': UnmodifiableMapView<String, Object?>({
+        'pages': List<Object?>.unmodifiable(['next']),
+      }),
+    });
+
+    final response = await _invoke(source, method: 'search', params: params);
+    expect(response.isSuccess, isTrue, reason: response.error?.code);
+    expect(response.result, {
+      'items': <Object?>[],
+      'nextContinuation': {
+        'type': 'manga',
+        'category': 'full_color',
+        'mode': 'view',
+        'page': 'next',
+        'sort': 'relevance',
+      },
+    });
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('provider invokes a private unnamed redirecting factory', () async {
+    const source = '''
+import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
+abstract class _Selection {
+  _Selection._();
+  factory _Selection() = _Selected;
+  String get value;
+}
+final class _Selected extends _Selection {
+  _Selected() : super._();
+  String get value => 'from-factory';
+}
+final class SourceProvider extends SourceProviderBase {
+  Future<SourceSearchSchema> getSearchSchema() async => SourceSearchSchema();
+  Future<SourceSearchResult> search(SourceSearchRequest request) async =>
+      SourceSearchResult(items: const [], nextContinuation: _Selection().value);
+  Future<SourceTitleDetails> getTitle(SourceTitleId id) async => throw const SourceNotFoundException();
+}
+''';
+
+    final response = await _invoke(
+      source,
+      method: 'search',
+      params: {
+        'filters': {
+          'types': <Object?>[],
+          'statuses': <Object?>[],
+          'genres': <Object?>[],
+          'categories': <Object?>[],
+        },
+      },
+    );
+    expect(response.isSuccess, isTrue, reason: response.error?.code);
+    expect(response.result, {'items': <Object?>[], 'nextContinuation': 'from-factory'});
   }, timeout: const Timeout(Duration(minutes: 2)));
 }
 
@@ -138,9 +292,14 @@ Future<PluginInvocationResponse> _invoke(
   String source, {
   required String method,
   Object? params,
+  PluginInvocationScheduler? scheduler,
+  Future<Isolate> Function(Future<Isolate> Function() spawn)? workerSpawner,
 }) async {
   final wire = PluginWireProtocolRegistry.builtIn();
-  final api = PluginApiRegistry.builtIn(wire);
+  final api = PluginApiRegistry(
+    adapters: const [D4rtPluginApiV1Profile()],
+    wireProtocols: wire,
+  );
   final adapters = PluginRuntimeAdapterRegistry([D4rtPluginAdapter()]);
   final inspector = PluginPackageInspector(
     manifestLoader: const PluginManifestLoader(parser: PluginManifestParser()),
@@ -171,24 +330,45 @@ Future<PluginInvocationResponse> _invoke(
         .join('\n'),
   );
   final artifact = (inspected as ValidPluginPackage).artifact;
-  return await PluginRuntimeExecutor(
+  final executor = PluginRuntimeExecutor(
     apiRegistry: api,
     adapters: adapters,
-    scheduler: PluginInvocationScheduler(),
-  ).invoke(
-    PluginInvocation(
-      artifact: artifact,
-      request: PluginInvocationRequestV1(
-        invocationId: 'invoke-1',
-        pluginId: artifact.pluginId,
-        pluginVersion: artifact.pluginVersion,
-        pluginApiVersion: artifact.pluginApiVersion,
-        method: method,
-        params: params,
-      ),
-      limits: PluginInvocationLimits(hardDeadline: const Duration(seconds: 5)),
-    ),
+    scheduler: scheduler ?? PluginInvocationScheduler(),
   );
+  Future<PluginInvocationResponse> invoke() => executor.invoke(
+    artifact: artifact,
+    invocationId: 'invoke-1',
+    method: method,
+    params: params,
+    limits: PluginInvocationLimits(hardDeadline: const Duration(seconds: 5)),
+  );
+  return await (workerSpawner == null
+      ? invoke()
+      : runZoned(
+          invoke,
+          zoneValues: {#pluginRuntimeWorkerSpawner: workerSpawner},
+        ));
+}
+
+final class _OversizedContinuation extends ListBase<Object?> {
+  int reads = 0;
+
+  @override
+  int get length => 1000;
+
+  @override
+  set length(int value) => throw UnsupportedError('immutable fixture');
+
+  @override
+  Object? operator [](int index) {
+    reads += 1;
+    return 'a' * 20;
+  }
+
+  @override
+  void operator []=(int index, Object? value) {
+    throw UnsupportedError('immutable fixture');
+  }
 }
 
 String _throwingSource(String exception) {

@@ -33,6 +33,19 @@ final class PluginApiRegistry {
           'is not registered',
         );
       }
+      final methods = adapter.methodNames.toSet();
+      if (methods.length != adapter.methodNames.length ||
+          adapter.requiredMethodNames.intersection(adapter.optionalMethodNames).isNotEmpty ||
+          !methods.containsAll(adapter.requiredMethodNames) ||
+          !methods.containsAll(adapter.optionalMethodNames) ||
+          methods.length !=
+              adapter.requiredMethodNames.length + adapter.optionalMethodNames.length) {
+        throw ArgumentError.value(
+          adapter.methodNames,
+          'adapter.methodNames',
+          'must be the disjoint union of required and optional methods',
+        );
+      }
       if (byVersion.containsKey(apiVersion)) {
         throw ArgumentError.value(
           apiVersion,
@@ -44,14 +57,6 @@ final class PluginApiRegistry {
     }
     _byVersion = Map<int, PluginApiAdapter>.unmodifiable(byVersion);
     supportedVersions = Set.unmodifiable(_byVersion.keys);
-  }
-
-  /// Creates the production registry with Plugin API v1 mapped to wire v1.
-  factory PluginApiRegistry.builtIn(PluginWireProtocolRegistry wireProtocols) {
-    return PluginApiRegistry(
-      adapters: const [PluginApiV1Adapter()],
-      wireProtocols: wireProtocols,
-    );
   }
 
   /// The wire registry against which every mapping was validated.

@@ -61,7 +61,15 @@ final class PluginPackageInspector {
       );
       return InvalidPluginPackage(diagnostics: diagnostics);
     }
-    if (!adapter.supportsApi(apiAdapter)) {
+    final runtimeBridge = apiAdapter.bridgeForRuntime(adapter.id);
+    final bridge = runtimeBridge == null ? null : adapter.bridgeFor(runtimeBridge);
+    if (runtimeBridge == null ||
+        runtimeBridge.pluginApiVersion != apiAdapter.pluginApiVersion ||
+        runtimeBridge.runtimeAdapterId != adapter.id ||
+        bridge == null ||
+        bridge.identity.pluginApiVersion != runtimeBridge.pluginApiVersion ||
+        bridge.identity.runtimeAdapterId != runtimeBridge.runtimeAdapterId ||
+        bridge.identity.runtimeProfileId != runtimeBridge.runtimeProfileId) {
       diagnostics.add(
         PackageDiagnostic.error(
           code: 'plugin.api.bridge_unavailable',
@@ -78,7 +86,7 @@ final class PluginPackageInspector {
       return InvalidPluginPackage(diagnostics: diagnostics);
     }
 
-    final built = await adapter.inspect(package, manifest);
+    final built = await bridge.inspect(package, manifest, apiAdapter);
     diagnostics.addAll(built.diagnostics);
     final entryBytes = built.entryBytes;
     if (diagnostics.hasErrors || entryBytes == null) {
@@ -86,9 +94,8 @@ final class PluginPackageInspector {
     }
     final artifact = _mintPluginExecutableArtifact(
       manifest: manifest,
-      wireProtocolVersion: wire.version,
-      adapterId: adapter.id,
-      runtimeProfileId: adapter.runtimeProfileId,
+      apiAdapter: apiAdapter,
+      runtimeBridge: runtimeBridge,
       entryBytes: entryBytes,
     );
     return ValidPluginPackage._(

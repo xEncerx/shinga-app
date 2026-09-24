@@ -2,12 +2,13 @@ import 'dart:async';
 import 'dart:isolate';
 
 import 'package:plugin_protocol/plugin_protocol.dart';
+import 'package:plugin_runtime/src/api/plugin_api_adapter.dart';
 import 'package:plugin_runtime/src/api/plugin_api_registry.dart';
+import 'package:plugin_runtime/src/execution/plugin_executable_artifact.dart';
 import 'package:plugin_runtime/src/execution/plugin_invocation.dart';
 import 'package:plugin_runtime/src/execution/plugin_runtime_adapter.dart';
 import 'package:plugin_runtime/src/execution/plugin_runtime_adapter_registry.dart';
 import 'package:plugin_runtime/src/execution/plugin_worker.dart';
-import 'package:shinga_plugin_sdk/source_api_v1_codec.dart';
 
 typedef _WorkerSpawner = Future<Isolate> Function(Future<Isolate> Function() spawn);
 typedef _WorkerMessageSpawner =
@@ -39,10 +40,16 @@ final class PluginRuntimeExecutor {
   /// Process-wide fair physical-isolate scheduler.
   final PluginInvocationScheduler scheduler;
 
-  /// Executes [invocation] and completes after bounded local cleanup.
-  Future<PluginInvocationResponse> invoke(PluginInvocation invocation) async {
-    if (invocation.cancellationToken?.isCancelled ?? false) return _cancelledFailure();
-    final artifact = invocation.artifact;
+  /// Canonicalizes and executes one method through the artifact's exact profile.
+  Future<PluginInvocationResponse> invoke({
+    required PluginExecutableArtifact artifact,
+    required String invocationId,
+    required String method,
+    required Object? params,
+    required PluginInvocationLimits limits,
+    PluginCancellationToken? cancellationToken,
+  }) async {
+    if (cancellationToken?.isCancelled ?? false) return _cancelledFailure();
     final apiAdapter = apiRegistry.adapterForVersion(artifact.pluginApiVersion);
     if (apiAdapter == null || apiAdapter.wireProtocolVersion != artifact.wireProtocolVersion) {
       return _engineFailure('api.binding_invalid');
@@ -50,25 +57,42 @@ final class PluginRuntimeExecutor {
     final wire = apiRegistry.wireProtocols.protocolForVersion(artifact.wireProtocolVersion);
     if (wire == null) return _engineFailure('wire_protocol.unavailable');
     final adapter = adapters.adapterById(artifact.adapterId);
+    final runtimeBridgeIdentity = apiAdapter.bridgeForRuntime(artifact.adapterId);
+    final runtimeBridge = runtimeBridgeIdentity == null
+        ? null
+        : adapter?.bridgeFor(runtimeBridgeIdentity);
     if (adapter == null ||
-        adapter.runtimeProfileId != artifact.runtimeProfileId ||
-        !adapter.supportsApi(apiAdapter)) {
+        runtimeBridgeIdentity == null ||
+        runtimeBridgeIdentity.pluginApiVersion != artifact.pluginApiVersion ||
+        runtimeBridgeIdentity.runtimeAdapterId != artifact.adapterId ||
+        runtimeBridgeIdentity.runtimeProfileId != artifact.runtimeProfileId ||
+        runtimeBridge == null ||
+        runtimeBridge.identity.pluginApiVersion != artifact.pluginApiVersion ||
+        runtimeBridge.identity.runtimeAdapterId != artifact.adapterId ||
+        runtimeBridge.identity.runtimeProfileId != artifact.runtimeProfileId) {
       return _engineFailure('adapter.profile_invalid');
     }
 
     final Object? canonicalParams;
     try {
       canonicalParams = apiAdapter.validateMethodParams(
-        invocation.request.method,
-        invocation.request.params,
+        method,
+        params,
       );
-    } on SourceApiV1CodecException {
+    } on PluginApiValidationException {
       return _protocolFailure('api.params_invalid');
     }
-    final request = _CanonicalInvocationRequest(invocation.request, canonicalParams);
+    final request = _CanonicalInvocationRequest(
+      invocationId: invocationId,
+      pluginId: artifact.pluginId,
+      pluginVersion: artifact.pluginVersion,
+      pluginApiVersion: artifact.pluginApiVersion,
+      method: method,
+      params: canonicalParams,
+    );
     final decision = await scheduler.schedule(
       artifact.pluginId,
-      cancellationToken: invocation.cancellationToken,
+      cancellationToken: cancellationToken,
     );
     final lease = decision.lease;
     if (lease == null) {
@@ -82,10 +106,12 @@ final class PluginRuntimeExecutor {
     }
 
     final response = await _InvocationSupervisor(
-      invocation: invocation,
+      artifact: artifact,
+      limits: limits,
+      cancellationToken: cancellationToken,
       request: request,
       wireProtocol: wire,
-      adapter: adapter,
+      runtimeBridge: runtimeBridge,
       lease: lease,
     ).run();
     if (!response.isSuccess) return response;
@@ -93,31 +119,36 @@ final class PluginRuntimeExecutor {
       return PluginInvocationResponse.success(
         apiAdapter.validateMethodResult(request.method, response.result),
       );
-    } on SourceApiV1CodecException {
+    } on PluginApiValidationException {
       return _protocolFailure('api.result_invalid');
     }
   }
 }
 
 final class _CanonicalInvocationRequest implements PluginInvocationRequest {
-  const _CanonicalInvocationRequest(this._source, this.params);
-
-  final PluginInvocationRequest _source;
-
-  @override
-  String get invocationId => _source.invocationId;
-
-  @override
-  String get pluginId => _source.pluginId;
-
-  @override
-  String get pluginVersion => _source.pluginVersion;
+  const _CanonicalInvocationRequest({
+    required this.invocationId,
+    required this.pluginId,
+    required this.pluginVersion,
+    required this.pluginApiVersion,
+    required this.method,
+    required this.params,
+  });
 
   @override
-  int get pluginApiVersion => _source.pluginApiVersion;
+  final String invocationId;
 
   @override
-  String get method => _source.method;
+  final String pluginId;
+
+  @override
+  final String pluginVersion;
+
+  @override
+  final int pluginApiVersion;
+
+  @override
+  final String method;
 
   @override
   final Object? params;
@@ -125,17 +156,21 @@ final class _CanonicalInvocationRequest implements PluginInvocationRequest {
 
 final class _InvocationSupervisor {
   _InvocationSupervisor({
-    required this.invocation,
+    required this.artifact,
+    required this.limits,
+    required this.cancellationToken,
     required this.request,
     required this.wireProtocol,
-    required this.adapter,
+    required this.runtimeBridge,
     required PluginSchedulerLease lease,
   }) : _exitObserver = _WorkerExitObserver(lease);
 
-  final PluginInvocation invocation;
+  final PluginExecutableArtifact artifact;
+  final PluginInvocationLimits limits;
+  final PluginCancellationToken? cancellationToken;
   final PluginInvocationRequest request;
   final PluginWireProtocol wireProtocol;
-  final PluginRuntimeAdapter adapter;
+  final PluginRuntimeBridge runtimeBridge;
   final _WorkerExitObserver _exitObserver;
   final Completer<PluginInvocationResponse> _terminal = Completer();
   final ReceivePort _messages = ReceivePort();
@@ -152,11 +187,11 @@ final class _InvocationSupervisor {
   late final int _deadlineEpochMicroseconds;
 
   Future<PluginInvocationResponse> run() {
-    _deadline = DateTime.now().add(invocation.limits.hardDeadline);
+    _deadline = DateTime.now().add(limits.hardDeadline);
     _deadlineEpochMicroseconds = _deadline.microsecondsSinceEpoch;
     _messageSubscription = _messages.listen(_handleMessage);
     _errorSubscription = _errors.listen((_) => _claimTerminal(_engineFailure('worker.failure')));
-    final cancellationRegistration = invocation.cancellationToken?.register(() {
+    final cancellationRegistration = cancellationToken?.register(() {
       _claimTerminal(_cancelledFailure());
     });
     _cancellationRegistration = cancellationRegistration;
@@ -172,7 +207,7 @@ final class _InvocationSupervisor {
 
     final Object? adapterPayload;
     try {
-      adapterPayload = adapter.createWorkerPayload(invocation.artifact);
+      adapterPayload = runtimeBridge.createWorkerPayload(artifact);
     } on Object {
       _claimTerminal(_engineFailure('adapter.payload_invalid'));
       return _terminal.future;
@@ -187,7 +222,7 @@ final class _InvocationSupervisor {
     final deadlineOverride = Zone.current[_workerDeadlineZoneKey];
     final message = <String, Object?>{
       'supervisorPort': _messages.sendPort,
-      'workerEntrypoint': adapter.workerEntrypoint,
+      'workerEntrypoint': runtimeBridge.workerEntrypoint,
       'wireProtocolVersion': wireProtocol.version,
       'adapterPayload': adapterPayload,
       'request': encodedRequest,

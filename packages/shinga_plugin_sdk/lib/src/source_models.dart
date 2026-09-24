@@ -1,5 +1,6 @@
 import 'package:plugin_protocol/plugin_limits.dart';
 import 'package:plugin_protocol/plugin_values.dart';
+import 'package:shinga_plugin_sdk/src/source_api_v1_limits.dart';
 import 'package:shinga_plugin_sdk/src/taxonomy.dart';
 
 /// A provider-local stable title identifier.
@@ -58,7 +59,7 @@ final class SourceTitlePreview {
 
 /// Complete provider-owned metadata for one title.
 final class SourceTitleDetails {
-  /// Creates title details while taking immutable ownership of collections.
+  /// Creates title details after validating collection invariants.
   SourceTitleDetails({
     required this.id,
     required this.title,
@@ -78,10 +79,18 @@ final class SourceTitleDetails {
     List<TitleCategory> categories = const [],
     List<String> authors = const [],
     this.description,
-  }) : altNames = _copyAlternativeNames(altNames),
-       genres = _immutableUnique(genres, 'genres'),
-       categories = _immutableUnique(categories, 'categories'),
-       authors = _immutableUnique(authors, 'authors') {
+  }) : altNames = _validateAlternativeNames(altNames),
+       genres = _validateUnique(
+         genres,
+         'genres',
+         PluginProtocolLimits.maxCollectionLength,
+       ),
+       categories = _validateUnique(
+         categories,
+         'categories',
+         PluginProtocolLimits.maxCollectionLength,
+       ),
+       authors = _validateUnique(authors, 'authors', SourceApiV1Limits.maxAuthors) {
     for (final value in [chapters, views, volumes, favorites, scoredBy]) {
       if (value != null && value < 0) {
         throw ArgumentError.value(value, 'count', 'must not be negative');
@@ -176,14 +185,18 @@ enum SourceHomeSectionLayout {
 
 /// One ordered section on a provider home screen.
 final class SourceHomeSection {
-  /// Creates a non-empty section with immutable items.
+  /// Creates a non-empty section after validating its items.
   SourceHomeSection({
     required this.id,
     required this.title,
     required this.kind,
     required this.layout,
     required List<SourceTitlePreview> items,
-  }) : items = List.unmodifiable(items) {
+  }) : items = _validatePreviewItems(
+         items,
+         'items',
+         SourceApiV1Limits.maxHomeSectionItems,
+       ) {
     if (id.trim().isEmpty) {
       throw ArgumentError.value(id, 'id', 'must not be empty');
     }
@@ -208,9 +221,7 @@ final class SourceHomeSection {
 /// Ordered provider home content.
 final class SourceHome {
   /// Creates home content with unique section identifiers.
-  SourceHome(List<SourceHomeSection> sections) : sections = List.unmodifiable(sections) {
-    _requireUnique(sections.map((section) => section.id), 'sections');
-  }
+  SourceHome(List<SourceHomeSection> sections) : sections = _validateHomeSections(sections);
 
   /// Ordered provider sections.
   final List<SourceHomeSection> sections;
@@ -250,7 +261,7 @@ final class SourceNumberRange {
 
 /// Canonical filter selections supplied to a provider search.
 final class SourceCanonicalFilters {
-  /// Creates immutable canonical selections.
+  /// Creates canonical selections after validating their collection invariants.
   SourceCanonicalFilters({
     List<TitleType> types = const [],
     List<TitleStatus> statuses = const [],
@@ -259,10 +270,26 @@ final class SourceCanonicalFilters {
     this.rating,
     this.chapters,
     this.year,
-  }) : types = _immutableUnique(types, 'types'),
-       statuses = _immutableUnique(statuses, 'statuses'),
-       genres = _immutableUnique(genres, 'genres'),
-       categories = _immutableUnique(categories, 'categories');
+  }) : types = _validateUnique(
+         types,
+         'types',
+         PluginProtocolLimits.maxCollectionLength,
+       ),
+       statuses = _validateUnique(
+         statuses,
+         'statuses',
+         PluginProtocolLimits.maxCollectionLength,
+       ),
+       genres = _validateUnique(
+         genres,
+         'genres',
+         PluginProtocolLimits.maxCollectionLength,
+       ),
+       categories = _validateUnique(
+         categories,
+         'categories',
+         PluginProtocolLimits.maxCollectionLength,
+       );
 
   /// Selected canonical title types.
   final List<TitleType> types;
@@ -333,7 +360,7 @@ final class SourceSortSelection {
 
 /// A typed provider search request.
 final class SourceSearchRequest {
-  /// Creates a request and takes one deep immutable copy of arbitrary JSON fields.
+  /// Creates a request after validating arbitrary JSON fields.
   SourceSearchRequest({
     this.query,
     SourceCanonicalFilters? filters,
@@ -341,15 +368,16 @@ final class SourceSearchRequest {
     this.sort,
     Object? continuation,
   }) : filters = filters ?? SourceCanonicalFilters(),
-       customFilters = _copyJsonObject(
+       customFilters = _validateJsonObject(
          customFilters,
          'customFilters',
          PluginProtocolLimits.maxInputBytes,
+         maxEntries: SourceApiV1Limits.maxCustomFilters,
        ),
-       continuation = _copyJson(
+       continuation = _validateJson(
          continuation,
          'continuation',
-         PluginProtocolLimits.maxInputBytes,
+         SourceApiV1Limits.maxContinuationBytes,
        ) {
     if (query != null && query!.trim().isEmpty) {
       throw ArgumentError.value(query, 'query', 'must not be blank');
@@ -374,15 +402,19 @@ final class SourceSearchRequest {
 
 /// One page of provider search results.
 final class SourceSearchResult {
-  /// Creates a result and takes immutable ownership of page data.
+  /// Creates a result after validating page and continuation limits.
   SourceSearchResult({
     required List<SourceTitlePreview> items,
     Object? nextContinuation,
-  }) : items = List.unmodifiable(items),
-       nextContinuation = _copyJson(
+  }) : items = _validatePreviewItems(
+         items,
+         'items',
+         SourceApiV1Limits.maxSearchItems,
+       ),
+       nextContinuation = _validateJson(
          nextContinuation,
          'nextContinuation',
-         PluginProtocolLimits.maxOutputBytes,
+         SourceApiV1Limits.maxContinuationBytes,
        );
 
   /// Ordered title previews.
@@ -437,9 +469,8 @@ final class SourceCustomFilter {
     List<SourceCustomFilterOption> options = const [],
     this.min,
     this.max,
-  }) : options = List.unmodifiable(options) {
+  }) : options = _validateCustomFilterOptions(options) {
     if (id.trim().isEmpty) throw ArgumentError.value(id, 'id', 'must not be empty');
-    _requireUnique(options.map((option) => option.id), 'options');
     if (min != null && !min!.isFinite || max != null && !max!.isFinite) {
       throw ArgumentError('Filter bounds must be finite.');
     }
@@ -478,7 +509,7 @@ final class SourceCustomFilter {
 
 /// Search capabilities declared by a source provider.
 final class SourceSearchSchema {
-  /// Creates a schema with immutable unique declarations.
+  /// Creates a schema with unique validated declarations.
   SourceSearchSchema({
     List<TitleType> types = const [],
     List<TitleStatus> statuses = const [],
@@ -489,14 +520,32 @@ final class SourceSearchSchema {
     this.chapterRange,
     this.yearRange,
     List<SourceCustomFilter> customFilters = const [],
-  }) : types = _immutableUnique(types, 'types'),
-       statuses = _immutableUnique(statuses, 'statuses'),
-       genres = _immutableUnique(genres, 'genres'),
-       categories = _immutableUnique(categories, 'categories'),
-       sorts = _immutableUnique(sorts, 'sorts'),
-       customFilters = List.unmodifiable(customFilters) {
-    _requireUnique(customFilters.map((filter) => filter.id), 'customFilters');
-  }
+  }) : types = _validateUnique(
+         types,
+         'types',
+         PluginProtocolLimits.maxCollectionLength,
+       ),
+       statuses = _validateUnique(
+         statuses,
+         'statuses',
+         PluginProtocolLimits.maxCollectionLength,
+       ),
+       genres = _validateUnique(
+         genres,
+         'genres',
+         PluginProtocolLimits.maxCollectionLength,
+       ),
+       categories = _validateUnique(
+         categories,
+         'categories',
+         PluginProtocolLimits.maxCollectionLength,
+       ),
+       sorts = _validateUnique(
+         sorts,
+         'sorts',
+         PluginProtocolLimits.maxCollectionLength,
+       ),
+       customFilters = _validateCustomFilters(customFilters);
 
   /// Supported canonical title types.
   final List<TitleType> types;
@@ -528,15 +577,17 @@ final class SourceSearchSchema {
 
 void _validateRemoteUri(Uri? value, String name) {
   if (value == null) return;
-  if (!value.isAbsolute || (value.scheme != 'http' && value.scheme != 'https')) {
+  if (!SourceApiV1Validation.isRemoteUri(value)) {
     throw ArgumentError.value(value, name, 'must be an absolute HTTP(S) URI');
   }
 }
 
-List<T> _immutableUnique<T>(Iterable<T> values, String name) {
-  final result = List<T>.of(values);
-  _requireUnique(result, name);
-  return List.unmodifiable(result);
+List<T> _validateUnique<T>(List<T> values, String name, int maxLength) {
+  if (values.length > maxLength) {
+    throw ArgumentError.value(values.length, name, 'contains too many values');
+  }
+  _requireUnique(values, name);
+  return values;
 }
 
 void _requireUnique<T>(Iterable<T> values, String name) {
@@ -546,27 +597,74 @@ void _requireUnique<T>(Iterable<T> values, String name) {
   }
 }
 
-Map<LocaleTag, List<String>> _copyAlternativeNames(Map<LocaleTag, List<String>> values) {
-  return Map<LocaleTag, List<String>>.unmodifiable({
-    for (final entry in values.entries)
-      entry.key: _immutableUnique<String>(entry.value, 'altNames'),
-  });
+Map<LocaleTag, List<String>> _validateAlternativeNames(Map<LocaleTag, List<String>> values) {
+  if (values.length > SourceApiV1Limits.maxLocales) {
+    throw ArgumentError.value(values.length, 'altNames', 'contains too many locales');
+  }
+  for (final entry in values.entries) {
+    _validateUnique(entry.value, 'altNames', SourceApiV1Limits.maxAlternativeNames);
+  }
+  return values;
 }
 
-Map<String, Object?> _copyJsonObject(
+List<SourceTitlePreview> _validatePreviewItems(
+  List<SourceTitlePreview> values,
+  String name,
+  int maxLength,
+) {
+  if (values.length > maxLength) {
+    throw ArgumentError.value(values.length, name, 'contains too many values');
+  }
+  _requireUnique(values.map((preview) => preview.id.value), name);
+  return values;
+}
+
+List<SourceHomeSection> _validateHomeSections(List<SourceHomeSection> values) {
+  if (values.length > SourceApiV1Limits.maxHomeSections) {
+    throw ArgumentError.value(values.length, 'sections', 'contains too many values');
+  }
+  _requireUnique(values.map((section) => section.id), 'sections');
+  return values;
+}
+
+List<SourceCustomFilterOption> _validateCustomFilterOptions(
+  List<SourceCustomFilterOption> values,
+) {
+  if (values.length > SourceApiV1Limits.maxCustomFilterOptions) {
+    throw ArgumentError.value(values.length, 'options', 'contains too many values');
+  }
+  _requireUnique(values.map((option) => option.id), 'options');
+  return values;
+}
+
+List<SourceCustomFilter> _validateCustomFilters(List<SourceCustomFilter> values) {
+  if (values.length > SourceApiV1Limits.maxCustomFilters) {
+    throw ArgumentError.value(values.length, 'customFilters', 'contains too many values');
+  }
+  _requireUnique(values.map((filter) => filter.id), 'customFilters');
+  return values;
+}
+
+Map<String, Object?> _validateJsonObject(
   Map<String, Object?> value,
   String name,
-  int maxBytes,
-) {
-  return _copyJson(value, name, maxBytes)! as Map<String, Object?>;
+  int maxBytes, {
+  int? maxEntries,
+}) {
+  if (maxEntries != null && value.length > maxEntries) {
+    throw ArgumentError.value(value.length, name, 'contains too many entries');
+  }
+  _validateJson(value, name, maxBytes);
+  return value;
 }
 
-Object? _copyJson(Object? value, String name, int maxBytes) {
+Object? _validateJson(Object? value, String name, int maxBytes) {
   try {
-    return BoundedJsonCodec(
+    BoundedJsonCodec(
       maxBytes: maxBytes,
       hardMaxBytes: maxBytes,
-    ).validateAndCopy(value);
+    ).serializedBytes(value);
+    return value;
   } on PluginProtocolException {
     throw ArgumentError.value(value, name, 'must be bounded JSON-compatible data');
   }

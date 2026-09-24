@@ -10,33 +10,6 @@ import 'package:plugin_protocol/src/runtime/plugin_wire_protocol.dart';
 /// A protocol-v1 request to execute one inspected plugin method.
 @immutable
 final class PluginInvocationRequestV1 implements PluginInvocationRequest {
-  /// Creates and validates an invocation request.
-  factory PluginInvocationRequestV1({
-    required String invocationId,
-    required String pluginId,
-    required String pluginVersion,
-    required int pluginApiVersion,
-    required String method,
-    required Object? params,
-  }) {
-    final envelope = _validatedRequestEnvelope(
-      invocationId: invocationId,
-      pluginId: pluginId,
-      pluginVersion: pluginVersion,
-      pluginApiVersion: pluginApiVersion,
-      method: method,
-      params: params,
-    );
-    return PluginInvocationRequestV1._(
-      invocationId: invocationId,
-      pluginId: pluginId,
-      pluginVersion: pluginVersion,
-      pluginApiVersion: pluginApiVersion,
-      method: method,
-      params: envelope['params'],
-    );
-  }
-
   const PluginInvocationRequestV1._({
     required this.invocationId,
     required this.pluginId,
@@ -46,7 +19,7 @@ final class PluginInvocationRequestV1 implements PluginInvocationRequest {
     required this.params,
   });
 
-  factory PluginInvocationRequestV1._fromOwnedEnvelope(Map<String, Object?> envelope) {
+  factory PluginInvocationRequestV1._fromEnvelope(Map<String, Object?> envelope) {
     final invocationId = _string(envelope, 'invocationId');
     final pluginId = _string(envelope, 'pluginId');
     final pluginVersion = _string(envelope, 'pluginVersion');
@@ -92,7 +65,7 @@ final class PluginInvocationRequestV1 implements PluginInvocationRequest {
   @override
   final String method;
 
-  /// The deeply immutable bounded input value.
+  /// The bounded input value transferred at the isolate boundary.
   @override
   final Object? params;
 
@@ -113,7 +86,7 @@ final class PluginInvocationRequestV1 implements PluginInvocationRequest {
 final class PluginInvocationResponseV1 implements PluginInvocationResponse {
   const PluginInvocationResponseV1._({this.result, this.error});
 
-  /// Creates a successful response from a bounded immutable [result].
+  /// Creates a successful response from a bounded [result].
   factory PluginInvocationResponseV1.success(Object? result) {
     final envelope = _validatedOutputEnvelope(<String, Object?>{
       'version': wireVersion,
@@ -178,7 +151,7 @@ final class PluginWireProtocolV1 implements PluginWireProtocol {
       'params',
     });
     _version(map);
-    return PluginInvocationRequestV1._fromOwnedEnvelope(map);
+    return PluginInvocationRequestV1._fromEnvelope(map);
   }
 
   @override
@@ -242,19 +215,20 @@ Map<String, Object?> _validatedRequestEnvelope({
     pluginApiVersion: pluginApiVersion,
     method: method,
   );
-  return const BoundedJsonCodec(
-        maxBytes: PluginProtocolLimits.maxInputBytes,
-        hardMaxBytes: PluginProtocolLimits.maxInputBytes,
-      ).validateAndCopy(<String, Object?>{
-        'version': PluginWireProtocolV1.wireVersion,
-        'invocationId': invocationId,
-        'pluginId': pluginId,
-        'pluginVersion': pluginVersion,
-        'pluginApiVersion': pluginApiVersion,
-        'method': method,
-        'params': params,
-      })!
-      as Map<String, Object?>;
+  final envelope = <String, Object?>{
+    'version': PluginWireProtocolV1.wireVersion,
+    'invocationId': invocationId,
+    'pluginId': pluginId,
+    'pluginVersion': pluginVersion,
+    'pluginApiVersion': pluginApiVersion,
+    'method': method,
+    'params': params,
+  };
+  const BoundedJsonCodec(
+    maxBytes: PluginProtocolLimits.maxInputBytes,
+    hardMaxBytes: PluginProtocolLimits.maxInputBytes,
+  ).serializedBytes(envelope);
+  return envelope;
 }
 
 void _validateRequestFields({
@@ -277,29 +251,30 @@ void _validateRequestFields({
 }
 
 Map<String, Object?> _inputEnvelope(Object? value, String code) {
-  final copy = const BoundedJsonCodec(
+  const BoundedJsonCodec(
     maxBytes: PluginProtocolLimits.maxInputBytes,
     hardMaxBytes: PluginProtocolLimits.maxInputBytes,
-  ).validateAndCopy(value);
-  if (copy is! Map<String, Object?>) throw PluginProtocolException(code);
-  return copy;
+  ).serializedBytes(value);
+  if (value is! Map<Object?, Object?>) throw PluginProtocolException(code);
+  return value is Map<String, Object?> ? value : value.cast<String, Object?>();
 }
 
 Map<String, Object?> _outputEnvelope(Object? value, String code) {
-  final copy = _validatedOutputValue(value);
-  if (copy is! Map<String, Object?>) throw PluginProtocolException(code);
-  return copy;
+  _validatedOutputValue(value);
+  if (value is! Map<Object?, Object?>) throw PluginProtocolException(code);
+  return value is Map<String, Object?> ? value : value.cast<String, Object?>();
 }
 
 Map<String, Object?> _validatedOutputEnvelope(Map<String, Object?> value) {
-  return _validatedOutputValue(value)! as Map<String, Object?>;
+  _validatedOutputValue(value);
+  return value;
 }
 
-Object? _validatedOutputValue(Object? value) {
-  return const BoundedJsonCodec(
+void _validatedOutputValue(Object? value) {
+  const BoundedJsonCodec(
     maxBytes: PluginProtocolLimits.maxOutputBytes,
     hardMaxBytes: PluginProtocolLimits.maxOutputBytes,
-  ).validateAndCopy(value);
+  ).serializedBytes(value);
 }
 
 void _expectFields(Map<String, Object?> map, Set<String> expected) {

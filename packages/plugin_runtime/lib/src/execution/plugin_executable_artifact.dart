@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:plugin_protocol/plugin_protocol.dart';
+import 'package:plugin_runtime/src/api/plugin_api_adapter.dart';
 import 'package:plugin_runtime/src/api/plugin_api_registry.dart';
 import 'package:plugin_runtime/src/execution/plugin_runtime_adapter_registry.dart';
 import 'package:plugin_runtime/src/package/loading/plugin_manifest_loader.dart';
@@ -15,13 +16,11 @@ final class PluginExecutableArtifact {
   PluginExecutableArtifact._({
     required this.pluginId,
     required this.pluginVersion,
-    required this.pluginApiVersion,
-    required this.wireProtocolVersion,
+    required _PluginCompiledProfileIdentity compiledProfile,
     required this.entryPath,
-    required this.adapterId,
-    required this.runtimeProfileId,
     required List<int> entryBytes,
-  }) : _entryBytes = Uint8List.fromList(entryBytes);
+  }) : _compiledProfile = compiledProfile,
+       _entryBytes = Uint8List.fromList(entryBytes);
 
   /// The manifest plugin identity bound to these exact bytes.
   final String pluginId;
@@ -30,19 +29,21 @@ final class PluginExecutableArtifact {
   final String pluginVersion;
 
   /// The exact Plugin API version bound to this artifact.
-  final int pluginApiVersion;
+  int get pluginApiVersion => _compiledProfile.pluginApiVersion;
 
   /// The exact internal transport selected by the Plugin API adapter.
-  final int wireProtocolVersion;
+  int get wireProtocolVersion => _compiledProfile.wireProtocolVersion;
 
   /// The manifest entry path bound to this artifact.
   final String entryPath;
 
   /// The registered runtime adapter identity.
-  final String adapterId;
+  String get adapterId => _compiledProfile.runtimeAdapterId;
 
   /// The exact compiled runtime profile identity.
-  final String runtimeProfileId;
+  String get runtimeProfileId => _compiledProfile.runtimeProfileId;
+
+  final _PluginCompiledProfileIdentity _compiledProfile;
 
   final Uint8List _entryBytes;
 
@@ -75,19 +76,34 @@ final class PluginArtifactBuildResult {
 
 PluginExecutableArtifact _mintPluginExecutableArtifact({
   required PluginManifest manifest,
-  required int wireProtocolVersion,
-  required String adapterId,
-  required String runtimeProfileId,
+  required PluginApiAdapter apiAdapter,
+  required PluginRuntimeBridgeIdentity runtimeBridge,
   required List<int> entryBytes,
 }) {
   return PluginExecutableArtifact._(
     pluginId: manifest.id.value,
     pluginVersion: manifest.version.value,
-    pluginApiVersion: manifest.pluginApiVersion.value,
-    wireProtocolVersion: wireProtocolVersion,
+    compiledProfile: _PluginCompiledProfileIdentity(
+      pluginApiVersion: manifest.pluginApiVersion.value,
+      wireProtocolVersion: apiAdapter.wireProtocolVersion,
+      runtimeAdapterId: runtimeBridge.runtimeAdapterId,
+      runtimeProfileId: runtimeBridge.runtimeProfileId,
+    ),
     entryPath: manifest.entry.value,
-    adapterId: adapterId,
-    runtimeProfileId: runtimeProfileId,
     entryBytes: entryBytes,
   );
+}
+
+final class _PluginCompiledProfileIdentity {
+  const _PluginCompiledProfileIdentity({
+    required this.pluginApiVersion,
+    required this.wireProtocolVersion,
+    required this.runtimeAdapterId,
+    required this.runtimeProfileId,
+  });
+
+  final int pluginApiVersion;
+  final int wireProtocolVersion;
+  final String runtimeAdapterId;
+  final String runtimeProfileId;
 }

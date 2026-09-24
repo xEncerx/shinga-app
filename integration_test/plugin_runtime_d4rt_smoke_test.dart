@@ -8,7 +8,10 @@ import 'package:test/test.dart';
 void main() {
   test('minimal source completes the full production Plugin API-v1 flow', () async {
     final wire = PluginWireProtocolRegistry.builtIn();
-    final api = PluginApiRegistry.builtIn(wire);
+    final api = PluginApiRegistry(
+      adapters: const [D4rtPluginApiV1Profile()],
+      wireProtocols: wire,
+    );
     final adapters = PluginRuntimeAdapterRegistry([D4rtPluginAdapter()]);
     final inspector = PluginPackageInspector(
       manifestLoader: const PluginManifestLoader(parser: PluginManifestParser()),
@@ -50,18 +53,11 @@ void main() {
     final responses = <String, PluginInvocationResponse>{};
     for (final entry in cases.entries) {
       responses[entry.key] = await executor.invoke(
-        PluginInvocation(
-          artifact: artifact,
-          request: PluginInvocationRequestV1(
-            invocationId: 'smoke-${entry.key}',
-            pluginId: artifact.pluginId,
-            pluginVersion: artifact.pluginVersion,
-            pluginApiVersion: artifact.pluginApiVersion,
-            method: entry.key,
-            params: entry.value,
-          ),
-          limits: PluginInvocationLimits(hardDeadline: const Duration(seconds: 10)),
-        ),
+        artifact: artifact,
+        invocationId: 'smoke-${entry.key}',
+        method: entry.key,
+        params: entry.value,
+        limits: PluginInvocationLimits(hardDeadline: const Duration(seconds: 10)),
       );
     }
 

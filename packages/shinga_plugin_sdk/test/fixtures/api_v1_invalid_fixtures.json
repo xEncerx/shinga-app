@@ -12,21 +12,6 @@
     "code": "search_request.fields.invalid"
   },
   {
-    "name": "unknown canonical taxonomy ID",
-    "direction": "params",
-    "method": "search",
-    "value": {
-      "filters": {
-        "types": ["future_type"],
-        "statuses": [],
-        "genres": [],
-        "categories": []
-      },
-      "customFilters": {}
-    },
-    "code": "filters.types.unknown"
-  },
-  {
     "name": "wrong search items type",
     "direction": "result",
     "method": "search",

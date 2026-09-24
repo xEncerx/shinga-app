@@ -71,9 +71,9 @@ final class PluginManifestParser {
     PluginManifest? manifest,
     DiagnosticCollector diagnostics,
   ) {
-    return ManifestParseResult(
+    return ManifestParseResult.fromSnapshot(
       manifest: manifest,
-      diagnostics: diagnostics.diagnostics,
+      diagnostics: diagnostics.snapshot(),
     );
   }
 }

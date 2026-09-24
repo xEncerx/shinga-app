@@ -4,10 +4,9 @@ import 'dart:typed_data';
 import 'package:d4rt/d4rt.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
+import 'package:plugin_runtime_d4rt/src/d4rt_plugin_api_v1_profile.dart';
 import 'package:plugin_runtime_d4rt/src/d4rt_plugin_conformance.dart';
-import 'package:plugin_runtime_d4rt/src/generated/sdk_source.g.dart';
-
-const _apiV1ProfileId = 'dev.shinga.plugin-api.v1.d4rt.v1';
+import 'package:plugin_runtime_d4rt/src/generated/sdk_source.dart';
 
 /// Validated cooperative controls applied by the D4rt adapter.
 final class D4rtExecutionPolicy {
@@ -54,40 +53,62 @@ final class D4rtPluginAdapter implements PluginRuntimeAdapter {
         'must be within 1..262144',
       );
     }
-    return D4rtPluginAdapter._(policy: policy, maxSourceBytes: maxSourceBytes);
+    final identity = const D4rtPluginApiV1Profile().bridgeForRuntime('d4rt');
+    if (identity == null) {
+      throw StateError('The D4rt Plugin API-v1 profile has no D4rt bridge.');
+    }
+    return D4rtPluginAdapter._(
+      apiV1Bridge: _D4rtPluginApiV1Bridge(
+        identity: identity,
+        policy: policy,
+        maxSourceBytes: maxSourceBytes,
+      ),
+    );
   }
 
-  const D4rtPluginAdapter._({required this.policy, required this.maxSourceBytes});
+  D4rtPluginAdapter._({required _D4rtPluginApiV1Bridge apiV1Bridge})
+    : _id = apiV1Bridge.identity.runtimeAdapterId,
+      _bridges = {
+        (apiV1Bridge.identity.pluginApiVersion, apiV1Bridge.identity.runtimeProfileId): apiV1Bridge,
+      };
 
   /// Maximum exact UTF-8 bytes in the author entry.
   static const int defaultMaxSourceBytes = 256 * 1024;
 
-  /// D4rt cooperative controls bound into worker payloads.
-  final D4rtExecutionPolicy policy;
-
-  /// Maximum exact UTF-8 bytes in the author entry.
-  final int maxSourceBytes;
+  final Map<(int, String), PluginRuntimeBridge> _bridges;
+  final String _id;
 
   @override
-  String get id => 'd4rt';
+  String get id => _id;
 
   @override
   Set<String> get entryExtensions => const {'.dart'};
 
   @override
-  String get runtimeProfileId => _apiV1ProfileId;
+  PluginRuntimeBridge? bridgeFor(PluginRuntimeBridgeIdentity identity) {
+    if (identity.runtimeAdapterId != id) return null;
+    return _bridges[(identity.pluginApiVersion, identity.runtimeProfileId)];
+  }
+}
+
+final class _D4rtPluginApiV1Bridge implements PluginRuntimeBridge {
+  _D4rtPluginApiV1Bridge({
+    required this.identity,
+    required this.policy,
+    required this.maxSourceBytes,
+  });
+
+  final D4rtExecutionPolicy policy;
+  final int maxSourceBytes;
 
   @override
-  bool supportsApi(PluginApiAdapter apiAdapter) {
-    return apiAdapter is PluginApiV1Adapter &&
-        apiAdapter.pluginApiVersion == 1 &&
-        apiAdapter.wireProtocolVersion == PluginWireProtocolV1.wireVersion;
-  }
+  final PluginRuntimeBridgeIdentity identity;
 
   @override
   Future<PluginArtifactBuildResult> inspect(
     PluginPackageReader package,
     PluginManifest manifest,
+    PluginApiAdapter apiAdapter,
   ) async {
     final List<int> bytes;
     try {
@@ -125,9 +146,12 @@ final class D4rtPluginAdapter implements PluginRuntimeAdapter {
         ),
       ]);
     }
-    final diagnostics = const D4rtPluginConformanceValidator().validate(
+    final diagnostics = const D4rtPluginConformanceInspector().inspect(
       source,
       relativePath: manifest.entry.value,
+      apiAdapter: apiAdapter,
+      runtimeBridgeIdentity: identity,
+      sdkSources: apiV1SdkSources,
     );
     if (diagnostics.hasErrors) return PluginArtifactBuildResult.failure(diagnostics);
     return PluginArtifactBuildResult.success(bytes, diagnostics: diagnostics);
@@ -135,7 +159,9 @@ final class D4rtPluginAdapter implements PluginRuntimeAdapter {
 
   @override
   Object? createWorkerPayload(PluginExecutableArtifact artifact) {
-    if (artifact.adapterId != id || artifact.runtimeProfileId != runtimeProfileId) {
+    if (artifact.pluginApiVersion != identity.pluginApiVersion ||
+        artifact.adapterId != identity.runtimeAdapterId ||
+        artifact.runtimeProfileId != identity.runtimeProfileId) {
       throw StateError('Artifact does not belong to this exact D4rt profile.');
     }
     return <String, Object?>{

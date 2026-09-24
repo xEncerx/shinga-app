@@ -14,22 +14,26 @@ abstract interface class PluginRuntimeAdapter {
   /// Exact case-sensitive entry extensions handled by this adapter.
   Set<String> get entryExtensions;
 
-  /// The exact compiled profile bound into artifacts created by this adapter.
-  String get runtimeProfileId;
+  /// Resolves one exact API-specific bridge implementation.
+  PluginRuntimeBridge? bridgeFor(PluginRuntimeBridgeIdentity identity);
+}
 
-  /// Whether this adapter implements the coherent profile for [apiAdapter].
-  bool supportsApi(PluginApiAdapter apiAdapter);
+/// One exact API-specific implementation within a language runtime adapter.
+abstract interface class PluginRuntimeBridge {
+  /// The coherent identity implemented by this bridge.
+  PluginRuntimeBridgeIdentity get identity;
 
-  /// Performs language-specific source preflight without executing plugin code.
+  /// Performs profile-specific source preflight without executing plugin code.
   Future<PluginArtifactBuildResult> inspect(
     PluginPackageReader package,
     PluginManifest manifest,
+    PluginApiAdapter apiAdapter,
   );
 
   /// Derives the sendable worker payload from an execution-authorized artifact.
   Object? createWorkerPayload(PluginExecutableArtifact artifact);
 
-  /// Runs adapter-specific behavior inside a runtime-created worker.
+  /// Runs bridge-specific behavior inside a runtime-created worker.
   PluginWorkerEntrypoint get workerEntrypoint;
 }
 

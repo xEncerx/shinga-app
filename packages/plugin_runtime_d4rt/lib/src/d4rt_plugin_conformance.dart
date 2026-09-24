@@ -2,26 +2,129 @@ import 'package:analyzer/dart/analysis/features.dart';
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/error/error.dart' as analyzer_error;
+import 'package:d4rt/d4rt.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
+import 'package:plugin_runtime_d4rt/src/d4rt_plugin_api_v1_profile.dart';
 
-/// Reusable structural validator for one exact author entry.
-final class D4rtPluginConformanceValidator {
-  /// Creates a stateless Plugin API-v1 structural validator.
-  const D4rtPluginConformanceValidator();
+/// Inspects Dart source through generic safety and one exact D4rt API profile.
+final class D4rtPluginConformanceInspector {
+  /// Creates the stateless D4rt conformance inspector.
+  const D4rtPluginConformanceInspector();
 
-  /// The only package URI author source may import.
-  static const String trustedSdkUri = 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
+  /// Inspects [source] without invoking provider methods.
+  List<PackageDiagnostic> inspect(
+    String source, {
+    required String relativePath,
+    required PluginApiAdapter apiAdapter,
+    required PluginRuntimeBridgeIdentity runtimeBridgeIdentity,
+    required Map<String, String> sdkSources,
+  }) {
+    final profile = _exactProfile(
+      apiAdapter,
+      runtimeBridgeIdentity: runtimeBridgeIdentity,
+    );
+    if (profile == null) {
+      return [
+        _error(
+          'plugin.api.bridge_unavailable',
+          'No exact D4rt profile is available for this Plugin API.',
+          relativePath,
+        ),
+      ];
+    }
+    if (!profile.acceptsSdkSources(sdkSources)) {
+      return [
+        _error(
+          'plugin.api.contract_unavailable',
+          'The selected trusted SDK is unavailable.',
+          relativePath,
+        ),
+      ];
+    }
+    final safety = _DartSourceSafetyPreflight(
+      allowedImports: profile.allowedImports,
+      requiredDirectImports: profile.requiredDirectImports,
+    ).inspect(source, relativePath: relativePath);
+    if (safety.diagnostics.isNotEmpty) return safety.diagnostics;
 
-  /// Dart libraries available to author source.
-  static const Set<String> allowedDartLibraries = {
-    'dart:async',
-    'dart:collection',
-    'dart:convert',
-    'dart:math',
+    final IntrospectionResult introspection;
+    try {
+      introspection = D4rt().analyze(source: source, sources: sdkSources);
+    } on SourceCodeException {
+      return [
+        _error(
+          'plugin.source.invalid_dart',
+          'Entry could not be parsed or loaded by the selected Dart runtime.',
+          relativePath,
+        ),
+      ];
+    } on Object {
+      return [
+        _error(
+          'plugin.source.analysis_failed',
+          'Entry could not be inspected safely by the selected Dart runtime.',
+          relativePath,
+        ),
+      ];
+    }
+    return profile.inspect(
+      introspection,
+      authorUnit: safety.unit!,
+      relativePath: relativePath,
+    );
+  }
+}
+
+D4rtPluginApiV1Profile? _exactProfile(
+  PluginApiAdapter apiAdapter, {
+  required PluginRuntimeBridgeIdentity runtimeBridgeIdentity,
+}) {
+  final profile = switch ((
+    apiAdapter.pluginApiVersion,
+    runtimeBridgeIdentity.pluginApiVersion,
+    runtimeBridgeIdentity.runtimeAdapterId,
+    runtimeBridgeIdentity.runtimeProfileId,
+  )) {
+    (1, 1, 'd4rt', D4rtPluginApiV1Profile.bridgeProfileId) => const D4rtPluginApiV1Profile(),
+    _ => null,
   };
+  if (profile == null) return null;
 
-  /// Validates one author entry without executing it.
-  List<PackageDiagnostic> validate(String source, {required String relativePath}) {
+  final selectedBridge = apiAdapter.bridgeForRuntime(runtimeBridgeIdentity.runtimeAdapterId);
+  if (selectedBridge == null ||
+      selectedBridge.pluginApiVersion != runtimeBridgeIdentity.pluginApiVersion ||
+      selectedBridge.runtimeAdapterId != runtimeBridgeIdentity.runtimeAdapterId ||
+      selectedBridge.runtimeProfileId != runtimeBridgeIdentity.runtimeProfileId ||
+      apiAdapter.trustedSdkUri != profile.trustedSdkUri ||
+      apiAdapter.wireProtocolVersion != profile.wireProtocolVersion ||
+      !_sameSet(apiAdapter.requiredMethodNames, profile.requiredMethodNames) ||
+      !_sameSet(apiAdapter.optionalMethodNames, profile.optionalMethodNames) ||
+      !_sameSet(apiAdapter.capabilities, profile.capabilities)) {
+    return null;
+  }
+
+  final methods = apiAdapter.methodNames;
+  final expectedMethods = profile.methodNames;
+  if (methods.length != expectedMethods.length) return null;
+  for (var index = 0; index < methods.length; index++) {
+    if (methods[index] != expectedMethods[index]) return null;
+  }
+  return profile;
+}
+
+bool _sameSet<T>(Set<T> actual, Set<T> expected) =>
+    actual.length == expected.length && actual.containsAll(expected);
+
+final class _DartSourceSafetyPreflight {
+  const _DartSourceSafetyPreflight({
+    required this.allowedImports,
+    required this.requiredDirectImports,
+  });
+
+  final Set<String> allowedImports;
+  final Set<String> requiredDirectImports;
+
+  _DartSourceSafetyResult inspect(String source, {required String relativePath}) {
     final parsed = parseString(
       content: source,
       throwIfDiagnostics: false,
@@ -30,264 +133,93 @@ final class D4rtPluginConformanceValidator {
     if (parsed.errors.any(
       (error) => error.diagnosticCode.severity == analyzer_error.DiagnosticSeverity.ERROR,
     )) {
-      return [
-        _error('plugin.source.invalid_dart', 'Entry must be valid Dart source.', relativePath),
-      ];
+      return _DartSourceSafetyResult(
+        diagnostics: [
+          _error('plugin.source.invalid_dart', 'Entry must be valid Dart source.', relativePath),
+        ],
+        unit: null,
+      );
     }
     final unit = parsed.unit;
     final diagnostics = <PackageDiagnostic>[];
-    _validateDirectives(unit, relativePath, diagnostics);
-    _validateDeclarations(unit, relativePath, diagnostics);
-    return diagnostics;
-  }
-
-  void _validateDirectives(
-    CompilationUnit unit,
-    String path,
-    List<PackageDiagnostic> diagnostics,
-  ) {
-    var sdkImports = 0;
+    final directImportCounts = <String, int>{};
     for (final directive in unit.directives) {
       if (directive is! ImportDirective ||
           directive.deferredKeyword != null ||
           directive.configurations.isNotEmpty) {
         diagnostics.add(
           _error(
-            'plugin.api.import_forbidden',
-            'Only direct imports from the approved allowlist are permitted.',
-            path,
+            'plugin.source.directive_forbidden',
+            'Only direct imports from the selected profile are permitted.',
+            relativePath,
           ),
         );
         continue;
       }
       final uri = directive.uri.stringValue;
-      if (uri == trustedSdkUri) {
-        sdkImports += 1;
-        if (directive.prefix != null || directive.combinators.isNotEmpty) {
-          diagnostics.add(
-            _error(
-              'plugin.api.sdk_import_invalid',
-              'The SDK import cannot use a prefix or combinators.',
-              path,
-            ),
-          );
-        }
-      } else if (uri == null || !allowedDartLibraries.contains(uri)) {
+      if (uri == null || !allowedImports.contains(uri)) {
         diagnostics.add(
           _error(
-            'plugin.api.import_forbidden',
-            'Only the exact SDK URI and approved dart: libraries are permitted.',
-            path,
+            'plugin.source.import_forbidden',
+            'The imported library is not available in the selected profile.',
+            relativePath,
+          ),
+        );
+        continue;
+      }
+      final isRequiredDirectImport = requiredDirectImports.contains(uri);
+      if (isRequiredDirectImport &&
+          (directive.prefix != null || directive.combinators.isNotEmpty)) {
+        diagnostics.add(
+          _error(
+            'plugin.source.required_import_invalid',
+            'A required profile import must be direct and unfiltered.',
+            relativePath,
+          ),
+        );
+        continue;
+      }
+      if (isRequiredDirectImport) {
+        directImportCounts[uri] = (directImportCounts[uri] ?? 0) + 1;
+      }
+    }
+    for (final uri in requiredDirectImports) {
+      if (directImportCounts[uri] != 1) {
+        diagnostics.add(
+          _error(
+            'plugin.source.required_import_invalid',
+            'Each required profile import must appear exactly once.',
+            relativePath,
           ),
         );
       }
     }
-    if (sdkImports != 1) {
-      diagnostics.add(
-        _error(
-          'plugin.api.sdk_import_invalid',
-          'Entry must import the exact SDK URI once.',
-          path,
-        ),
-      );
-    }
-  }
-
-  void _validateDeclarations(
-    CompilationUnit unit,
-    String path,
-    List<PackageDiagnostic> diagnostics,
-  ) {
     if (unit.declarations.whereType<TopLevelVariableDeclaration>().isNotEmpty) {
       diagnostics.add(
         _error(
-          'plugin.api.syntax_unsupported',
-          'Top-level variables are outside the supported interpreter subset.',
-          path,
+          'plugin.source.top_level_state_forbidden',
+          'Top-level state is forbidden before runtime analysis.',
+          relativePath,
         ),
       );
     }
-    final publicDeclarations = unit.declarations.where((declaration) {
-      return switch (declaration) {
-        ClassDeclaration() => !declaration.namePart.typeName.lexeme.startsWith('_'),
-        FunctionDeclaration() => !declaration.name.lexeme.startsWith('_'),
-        EnumDeclaration() => !declaration.namePart.typeName.lexeme.startsWith('_'),
-        MixinDeclaration() => !declaration.name.lexeme.startsWith('_'),
-        ExtensionDeclaration() =>
-          declaration.name == null || !declaration.name!.lexeme.startsWith('_'),
-        _ => true,
-      };
-    }).toList();
-    final providers = publicDeclarations
-        .whereType<ClassDeclaration>()
-        .where((declaration) => declaration.namePart.typeName.lexeme == 'SourceProvider')
-        .toList();
-    if (publicDeclarations.length != 1 || providers.length != 1) {
-      diagnostics.add(
-        _error(
-          'plugin.api.provider_count_invalid',
-          'Entry must declare exactly one public class named SourceProvider.',
-          path,
-        ),
-      );
-      return;
-    }
-    _validateProvider(providers.single, path, diagnostics);
+    return _DartSourceSafetyResult(
+      diagnostics: diagnostics,
+      unit: unit,
+    );
   }
+}
 
-  void _validateProvider(
-    ClassDeclaration provider,
-    String path,
-    List<PackageDiagnostic> diagnostics,
-  ) {
-    final superclass = provider.extendsClause?.superclass;
-    if (provider.finalKeyword == null ||
-        provider.abstractKeyword != null ||
-        superclass == null ||
-        superclass.name.lexeme != 'SourceProviderBase' ||
-        superclass.importPrefix != null ||
-        superclass.typeArguments != null ||
-        provider.withClause != null ||
-        provider.implementsClause != null) {
-      diagnostics.add(
-        _error(
-          'plugin.api.provider_declaration_invalid',
-          'SourceProvider must be a concrete final direct SourceProviderBase subclass.',
-          path,
-        ),
-      );
-    }
-    final constructors = provider.body.members.whereType<ConstructorDeclaration>().toList();
-    if (constructors.length > 1 ||
-        constructors.any(
-          (constructor) =>
-              constructor.name != null ||
-              constructor.factoryKeyword != null ||
-              constructor.parameters.parameters.isNotEmpty,
-        )) {
-      diagnostics.add(
-        _error(
-          'plugin.api.constructor_invalid',
-          'SourceProvider requires an implicit or public zero-argument constructor.',
-          path,
-        ),
-      );
-    }
+final class _DartSourceSafetyResult {
+  const _DartSourceSafetyResult({
+    required this.diagnostics,
+    required this.unit,
+  });
 
-    const signatures = <String, ({String result, String? parameter, bool required})>{
-      'getSearchSchema': (result: 'SourceSearchSchema', parameter: null, required: true),
-      'search': (result: 'SourceSearchResult', parameter: 'SourceSearchRequest', required: true),
-      'getTitle': (result: 'SourceTitleDetails', parameter: 'SourceTitleId', required: true),
-      'getHome': (result: 'SourceHome', parameter: null, required: false),
-      'getInitialReadUrl': (result: 'Uri', parameter: 'SourceTitleId', required: false),
-    };
-    final methods = <String, MethodDeclaration>{};
-    for (final member in provider.body.members) {
-      if (member is ConstructorDeclaration) continue;
-      if (member is! MethodDeclaration) {
-        if (!_isPrivateMember(member)) {
-          diagnostics.add(
-            _error(
-              'plugin.api.provider_member_forbidden',
-              'SourceProvider public members must match the exact API-v1 profile.',
-              path,
-            ),
-          );
-        }
-        continue;
-      }
-      final name = member.name.lexeme;
-      if (name.startsWith('_')) continue;
-      if (name == 'context' || name.startsWith(r'$')) {
-        diagnostics.add(
-          _error(
-            'plugin.api.reserved_member_override',
-            'Runtime-owned context and reserved members cannot be overridden.',
-            path,
-          ),
-        );
-        continue;
-      }
-      final signature = signatures[name];
-      if (signature == null || methods.containsKey(name)) {
-        diagnostics.add(
-          _error(
-            'plugin.api.method_forbidden',
-            'SourceProvider declares a public method outside exact API v1.',
-            path,
-          ),
-        );
-        continue;
-      }
-      methods[name] = member;
-      if (!_matchesMethod(member, signature.result, signature.parameter)) {
-        diagnostics.add(
-          _error(
-            'plugin.api.method_signature_invalid',
-            'Provider method $name does not match its exact async signature.',
-            path,
-          ),
-        );
-      }
-    }
-    for (final entry in signatures.entries) {
-      if (entry.value.required && !methods.containsKey(entry.key)) {
-        diagnostics.add(
-          _error(
-            'plugin.api.method_missing',
-            'Required provider method ${entry.key} is missing.',
-            path,
-          ),
-        );
-      }
-    }
-  }
+  final List<PackageDiagnostic> diagnostics;
+  final CompilationUnit? unit;
+}
 
-  bool _matchesMethod(MethodDeclaration method, String result, String? parameter) {
-    final returnType = method.returnType;
-    if (method.isStatic ||
-        method.isGetter ||
-        method.isSetter ||
-        returnType is! NamedType ||
-        returnType.name.lexeme != 'Future' ||
-        returnType.importPrefix != null ||
-        returnType.typeArguments?.arguments.length != 1 ||
-        !_isSimpleNamedType(returnType.typeArguments!.arguments.single, result) ||
-        method.body.keyword?.lexeme != 'async' ||
-        method.body.star != null) {
-      return false;
-    }
-    final parameters = method.parameters?.parameters ?? const <FormalParameter>[];
-    if (parameter == null) return parameters.isEmpty;
-    if (parameters.length != 1) return false;
-    final simple = parameters.single;
-    return simple.isRequiredPositional &&
-        simple.name != null &&
-        simple.constFinalOrVarKeyword == null &&
-        simple.covariantKeyword == null &&
-        simple.defaultClause == null &&
-        simple.functionTypedSuffix == null &&
-        _isSimpleNamedType(simple.type, parameter);
-  }
-
-  bool _isSimpleNamedType(TypeAnnotation? type, String expected) {
-    return type is NamedType &&
-        type.name.lexeme == expected &&
-        type.importPrefix == null &&
-        type.typeArguments == null &&
-        type.question == null;
-  }
-
-  bool _isPrivateMember(ClassMember member) {
-    return switch (member) {
-      FieldDeclaration() => member.fields.variables.every(
-        (variable) => variable.name.lexeme.startsWith('_'),
-      ),
-      _ => false,
-    };
-  }
-
-  PackageDiagnostic _error(String code, String message, String path) {
-    return PackageDiagnostic.error(code: code, message: message, relativePath: path);
-  }
+PackageDiagnostic _error(String code, String message, String path) {
+  return PackageDiagnostic.error(code: code, message: message, relativePath: path);
 }

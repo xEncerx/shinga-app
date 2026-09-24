@@ -14,7 +14,7 @@ PluginPermissions? decodePermissions(
     return const PluginPermissions();
   }
 
-  final initialDiagnosticCount = diagnostics.diagnostics.length;
+  final initialDiagnosticCount = diagnostics.count;
   for (final permission in reader.value.keys) {
     if (permission != 'network') {
       diagnostics.error(
@@ -43,7 +43,7 @@ NetworkPermission? _decodeNetworkPermission(
   JsonObjectReader reader,
   DiagnosticCollector diagnostics,
 ) {
-  final initialDiagnosticCount = diagnostics.diagnostics.length;
+  final initialDiagnosticCount = diagnostics.count;
   final hostsPath = reader.path.field('hosts');
   final hosts = <NetworkHostPattern>[];
   final hostPaths = <JsonPath>[];

@@ -1,9 +1,6 @@
 import 'dart:async';
 import 'dart:collection';
 
-import 'package:plugin_protocol/plugin_protocol.dart';
-import 'package:plugin_runtime/src/execution/plugin_executable_artifact.dart';
-
 /// Release ceilings enforced by the shared runtime supervisor.
 abstract final class PluginRuntimeLimits {
   /// Maximum absolute hard deadline accepted for one invocation.
@@ -42,35 +39,6 @@ final class PluginInvocationLimits {
 
   /// Absolute supervisor duration after which the worker is killed.
   final Duration hardDeadline;
-}
-
-/// A complete immutable request to execute one inspected method.
-final class PluginInvocation {
-  /// Creates an invocation and verifies the request matches [artifact].
-  PluginInvocation({
-    required this.artifact,
-    required this.request,
-    required this.limits,
-    this.cancellationToken,
-  }) {
-    if (request.pluginId != artifact.pluginId ||
-        request.pluginVersion != artifact.pluginVersion ||
-        request.pluginApiVersion != artifact.pluginApiVersion) {
-      throw const PluginProtocolException('invocation.artifact_identity_mismatch');
-    }
-  }
-
-  /// The exact immutable sources approved by inspection.
-  final PluginExecutableArtifact artifact;
-
-  /// The versioned bounded method request.
-  final PluginInvocationRequest request;
-
-  /// Mandatory positive execution and child-call limits.
-  final PluginInvocationLimits limits;
-
-  /// Optional caller-owned cancellation scope.
-  final PluginCancellationToken? cancellationToken;
 }
 
 /// A read-only cooperative cancellation signal for an invocation.

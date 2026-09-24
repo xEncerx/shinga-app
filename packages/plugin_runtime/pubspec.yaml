@@ -11,7 +11,6 @@ resolution: workspace
 dependencies:
   path: ^1.9.1
   plugin_protocol: ^0.1.0
-  shinga_plugin_sdk: ^0.1.0
 
 dev_dependencies:
   test: ^1.31.1

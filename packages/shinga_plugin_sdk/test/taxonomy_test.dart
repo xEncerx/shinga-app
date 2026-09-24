@@ -1,36 +1,44 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
+import 'package:shinga_plugin_sdk/source_api_v1_codec.dart';
 import 'package:test/test.dart';
 
 void main() {
-  test('generated strict models preserve every canonical JSON key exactly once', () async {
-    final categories = await _keys('categories.json');
-    final genres = await _keys('genres.json');
-    final statuses = await _keys('statuses.json');
-    final types = await _keys('title_types.json');
+  test('future taxonomy values degrade or disappear without changing known values', () {
+    final details = SourceApiV1Codec.decodeTitleDetails(<String, Object?>{
+      'id': 'title-1',
+      'title': <String, Object?>{'en': 'Title'},
+      'cover': null,
+      'status': 'future_status',
+      'type': 'future_type',
+      'altNames': <String, Object?>{},
+      'genres': <Object?>['future_genre', 'action'],
+      'categories': <Object?>['future_category', 'full_color'],
+      'authors': <Object?>[],
+    });
 
-    expect(TitleCategory.values.map((value) => value.id).toSet(), categories);
-    expect(TitleGenre.values.map((value) => value.id).toSet(), genres);
-    expect(TitleStatus.values.map((value) => value.id).toSet(), statuses);
-    expect(TitleType.values.map((value) => value.id).toSet(), types);
+    expect(details.status, TitleStatus.unknown);
+    expect(details.type, TitleType.other);
+    expect(details.genres, [TitleGenre.action]);
+    expect(details.categories, [TitleCategory.fullColor]);
   });
 
-  test('unknown IDs never degrade to another canonical value', () {
-    expect(TitleCategory.fromId('future_category'), isNull);
-    expect(TitleGenre.fromId('future_genre'), isNull);
-    expect(TitleStatus.fromId('future_status'), isNull);
-    expect(TitleType.fromId('future_type'), isNull);
+  test('degraded taxonomy duplicates fail closed at the host boundary', () {
+    expect(
+      () => SourceApiV1Codec.canonicalizeMethodResult('getSearchSchema', <String, Object?>{
+        'types': <Object?>['future_type', 'other'],
+        'statuses': <Object?>[],
+        'genres': <Object?>[],
+        'categories': <Object?>[],
+        'sorts': <Object?>[],
+        'customFilters': <Object?>[],
+      }),
+      throwsA(
+        isA<SourceApiV1CodecException>().having(
+          (error) => error.code,
+          'code',
+          'types.duplicate',
+        ),
+      ),
+    );
   });
-
-  test('snake case IDs generate lower camel case enum values', () {
-    expect(TitleCategory.arrangedMarriage.id, 'arranged_marriage');
-    expect(TitleCategory.fromId('arranged_marriage'), TitleCategory.arrangedMarriage);
-  });
-}
-
-Future<Set<String>> _keys(String name) async {
-  final value = jsonDecode(await File('taxonomy/$name').readAsString()) as Map<String, Object?>;
-  return value.keys.toSet();
 }

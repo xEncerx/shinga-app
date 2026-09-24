@@ -11,6 +11,12 @@ final class ManifestParseResult {
     required List<ManifestDiagnostic> diagnostics,
   }) : diagnostics = List.unmodifiable(diagnostics);
 
+  /// Creates a parse result by taking an already stable collector snapshot.
+  ManifestParseResult.fromSnapshot({
+    required this.manifest,
+    required DiagnosticSnapshot diagnostics,
+  }) : diagnostics = diagnostics.values;
+
   /// The parsed manifest, or `null` when parsing failed.
   final PluginManifest? manifest;
 
