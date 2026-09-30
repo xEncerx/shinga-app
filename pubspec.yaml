@@ -35,6 +35,8 @@ dependencies:
   meta: ^1.19.0
   modal_bottom_sheet: ^3.0.0
   path_provider: ^2.1.6
+  plugin_host_persistence:
+    path: packages/plugin_host_persistence
   retrofit: ^4.10.0
   shinga_plugin_sdk:
     path: packages/shinga_plugin_sdk

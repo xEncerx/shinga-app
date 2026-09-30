@@ -161,7 +161,19 @@ final class D4rtPluginApiV1Profile implements PluginApiAdapter {
   Set<String> get optionalMethodNames => const {'getHome', 'getInitialReadUrl'};
 
   @override
-  Set<String> get capabilities => const {};
+  Set<String> get capabilities => const {'settings.read', 'storage', 'logger', 'runtime.info'};
+
+  @override
+  Set<PluginHostOperation> get hostOperations => const {
+    PluginHostOperation.settingsGet,
+    PluginHostOperation.runtimeInfo,
+    PluginHostOperation.storageGet,
+    PluginHostOperation.storageSet,
+    PluginHostOperation.storageRemove,
+    PluginHostOperation.storageHas,
+    PluginHostOperation.storageBatch,
+    PluginHostOperation.loggerWrite,
+  };
 
   @override
   PluginRuntimeBridgeIdentity? bridgeForRuntime(String runtimeAdapterId) {
@@ -188,7 +200,7 @@ final class D4rtPluginApiV1Profile implements PluginApiAdapter {
 }
 
 Map<String, MethodDeclaration>? _readContract() {
-  const baseUri = 'package:shinga_plugin_sdk/src/source_provider.dart';
+  const baseUri = 'package:shinga_plugin_sdk/src/source_context.dart';
   final baseSource = apiV1SdkSources[baseUri];
   if (baseSource == null) return null;
   final parsed = parseString(

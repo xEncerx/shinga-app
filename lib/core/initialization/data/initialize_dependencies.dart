@@ -8,9 +8,12 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http_cache_drift_store/http_cache_drift_store.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:plugin_host_persistence/plugin_host_persistence.dart';
 import 'package:shinga/core/core.dart';
 import 'package:shinga/data/data.dart';
 import 'package:shinga/features/features.dart';
+import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
 import 'package:system_proxy_reader/system_proxy_reader.dart';
 import 'package:talker/talker.dart';
 import 'package:talker_bloc_logger/talker_bloc_logger.dart';
@@ -113,6 +116,13 @@ final Map<String, FutureOr<void> Function($MutableDependencies deps)> _initializ
         stackTrace,
       );
     }
+    final pluginHost = await PluginHostPersistence.open(
+      currentLocale: () =>
+          LocaleTag.tryParse(LocaleSettings.currentLocale.flutterLocale.toLanguageTag())!,
+    );
+    deps
+      ..pluginHostPersistence = pluginHost
+      ..addDisposer(pluginHost.dispose);
 
     final cacheDirectory = await getApplicationCacheDirectory();
     final httpCache = DriftCacheStore(

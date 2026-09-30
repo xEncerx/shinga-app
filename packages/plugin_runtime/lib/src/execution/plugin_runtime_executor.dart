@@ -1,19 +1,18 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:isolate';
 
+import 'package:plugin_protocol/plugin_limits.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/src/api/plugin_api_adapter.dart';
 import 'package:plugin_runtime/src/api/plugin_api_registry.dart';
-import 'package:plugin_runtime/src/execution/plugin_executable_artifact.dart';
-import 'package:plugin_runtime/src/execution/plugin_invocation.dart';
-import 'package:plugin_runtime/src/execution/plugin_runtime_adapter.dart';
-import 'package:plugin_runtime/src/execution/plugin_runtime_adapter_registry.dart';
-import 'package:plugin_runtime/src/execution/plugin_worker.dart';
+import 'package:plugin_runtime/src/execution/execution.dart';
+import 'package:plugin_runtime/src/execution/plugin_host_bridge.dart';
 
 typedef _WorkerSpawner = Future<Isolate> Function(Future<Isolate> Function() spawn);
 typedef _WorkerMessageSpawner =
     Future<Isolate> Function(
-      Map<String, Object?> message,
+      PluginWorkerStart message,
       Future<Isolate> Function() spawn,
     );
 
@@ -29,6 +28,8 @@ final class PluginRuntimeExecutor {
     required this.apiRegistry,
     required this.adapters,
     required this.scheduler,
+    required this.currentLocale,
+    this.hostCapabilities,
   });
 
   /// Registry binding exact Plugin APIs to wire implementations.
@@ -39,6 +40,12 @@ final class PluginRuntimeExecutor {
 
   /// Process-wide fair physical-isolate scheduler.
   final PluginInvocationScheduler scheduler;
+
+  /// Supplies the effective app locale at actual worker start, after admission.
+  final LocaleTag Function() currentLocale;
+
+  /// Host-owned installation binding; never supplied by interpreted code.
+  final PluginHostCapabilities? hostCapabilities;
 
   /// Canonicalizes and executes one method through the artifact's exact profile.
   Future<PluginInvocationResponse> invoke({
@@ -112,7 +119,11 @@ final class PluginRuntimeExecutor {
       request: request,
       wireProtocol: wire,
       runtimeBridge: runtimeBridge,
+      allowedOperations: apiAdapter.hostOperations,
+      supportedCapabilities: apiAdapter.capabilities,
       lease: lease,
+      hostCapabilities: hostCapabilities,
+      currentLocale: currentLocale,
     ).run();
     if (!response.isSuccess) return response;
     try {
@@ -162,6 +173,10 @@ final class _InvocationSupervisor {
     required this.request,
     required this.wireProtocol,
     required this.runtimeBridge,
+    required this.allowedOperations,
+    required this.supportedCapabilities,
+    required this.hostCapabilities,
+    required this.currentLocale,
     required PluginSchedulerLease lease,
   }) : _exitObserver = _WorkerExitObserver(lease);
 
@@ -171,7 +186,18 @@ final class _InvocationSupervisor {
   final PluginInvocationRequest request;
   final PluginWireProtocol wireProtocol;
   final PluginRuntimeBridge runtimeBridge;
+  final Set<PluginHostOperation> allowedOperations;
+  final Set<String> supportedCapabilities;
   final _WorkerExitObserver _exitObserver;
+  final PluginHostCapabilities? hostCapabilities;
+  final LocaleTag Function() currentLocale;
+  PluginHostSession? _hostSession;
+  SendPort? _workerReplyPort;
+  final Set<int> _pendingHostCalls = {};
+  final Set<int> _seenHostCalls = {};
+  var _totalHostCalls = 0;
+  var _acceptedLogs = 0;
+  var _receivedLogs = 0;
   final Completer<PluginInvocationResponse> _terminal = Completer();
   final ReceivePort _messages = ReceivePort();
   final ReceivePort _errors = ReceivePort();
@@ -186,7 +212,7 @@ final class _InvocationSupervisor {
   late final DateTime _deadline;
   late final int _deadlineEpochMicroseconds;
 
-  Future<PluginInvocationResponse> run() {
+  Future<PluginInvocationResponse> run() async {
     _deadline = DateTime.now().add(limits.hardDeadline);
     _deadlineEpochMicroseconds = _deadline.microsecondsSinceEpoch;
     _messageSubscription = _messages.listen(_handleMessage);
@@ -197,7 +223,7 @@ final class _InvocationSupervisor {
     _cancellationRegistration = cancellationRegistration;
     if (_finishing) {
       cancellationRegistration?.unregister();
-      return _terminal.future;
+      return await _terminal.future;
     }
     final delay = _deadline.difference(DateTime.now());
     _hardTimer = Timer(
@@ -205,31 +231,65 @@ final class _InvocationSupervisor {
       () => _claimTerminal(_timeoutFailure('invocation.hard_timeout')),
     );
 
+    if (hostCapabilities != null) {
+      try {
+        _hostSession = await hostCapabilities!.prepare(artifact, cancellationToken);
+        if (_hostSession == null) {
+          _claimTerminal(
+            PluginInvocationResponse.failure(
+              PluginError(category: PluginErrorCategory.hostDenied, code: 'configuration-required'),
+            ),
+          );
+          return await _terminal.future;
+        }
+      } on Object {
+        _claimTerminal(_engineFailure('host.snapshot_unavailable'));
+        return await _terminal.future;
+      }
+      if (_finishing || _deadlineExpired) {
+        if (!_finishing) _claimTerminal(_timeoutFailure('invocation.hard_timeout'));
+        return await _terminal.future;
+      }
+    }
     final Object? adapterPayload;
     try {
       adapterPayload = runtimeBridge.createWorkerPayload(artifact);
     } on Object {
       _claimTerminal(_engineFailure('adapter.payload_invalid'));
-      return _terminal.future;
+      return await _terminal.future;
     }
     final Object? encodedRequest;
     try {
       encodedRequest = wireProtocol.encodeInvocationRequest(request);
     } on PluginProtocolException {
       _claimTerminal(_protocolFailure('invocation.request_invalid'));
-      return _terminal.future;
+      return await _terminal.future;
     }
     final deadlineOverride = Zone.current[_workerDeadlineZoneKey];
-    final message = <String, Object?>{
-      'supervisorPort': _messages.sendPort,
-      'workerEntrypoint': runtimeBridge.workerEntrypoint,
-      'wireProtocolVersion': wireProtocol.version,
-      'adapterPayload': adapterPayload,
-      'request': encodedRequest,
-      'deadlineEpochMicroseconds': deadlineOverride is int
+    final snapshot = <String, Object?>{
+      ...?_hostSession?.snapshot,
+      if (_hostSession == null)
+        'settings': <String, Object?>{
+          'types': <String, Object?>{},
+          'values': <String, Object?>{},
+          'revision': 0,
+        },
+      if (_hostSession == null) 'platform': Platform.operatingSystem,
+      if (_hostSession == null) 'locale': currentLocale().value,
+      'capabilities': List<String>.unmodifiable(supportedCapabilities),
+    };
+    final message = PluginWorkerStart(
+      supervisorPort: _messages.sendPort,
+      workerEntrypoint: runtimeBridge.workerEntrypoint,
+      wireProtocolVersion: wireProtocol.version,
+      adapterPayload: adapterPayload,
+      request: encodedRequest,
+      deadlineEpochMicroseconds: deadlineOverride is int
           ? deadlineOverride
           : _deadlineEpochMicroseconds,
-    };
+      snapshot: Map.unmodifiable(snapshot),
+      allowedOperations: Set.unmodifiable(allowedOperations),
+    );
     final pending = _PendingWorkerSpawn(
       this,
       _WorkerSpawnRequest(
@@ -253,7 +313,7 @@ final class _InvocationSupervisor {
     } on Object {
       _claimTerminal(_engineFailure('worker.failure'));
     }
-    return _terminal.future;
+    return await _terminal.future;
   }
 
   void _workerSpawned(_PendingWorkerSpawn pending, Isolate worker) {
@@ -287,20 +347,181 @@ final class _InvocationSupervisor {
       _claimTerminal(_timeoutFailure('invocation.hard_timeout'));
       return;
     }
-    if (message is! Map<Object?, Object?> || message['type'] != 'terminal') {
+    if (message is! PluginWorkerEvent) {
       _claimTerminal(_protocolFailure('worker.message_invalid'));
       return;
     }
+    if (message.invocationId != request.invocationId) {
+      _claimTerminal(_protocolFailure('host_call.identity_invalid'));
+      return;
+    }
+    if (message is PluginWorkerReady) {
+      if (_workerReplyPort != null) {
+        _claimTerminal(_protocolFailure('host_call.protocol_invalid'));
+      } else {
+        _workerReplyPort = message.replyPort;
+      }
+      return;
+    }
+    if (message is PluginWorkerTerminal) {
+      try {
+        _claimTerminal(wireProtocol.decodeInvocationResponse(message.response));
+      } on PluginProtocolException {
+        _claimTerminal(_protocolFailure('worker.terminal_invalid'));
+      }
+      return;
+    }
+    if (message is PluginWorkerViolation) {
+      _claimTerminal(
+        _protocolFailure(
+          message.code == 'host_call.payload_invalid'
+              ? 'host_call.payload_invalid'
+              : 'host_call.protocol_invalid',
+        ),
+      );
+      return;
+    }
+    if (_workerReplyPort == null) {
+      _claimTerminal(_protocolFailure('host_call.protocol_invalid'));
+      return;
+    }
+    if (message is PluginWorkerDroppedLogs) {
+      if (message.count <= 0) {
+        _claimTerminal(_protocolFailure('host_call.protocol_invalid'));
+      } else {
+        _hostSession?.dropLogs(message.count);
+      }
+      return;
+    }
+    final callId = switch (message) {
+      PluginWorkerCall(:final callId) || PluginWorkerLog(:final callId) => callId,
+      _ => 0,
+    };
+    if (callId <= 0 || !_seenHostCalls.add(callId)) {
+      _claimTerminal(_protocolFailure('host_call.protocol_invalid'));
+      return;
+    }
+    if (message is PluginWorkerLog) {
+      if (!allowedOperations.contains(PluginHostOperation.loggerWrite) || ++_receivedLogs > 100) {
+        _claimTerminal(_protocolFailure('host_call.protocol_invalid'));
+        return;
+      }
+      _handleLog(message.payload, callId);
+      return;
+    }
+    if (message is! PluginWorkerCall ||
+        !allowedOperations.contains(message.command.operation) ||
+        !message.command.hasValidShape ||
+        _pendingHostCalls.length >= 16 ||
+        ++_totalHostCalls > 256) {
+      _claimTerminal(_protocolFailure('host_call.protocol_invalid'));
+      return;
+    }
     try {
-      _claimTerminal(wireProtocol.decodeInvocationResponse(message['response']));
+      const BoundedJsonCodec(
+        maxBytes: PluginProtocolLimits.maxInputBytes,
+        hardMaxBytes: PluginProtocolLimits.maxInputBytes,
+      ).measure({
+        'type': 'call',
+        'invocationId': request.invocationId,
+        'callId': callId,
+        'operation': message.command.operation.name,
+        'payload': message.command.payload,
+      });
     } on PluginProtocolException {
-      _claimTerminal(_protocolFailure('worker.terminal_invalid'));
+      _claimTerminal(_protocolFailure('host_call.payload_invalid'));
+      return;
+    }
+    _pendingHostCalls.add(callId);
+    unawaited(_dispatchHostCall(callId, message.command));
+  }
+
+  Future<void> _dispatchHostCall(int id, PluginStorageCommand command) async {
+    Object? result;
+    try {
+      result = _hostSession == null
+          ? <String, Object?>{'code': 'capability.denied'}
+          : await _hostSession!.call(command, cancellationToken);
+      if (result is! Map<Object?, Object?> ||
+          result.length != 1 ||
+          (!result.containsKey('value') && !result.containsKey('code')) ||
+          (result.containsKey('code') &&
+              (result['code'] is! String ||
+                  !const {
+                    'storage.invalid_key',
+                    'storage.invalid_value',
+                    'storage.quota_exceeded',
+                    'storage.commit_failed',
+                    'capability.denied',
+                  }.contains(result['code'])))) {
+        throw const PluginProtocolException('host_call.response_invalid');
+      }
+      final response =
+          const BoundedJsonCodec(
+                maxBytes: PluginProtocolLimits.maxOutputBytes,
+                hardMaxBytes: PluginProtocolLimits.maxOutputBytes,
+              ).validateAndCopy({
+                'type': 'reply',
+                'invocationId': request.invocationId,
+                'callId': id,
+                'result': result,
+              })!
+              as Map<String, Object?>;
+      result = response['result'];
+      if (result case {'code': final String code}) {
+        _hostSession?.capture(code, request.invocationId, id);
+      }
+    } on PluginProtocolException {
+      _claimTerminal(_protocolFailure('host_call.response_invalid'));
+      return;
+    } on Object {
+      result = <String, Object?>{'code': 'storage.commit_failed'};
+      _hostSession?.capture('storage.commit_failed', request.invocationId, id);
+    } finally {
+      _pendingHostCalls.remove(id);
+    }
+    if (!_finishing && !_deadlineExpired) {
+      _workerReplyPort!.send(PluginHostReply(request.invocationId, id, result));
+    }
+  }
+
+  void _handleLog(Object? payload, int callId) {
+    if (_acceptedLogs >= 100 ||
+        payload is! Map<Object?, Object?> ||
+        payload.length != 3 ||
+        payload['level'] is! String ||
+        payload['message'] is! String ||
+        !PluginHostBridgeProtocol.logLevels.contains(payload['level']) ||
+        !PluginHostBridgeProtocol.isMessageFitsUtf8(payload['message']! as String, 2048)) {
+      _hostSession?.dropLogs(1);
+      return;
+    }
+    try {
+      const BoundedJsonCodec(
+        maxBytes: 8 * 1024,
+        hardMaxBytes: PluginProtocolLimits.maxInputBytes,
+      ).measure(payload);
+      if (_hostSession?.log(
+            payload['level']! as String,
+            payload['message']! as String,
+            payload['details'],
+            request.invocationId,
+            callId,
+          ) ??
+          false) {
+        _acceptedLogs++;
+      }
+    } on PluginProtocolException {
+      _hostSession?.dropLogs(1);
     }
   }
 
   void _claimTerminal(PluginInvocationResponse response) {
     if (_finishing) return;
     _finishing = true;
+    if (!response.isSuccess) {
+      _hostSession?.capture(response.error!.code, request.invocationId);
+    }
     _hardTimer?.cancel();
     _cancellationRegistration?.unregister();
     final pending = _pendingWorkerSpawn;
@@ -436,12 +657,12 @@ final class _PendingWorkerSpawn {
 
 final class _WorkerSpawnRequest {
   _WorkerSpawnRequest({
-    required Map<String, Object?> message,
+    required PluginWorkerStart message,
     required this.errorPort,
     required this.exitPort,
   }) : _message = message;
 
-  Map<String, Object?>? _message;
+  PluginWorkerStart? _message;
   final SendPort errorPort;
   final SendPort exitPort;
 
@@ -449,7 +670,7 @@ final class _WorkerSpawnRequest {
     final message = _message;
     if (message == null) return Future<Isolate>.error(StateError('Spawn was cancelled.'));
     _message = null;
-    return Isolate.spawn<Map<String, Object?>>(
+    return Isolate.spawn<PluginWorkerStart>(
       _runPluginRuntimeWorker,
       message,
       onError: errorPort,
@@ -462,25 +683,30 @@ final class _WorkerSpawnRequest {
   }
 }
 
-Future<void> _runPluginRuntimeWorker(Map<String, Object?> start) async {
-  final supervisorPort = start['supervisorPort']! as SendPort;
-  final wire = _resolveWorkerWireProtocol(start['wireProtocolVersion']);
+Future<void> _runPluginRuntimeWorker(PluginWorkerStart start) async {
+  final supervisorPort = start.supervisorPort;
+  final wire = _resolveWorkerWireProtocol(start.wireProtocolVersion);
   if (wire == null) throw const PluginProtocolException('worker.wire_protocol_unavailable');
   PluginInvocationResponse response;
+  PluginWorkerContext? context;
   try {
-    final entrypoint = start['workerEntrypoint']! as PluginWorkerEntrypoint;
-    final request = wire.decodeInvocationRequest(start['request']);
-    final context = PluginWorkerContext(
+    final request = wire.decodeInvocationRequest(start.request);
+    context = PluginWorkerContext(
       request: request,
-      deadlineEpochMicroseconds: start['deadlineEpochMicroseconds']! as int,
+      deadlineEpochMicroseconds: start.deadlineEpochMicroseconds,
+      supervisorPort: supervisorPort,
+      allowedOperations: start.allowedOperations,
+      snapshot: start.snapshot,
     );
     response = await Future<PluginInvocationResponse>.sync(
-      () => entrypoint(context, start['adapterPayload']),
+      () => start.workerEntrypoint(context!, start.adapterPayload),
     );
   } on PluginProtocolException {
     response = _protocolFailure('worker.adapter_value_invalid');
   } on Object {
     response = _engineFailure('worker.adapter_failure');
+  } finally {
+    context?.close();
   }
   Map<String, Object?> encoded;
   try {
@@ -488,7 +714,8 @@ Future<void> _runPluginRuntimeWorker(Map<String, Object?> start) async {
   } on PluginProtocolException {
     encoded = wire.encodeInvocationResponse(_protocolFailure('worker.adapter_value_invalid'));
   }
-  Isolate.exit(supervisorPort, <String, Object?>{'type': 'terminal', 'response': encoded});
+  final invocationId = context?.request.invocationId ?? '';
+  Isolate.exit(supervisorPort, PluginWorkerTerminal(invocationId, encoded));
 }
 
 PluginWireProtocol? _resolveWorkerWireProtocol(Object? version) {

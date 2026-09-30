@@ -1,3 +1,5 @@
+import 'package:plugin_runtime/src/execution/plugin_host_bridge.dart';
+
 /// Reports a safe validation failure from an exact Plugin API profile.
 final class PluginApiValidationException implements Exception {
   /// Creates a failure whose API-specific detail remains inside the profile.
@@ -55,6 +57,9 @@ abstract interface class PluginApiAdapter {
 
   /// The capability identifiers compiled into this prerelease profile.
   Set<String> get capabilities;
+
+  /// The exact native host operations supported by this profile.
+  Set<PluginHostOperation> get hostOperations;
 
   /// Selects the exact bridge for [runtimeAdapterId], or `null` when unsupported.
   PluginRuntimeBridgeIdentity? bridgeForRuntime(String runtimeAdapterId);

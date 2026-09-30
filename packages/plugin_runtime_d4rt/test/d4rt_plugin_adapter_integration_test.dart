@@ -67,6 +67,65 @@ final class SourceProvider extends SourceProviderBase {
     });
   }, timeout: const Timeout(Duration(minutes: 2)));
 
+  test(
+    'without an installation, profile support remains visible while storage is denied',
+    () async {
+      const source = '''
+import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
+final class SourceProvider extends SourceProviderBase {
+  Future<SourceSearchSchema> getSearchSchema() async => SourceSearchSchema();
+  Future<SourceSearchResult> search(SourceSearchRequest request) async {
+    var denied = '';
+    try {
+      await context.storage.has('not-installed');
+    } on SourceStorageException catch (error) {
+      denied = error.code;
+    }
+    var setting = '';
+    try {
+      await context.settings.get<String>('not-declared');
+    } on SourceSettingsException catch (error) {
+      setting = error.code;
+    }
+    return SourceSearchResult(items: const [], nextContinuation: {
+      'supported': context.runtimeInfo.capabilities.contains('storage'),
+      'platform': context.runtimeInfo.platform,
+      'locale': context.runtimeInfo.locale.value,
+      'setting': setting,
+      'storage': denied,
+    });
+  }
+  Future<SourceTitleDetails> getTitle(SourceTitleId id) async => throw const SourceNotFoundException();
+}
+''';
+      final response = await _invoke(
+        source,
+        method: 'search',
+        params: {
+          'filters': {
+            'types': <Object?>[],
+            'statuses': <Object?>[],
+            'genres': <Object?>[],
+            'categories': <Object?>[],
+          },
+        },
+      );
+
+      expect(response.isSuccess, isTrue, reason: response.error?.code);
+      expect(response.result, {
+        'items': <Object?>[],
+        'nextContinuation': {
+          'supported': true,
+          'platform': isA<String>(),
+          'locale': 'en',
+          'setting': 'settings.unknown_id',
+          'storage': 'capability.denied',
+        },
+      });
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
+
   test('maps all five typed provider exceptions to exact safe outcomes', () async {
     const cases = <String, ({String method, String code})>{
       'SourceUnsupportedException': (method: 'getTitle', code: 'source.unsupported'),
@@ -334,6 +393,7 @@ Future<PluginInvocationResponse> _invoke(
     apiRegistry: api,
     adapters: adapters,
     scheduler: scheduler ?? PluginInvocationScheduler(),
+    currentLocale: () => LocaleTag.tryParse('en')!,
   );
   Future<PluginInvocationResponse> invoke() => executor.invoke(
     artifact: artifact,

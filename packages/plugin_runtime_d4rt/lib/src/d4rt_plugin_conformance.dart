@@ -99,7 +99,8 @@ D4rtPluginApiV1Profile? _exactProfile(
       apiAdapter.wireProtocolVersion != profile.wireProtocolVersion ||
       !_sameSet(apiAdapter.requiredMethodNames, profile.requiredMethodNames) ||
       !_sameSet(apiAdapter.optionalMethodNames, profile.optionalMethodNames) ||
-      !_sameSet(apiAdapter.capabilities, profile.capabilities)) {
+      !_sameSet(apiAdapter.capabilities, profile.capabilities) ||
+      !_sameSet(apiAdapter.hostOperations, profile.hostOperations)) {
     return null;
   }
 

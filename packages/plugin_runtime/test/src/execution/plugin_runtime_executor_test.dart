@@ -7,6 +7,7 @@ import 'package:plugin_protocol/plugin_limits.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
 import 'package:plugin_runtime/plugin_runtime_testing.dart';
+import 'package:plugin_runtime/src/execution/plugin_host_bridge.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -46,6 +47,7 @@ void main() {
         _FixtureRuntimeAdapter(runtimeProfileId: 'fixture.wrong-profile'),
       ]),
       scheduler: setup.scheduler,
+      currentLocale: () => LocaleTag.tryParse('en')!,
     );
 
     final response = await runZoned(
@@ -95,6 +97,7 @@ void main() {
       apiRegistry: api,
       adapters: adapters,
       scheduler: scheduler,
+      currentLocale: () => LocaleTag.tryParse('en')!,
     );
 
     expect(first, isA<ValidPluginPackage>());
@@ -267,6 +270,207 @@ void main() {
     expect(setup.scheduler.quarantined, 0);
   });
 
+  test('worker snapshot does not expose mutable nested setting values', () {
+    final port = ReceivePort();
+    final context = PluginWorkerContext(
+      request: const _DirectRequest(),
+      deadlineEpochMicroseconds: DateTime.now().microsecondsSinceEpoch + 1000000,
+      supervisorPort: port.sendPort,
+      allowedOperations: const {PluginHostOperation.settingsGet},
+      snapshot: {
+        'settings': {
+          'types': {'tags': 'multiSelect'},
+          'values': {
+            'tags': <String>['red'],
+          },
+        },
+        'locale': 'en',
+        'platform': 'windows',
+        'capabilities': <String>['settings.read'],
+      },
+    );
+    addTearDown(() {
+      context.close();
+      port.close();
+    });
+
+    final result = context.hostCall('settings.get', {'id': 'tags', 'type': 'List<String>'});
+    final tags = (result! as Map<Object?, Object?>)['value']! as List<Object?>;
+
+    expect(() => tags.add('blue'), throwsUnsupportedError);
+    expect(context.hostCall('settings.get', {'id': 'tags', 'type': 'List<String>'}), {
+      'value': ['red'],
+    });
+    expect(
+      () => (context.snapshot['settings']! as Map<Object?, Object?>).clear(),
+      throwsUnsupportedError,
+    );
+  });
+
+  test('unknown native host operation is a terminal protocol violation', () async {
+    final setup = await _setup('unknown-host-call');
+
+    final response = await _invoke(setup.executor, setup.artifact);
+
+    expect(response.error?.category, PluginErrorCategory.protocolViolation);
+    expect(response.error?.code, 'host_call.protocol_invalid');
+    expect(setup.scheduler.active, 0);
+  });
+  test('forged local identity and malformed native calls never dispatch to host', () async {
+    for (final mode in ['forged-settings', 'bad-runtime-shape', 'bad-storage-batch']) {
+      final session = _ControlledHostSession();
+      final setup = await _setup(mode, hostCapabilities: _ControlledHost(session));
+      final response = await _invoke(setup.executor, setup.artifact);
+      expect(response.error?.code, 'host_call.protocol_invalid', reason: mode);
+      expect(session.calls, 0);
+      expect(setup.scheduler.active, 0);
+    }
+  });
+
+  test('second worker reply endpoint cannot replace the registered port', () async {
+    final session = _ControlledHostSession();
+    final setup = await _setup(
+      'substituted-reply-port',
+      hostCapabilities: _ControlledHost(session),
+    );
+    final response = await _invoke(setup.executor, setup.artifact);
+    expect(response.error?.code, 'host_call.protocol_invalid');
+    expect(session.calls, 0);
+    expect(setup.scheduler.active, 0);
+  });
+
+  test('supervisor drops forged oversized or unsupported logs without dispatch', () async {
+    for (final mode in ['forged-oversized-log', 'forged-invalid-log-level']) {
+      final session = _ControlledHostSession();
+      final setup = await _setup(mode, hostCapabilities: _ControlledHost(session));
+      final response = await _invoke(setup.executor, setup.artifact);
+
+      expect(response.isSuccess, isTrue, reason: response.error?.code);
+      expect(session.logs, 0, reason: mode);
+      expect(session.droppedLogs, 1, reason: mode);
+      expect(setup.scheduler.active, 0);
+    }
+  });
+
+  test('oversized native host message is rejected before dispatch', () async {
+    final setup = await _setup('oversized-host-call');
+
+    final response = await _invoke(setup.executor, setup.artifact);
+
+    expect(response.error?.category, PluginErrorCategory.protocolViolation);
+    expect(response.error?.code, 'host_call.payload_invalid');
+    expect(setup.scheduler.active, 0);
+  });
+
+  test('overlapping invocations match reversed host replies by their own call IDs', () async {
+    final session = _ControlledHostSession();
+    final setup = await _setup('parallel-host', hostCapabilities: _ControlledHost(session));
+    final first = _invoke(setup.executor, setup.artifact, invocationId: 'first-invocation');
+    final second = _invoke(setup.executor, setup.artifact, invocationId: 'second-invocation');
+    await session.untilCalls(4);
+
+    session
+      ..answer('second-invocation-second', 'second')
+      ..answer('first-invocation-second', 'second')
+      ..answer('second-invocation-first', 'first')
+      ..answer('first-invocation-first', 'first');
+
+    expect((await first).isSuccess, isTrue);
+    expect((await second).isSuccess, isTrue);
+    expect(setup.scheduler.active, 0);
+  });
+
+  test('257th request fails closed without dispatching it to the host', () async {
+    final session = _ControlledHostSession();
+    final setup = await _setup('host-call-total-limit', hostCapabilities: _ControlledHost(session));
+
+    final response = await _invoke(setup.executor, setup.artifact);
+
+    expect(response.error?.category, PluginErrorCategory.protocolViolation);
+    expect(response.error?.code, 'host_call.protocol_invalid');
+    expect(session.calls, 256);
+    expect(setup.scheduler.active, 0);
+  });
+
+  test('late host completion after hard timeout never revives terminated worker', () async {
+    final session = _ControlledHostSession();
+    final setup = await _setup('late-host', hostCapabilities: _ControlledHost(session));
+    final pending = _invoke(
+      setup.executor,
+      setup.artifact,
+      hardDeadline: const Duration(milliseconds: 500),
+    );
+    await session.untilCalls(1);
+
+    final response = await pending;
+    session.answer('late', 'stale');
+    await Future<void>.delayed(Duration.zero);
+
+    expect(response.error?.code, 'invocation.hard_timeout');
+    expect(session.captured, ['invocation.hard_timeout']);
+    expect(setup.scheduler.active, 0);
+  });
+
+  test('cross-invocation and nonpositive call IDs fail closed', () async {
+    final setup = await _setup('never');
+    Future<PluginInvocationResponse> inject(String identity, int callId) => runZoned(
+      () => _invoke(setup.executor, setup.artifact, invocationId: 'first'),
+      zoneValues: {
+        #pluginRuntimeWorkerSpawner:
+            (
+              PluginWorkerStart message,
+              Future<Isolate> Function() spawn,
+            ) {
+              message.supervisorPort.send(
+                PluginWorkerCall(
+                  identity,
+                  callId,
+                  const PluginStorageCommand(PluginHostOperation.storageGet, {'key': 'private'}),
+                ),
+              );
+              return spawn();
+            },
+      },
+    );
+
+    expect((await inject('second', 1)).error?.code, 'host_call.identity_invalid');
+    expect((await inject('first', 0)).error?.code, 'host_call.protocol_invalid');
+    expect(setup.scheduler.active, 0);
+  });
+
+  test('replayed call after worker ready cannot dispatch a second storage request', () async {
+    final session = _ControlledHostSession();
+    final setup = await _setup('replay-pending', hostCapabilities: _ControlledHost(session));
+    SendPort? supervisorPort;
+    final pending = runZoned(
+      () => _invoke(setup.executor, setup.artifact, invocationId: 'replay-invocation'),
+      zoneValues: {
+        #pluginRuntimeWorkerSpawner:
+            (
+              PluginWorkerStart message,
+              Future<Isolate> Function() spawn,
+            ) {
+              supervisorPort = message.supervisorPort;
+              return spawn();
+            },
+      },
+    );
+    await session.untilCalls(1);
+    supervisorPort!.send(
+      const PluginWorkerCall(
+        'replay-invocation',
+        1,
+        PluginStorageCommand(PluginHostOperation.storageGet, {'key': 'replay'}),
+      ),
+    );
+    final response = await pending;
+
+    expect(response.error?.code, 'host_call.protocol_invalid');
+    expect(session.calls, 1);
+    expect(setup.scheduler.active, 0);
+    session.answer('replay', 'late');
+  });
+
   test('memory and directory readers accept the same nested two-file package', () async {
     final composition = _fixtureComposition();
     final memory = _fixturePackage(
@@ -354,6 +558,7 @@ Future<
 _setup(
   String mode, {
   PluginWireProtocolRegistry? wireProtocols,
+  PluginHostCapabilities? hostCapabilities,
 }) async {
   final composition = _fixtureComposition(wireProtocols: wireProtocols);
   final inspected = await composition.inspector.inspect(_fixturePackage(source: mode));
@@ -363,6 +568,8 @@ _setup(
       apiRegistry: composition.apiRegistry,
       adapters: composition.adapters,
       scheduler: scheduler,
+      currentLocale: () => LocaleTag.tryParse('en')!,
+      hostCapabilities: hostCapabilities,
     ),
     artifact: (inspected as ValidPluginPackage).artifact,
     scheduler: scheduler,
@@ -494,6 +701,18 @@ final class _FixturePluginApiProfile implements PluginApiAdapter {
   Set<String> get capabilities => const {};
 
   @override
+  Set<PluginHostOperation> get hostOperations => const {
+    PluginHostOperation.settingsGet,
+    PluginHostOperation.runtimeInfo,
+    PluginHostOperation.storageGet,
+    PluginHostOperation.storageSet,
+    PluginHostOperation.storageRemove,
+    PluginHostOperation.storageHas,
+    PluginHostOperation.storageBatch,
+    PluginHostOperation.loggerWrite,
+  };
+
+  @override
   List<String> get methodNames => const [
     'getSearchSchema',
     'search',
@@ -580,6 +799,100 @@ Future<PluginInvocationResponse> _fixtureWorkerEntrypoint(
   PluginWorkerContext context,
   Object? payload,
 ) async {
+  if (payload == 'parallel-host') {
+    final first =
+        context.hostCall('storage.get', {
+              'key': '${context.request.invocationId}-first',
+            })!
+            as Future<Object?>;
+    final second =
+        context.hostCall('storage.get', {
+              'key': '${context.request.invocationId}-second',
+            })!
+            as Future<Object?>;
+    final results = await Future.wait([first, second]);
+    if ((results[0]! as Map<Object?, Object?>)['value'] != 'first' ||
+        (results[1]! as Map<Object?, Object?>)['value'] != 'second') {
+      return PluginInvocationResponse.failure(
+        PluginError(category: PluginErrorCategory.engineFailure, code: 'fixture.responses_mixed'),
+      );
+    }
+  }
+  if (payload == 'host-call-total-limit') {
+    for (var index = 0; index < 257; index++) {
+      final response =
+          await (context.hostCall('storage.has', {'key': 'key-$index'})! as Future<Object?>);
+      if ((response! as Map<Object?, Object?>)['value'] != false) {
+        return PluginInvocationResponse.failure(
+          PluginError(
+            category: PluginErrorCategory.engineFailure,
+            code: 'fixture.response_invalid',
+          ),
+        );
+      }
+    }
+  }
+  if (payload == 'late-host') {
+    await (context.hostCall('storage.get', {'key': 'late'})! as Future<Object?>);
+  }
+  if (payload == 'unknown-host-call') {
+    await (context.hostCall('unknown.capability', null)! as Future<Object?>);
+  }
+  if (payload == 'forged-settings') {
+    await (context.hostCall('settings.get', {
+          'id': 'token',
+          'type': 'String',
+          'installationId': 'other-installation',
+        })!
+        as Future<Object?>);
+  }
+  if (payload == 'bad-runtime-shape') {
+    await (context.hostCall('runtime.info', {'installationId': 'other-installation'})!
+        as Future<Object?>);
+  }
+  if (payload == 'bad-storage-batch') {
+    await (context.hostCall('storage.batch', {
+          'operations': [
+            {'method': 'get', 'key': 'private'},
+          ],
+        })!
+        as Future<Object?>);
+  }
+  if (payload == 'substituted-reply-port') {
+    final foreign = ReceivePort();
+    context.supervisorPort.send(
+      PluginWorkerReady(context.request.invocationId, foreign.sendPort),
+    );
+    await Completer<void>().future;
+  }
+  if (payload == 'replay-pending') {
+    await (context.hostCall('storage.get', {'key': 'replay'})! as Future<Object?>);
+  }
+  if (payload == 'forged-oversized-log') {
+    context.supervisorPort.send(
+      PluginWorkerLog(context.request.invocationId, 1, {
+        'level': 'info',
+        'message': 'x' * 2049,
+        'details': null,
+      }),
+    );
+  }
+  if (payload == 'forged-invalid-log-level') {
+    context.supervisorPort.send(
+      PluginWorkerLog(context.request.invocationId, 1, const {
+        'level': 'fatal',
+        'message': 'must not dispatch',
+        'details': null,
+      }),
+    );
+  }
+  if (payload == 'oversized-host-call') {
+    await (context.hostCall('storage.set', {
+          'key': 'oversized',
+          'value': 'x' * (256 * 1024),
+        })!
+        as Future<Object?>);
+  }
   if (payload == 'never') await Completer<void>().future;
   if (payload == 'validate-params') {
     final expected = <String, Object?>{
@@ -635,6 +948,7 @@ bool _deepEquals(Object? left, Object? right) {
 Future<PluginInvocationResponse> _invoke(
   PluginRuntimeExecutor executor,
   PluginExecutableArtifact artifact, {
+  String invocationId = 'invoke-1',
   String method = 'getSearchSchema',
   Object? params,
   PluginCancellationToken? cancellation,
@@ -642,7 +956,7 @@ Future<PluginInvocationResponse> _invoke(
 }) {
   return executor.invoke(
     artifact: artifact,
-    invocationId: 'invoke-1',
+    invocationId: invocationId,
     method: method,
     params: params,
     limits: PluginInvocationLimits(hardDeadline: hardDeadline),
@@ -682,4 +996,82 @@ final class _RejectingRequestWireProtocol implements PluginWireProtocol {
   PluginInvocationResponse createInvocationFailure(PluginError error) {
     return _delegate.createInvocationFailure(error);
   }
+}
+
+final class _DirectRequest implements PluginInvocationRequest {
+  const _DirectRequest();
+  @override
+  String get invocationId => 'snapshot-test';
+  @override
+  String get pluginId => 'dev.shinga.snapshot-test';
+  @override
+  String get pluginVersion => '1.0.0';
+  @override
+  int get pluginApiVersion => 1;
+  @override
+  String get method => 'search';
+  @override
+  Object? get params => null;
+}
+
+final class _ControlledHost implements PluginHostCapabilities {
+  const _ControlledHost(this.session);
+  final _ControlledHostSession session;
+
+  @override
+  Future<PluginHostSession?> prepare(
+    PluginExecutableArtifact artifact,
+    PluginCancellationToken? cancellationToken,
+  ) async => session;
+}
+
+final class _ControlledHostSession implements PluginHostSession {
+  final Map<String, Completer<Object?>> _waiting = {};
+  final List<String> captured = [];
+  int calls = 0;
+  int logs = 0;
+  int droppedLogs = 0;
+  int _waitUntil = 0;
+  Completer<void>? _reached;
+
+  @override
+  Map<String, Object?> get snapshot => {
+    'settings': {'types': <String, Object?>{}, 'values': <String, Object?>{}, 'revision': 0},
+    'platform': 'windows',
+    'locale': 'en',
+  };
+
+  Future<void> untilCalls(int count) {
+    if (calls >= count) return Future<void>.value();
+    _waitUntil = count;
+    return (_reached = Completer<void>()).future.timeout(const Duration(seconds: 3));
+  }
+
+  void answer(String key, String value) => _waiting[key]!.complete({'value': value});
+
+  @override
+  Future<Object?> call(
+    PluginStorageCommand command,
+    PluginCancellationToken? cancellationToken,
+  ) {
+    calls++;
+    if (_reached case final reached? when calls >= _waitUntil) reached.complete();
+    if (command.operation == PluginHostOperation.storageHas) {
+      return Future<Object?>.value({'value': false});
+    }
+    final key = (command.payload! as Map<Object?, Object?>)['key']! as String;
+    return (_waiting[key] = Completer<Object?>()).future;
+  }
+
+  @override
+  bool log(String level, String message, Object? details, String invocationId, int callId) {
+    logs++;
+    return true;
+  }
+
+  @override
+  void dropLogs(int count) => droppedLogs += count;
+
+  @override
+  void capture(String code, String invocationId, [int? callId]) => captured.add(code);
 }

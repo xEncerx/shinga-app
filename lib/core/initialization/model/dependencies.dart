@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:plugin_host_persistence/plugin_host_persistence.dart';
 import 'package:shinga/core/core.dart';
 import 'package:shinga/domain/domain.dart';
 import 'package:shinga/features/features.dart';
@@ -14,6 +15,9 @@ abstract interface class Dependencies {
 
   /// Logger
   abstract final Talker logger;
+
+  /// Host-owned per-install plugin persistence and capabilities.
+  abstract final PluginHostPersistence pluginHostPersistence;
 
   /// App settings repository
   abstract final AppSettingsRepository appSettingsRepository;
@@ -68,6 +72,8 @@ final class $MutableDependencies implements Dependencies {
   @override
   late Talker logger;
   @override
+  late PluginHostPersistence pluginHostPersistence;
+  @override
   late AppSettingsRepository appSettingsRepository;
   @override
   late AuthRepository authRepository;
@@ -96,6 +102,7 @@ final class $MutableDependencies implements Dependencies {
   /// Freezes the dependencies, making them immutable.
   Dependencies freeze() => _$ImmutableDependencies(
     logger: logger,
+    pluginHostPersistence: pluginHostPersistence,
     appSettingsRepository: appSettingsRepository,
     authRepository: authRepository,
     userRepository: userRepository,
@@ -113,6 +120,7 @@ final class $MutableDependencies implements Dependencies {
 
 final class _$ImmutableDependencies implements Dependencies {
   const _$ImmutableDependencies({
+    required this.pluginHostPersistence,
     required this.logger,
     required this.appSettingsRepository,
     required this.authRepository,
@@ -132,6 +140,8 @@ final class _$ImmutableDependencies implements Dependencies {
 
   @override
   final Talker logger;
+  @override
+  final PluginHostPersistence pluginHostPersistence;
   @override
   final AppSettingsRepository appSettingsRepository;
   @override

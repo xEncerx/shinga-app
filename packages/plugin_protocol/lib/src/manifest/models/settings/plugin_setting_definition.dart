@@ -25,6 +25,22 @@ sealed class PluginSettingDefinition {
     }
   }
 
+  /// Whether [value] is accepted by this setting's declared type and options.
+  ///
+  /// Presence, requiredness, effective defaults and secret-write authorization
+  /// remain the host's responsibility; this policy never changes [value].
+  bool acceptsValue(Object? value) => switch (this) {
+    TextPluginSettingDefinition() || SecretPluginSettingDefinition() => value is String,
+    BooleanPluginSettingDefinition() => value is bool,
+    NumberPluginSettingDefinition() => value is num && value.isFinite,
+    SelectPluginSettingDefinition(:final options) =>
+      value is String && hasDeclaredOptionValue(options, value),
+    MultiSelectPluginSettingDefinition(:final options) =>
+      value is List &&
+          value.every((item) => item is String && hasDeclaredOptionValue(options, item)) &&
+          value.toSet().length == value.length,
+  };
+
   /// The maximum number of grapheme clusters in one localized description value.
   ///
   /// Makes the shared manifest policy explicit without applying it to labels.

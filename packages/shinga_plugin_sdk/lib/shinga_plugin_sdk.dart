@@ -1,4 +1,12 @@
 export 'package:plugin_protocol/plugin_values.dart';
+export 'src/source_context.dart' show SourceContext, SourceProviderBase;
+export 'src/source_exceptions.dart';
+export 'src/source_logger.dart';
 export 'src/source_models.dart';
-export 'src/source_provider.dart';
+export 'src/source_runtime_info.dart';
+export 'src/source_settings.dart';
+export 'src/source_settings_exception.dart';
+export 'src/source_storage.dart';
+export 'src/source_storage_exception.dart';
+export 'src/storage_operation.dart';
 export 'src/taxonomy.dart';

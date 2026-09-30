@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <exclude domain="file" path="plugin_host_state/" />
+    <exclude domain="sharedpref" path="shinga_plugin_key.xml" />
+    <exclude domain="sharedpref" path="FlutterSecureKeyStorage:shinga_plugin_key.xml" />
+    <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:shinga_plugin_key.xml" />
+</full-backup-content>

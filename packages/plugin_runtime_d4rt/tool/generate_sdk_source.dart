@@ -45,14 +45,38 @@ Future<void> main(List<String> arguments) async {
     'package:shinga_plugin_sdk/source_api_v1_codec.dart': File.fromUri(
       workspacePackages.uri.resolve('shinga_plugin_sdk/lib/source_api_v1_codec.dart'),
     ),
+    'package:shinga_plugin_sdk/src/source_context.dart': File.fromUri(
+      workspacePackages.uri.resolve('shinga_plugin_sdk/lib/src/source_context.dart'),
+    ),
+    'package:shinga_plugin_sdk/src/source_settings.dart': File.fromUri(
+      workspacePackages.uri.resolve('shinga_plugin_sdk/lib/src/source_settings.dart'),
+    ),
+    'package:shinga_plugin_sdk/src/source_storage.dart': File.fromUri(
+      workspacePackages.uri.resolve('shinga_plugin_sdk/lib/src/source_storage.dart'),
+    ),
+    'package:shinga_plugin_sdk/src/source_logger.dart': File.fromUri(
+      workspacePackages.uri.resolve('shinga_plugin_sdk/lib/src/source_logger.dart'),
+    ),
+    'package:shinga_plugin_sdk/src/source_runtime_info.dart': File.fromUri(
+      workspacePackages.uri.resolve('shinga_plugin_sdk/lib/src/source_runtime_info.dart'),
+    ),
+    'package:shinga_plugin_sdk/src/source_settings_exception.dart': File.fromUri(
+      workspacePackages.uri.resolve('shinga_plugin_sdk/lib/src/source_settings_exception.dart'),
+    ),
+    'package:shinga_plugin_sdk/src/source_storage_exception.dart': File.fromUri(
+      workspacePackages.uri.resolve('shinga_plugin_sdk/lib/src/source_storage_exception.dart'),
+    ),
+    'package:shinga_plugin_sdk/src/source_exceptions.dart': File.fromUri(
+      workspacePackages.uri.resolve('shinga_plugin_sdk/lib/src/source_exceptions.dart'),
+    ),
     'package:shinga_plugin_sdk/src/source_models.dart': File.fromUri(
       workspacePackages.uri.resolve('shinga_plugin_sdk/lib/src/source_models.dart'),
     ),
     'package:shinga_plugin_sdk/src/source_api_v1_limits.dart': File.fromUri(
       workspacePackages.uri.resolve('shinga_plugin_sdk/lib/src/source_api_v1_limits.dart'),
     ),
-    'package:shinga_plugin_sdk/src/source_provider.dart': File.fromUri(
-      workspacePackages.uri.resolve('shinga_plugin_sdk/lib/src/source_provider.dart'),
+    'package:shinga_plugin_sdk/src/storage_operation.dart': File.fromUri(
+      workspacePackages.uri.resolve('shinga_plugin_sdk/lib/src/storage_operation.dart'),
     ),
     'package:shinga_plugin_sdk/src/taxonomy.dart': File.fromUri(
       workspacePackages.uri.resolve('shinga_plugin_sdk/lib/src/taxonomy.dart'),
@@ -73,9 +97,18 @@ Future<void> main(List<String> arguments) async {
       exitCode = 1;
       return;
     }
+    var source = await entry.value.readAsString();
+    if (entry.key == 'package:shinga_plugin_sdk/src/source_context.dart') {
+      // D4rt resolves registered native functions as globals; an `external`
+      // Dart declaration would shadow that registration with an empty body.
+      source = source.replaceFirst(
+        'external Object? __shingaHost(String operation, Object? payload);',
+        '',
+      );
+    }
     output
       ..writeln('  ${_dartString(entry.key)}:')
-      ..writeln('      ${_dartString(await entry.value.readAsString())},');
+      ..writeln('      ${_dartString(source)},');
   }
   output
     ..writeln('  apiV1DispatcherUri:')

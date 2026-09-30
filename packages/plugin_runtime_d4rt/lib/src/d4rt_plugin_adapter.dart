@@ -198,8 +198,16 @@ Future<PluginInvocationResponse> _runD4rtApiV1(
       ...apiV1SdkSources,
       apiV1AuthorUri: authorSource,
     };
+    final interpreter = D4rt()
+      ..registertopLevelFunction('__shingaHost', (visitor, args, named, types) {
+        if (args.length != 2 || args.first is! String) {
+          context.hostCall('invalid', null);
+          return null;
+        }
+        return context.hostCall(args.first! as String, args.last);
+      });
     final result = await Future<Object?>.value(
-      D4rt().execute(
+      interpreter.execute(
             library: apiV1DispatcherUri,
             sources: sources,
             name: apiV1DispatcherFunction,

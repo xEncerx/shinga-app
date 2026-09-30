@@ -286,10 +286,10 @@ packages:
     description:
       path: "."
       ref: main
-      resolved-ref: "426d3bbb882799d07d685b2cd564a47bc1553417"
+      resolved-ref: "787469609bf90c3a61bdf272691e9a9ee973f375"
       url: "https://github.com/xEncerx/d4rt.git"
     source: git
-    version: "0.3.1"
+    version: "0.3.4"
   dart_style:
     dependency: transitive
     description:

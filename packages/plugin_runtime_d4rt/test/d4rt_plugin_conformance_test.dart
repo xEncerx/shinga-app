@@ -91,6 +91,19 @@ void main() {
     ]);
   });
 
+  test('D4rt profile rejects a different host operation catalogue', () async {
+    final result = await _inspect(
+      _validSource,
+      apiAdapter: const _CompatibleApiAdapter(
+        advertisedHostOperations: {PluginHostOperation.runtimeInfo},
+      ),
+    );
+    expect(result, isA<InvalidPluginPackage>());
+    expect(result.diagnostics.map((diagnostic) => diagnostic.code), [
+      'plugin.api.bridge_unavailable',
+    ]);
+  });
+
   test('registered adapter with a different method contract cannot admit a provider', () async {
     final result = await _inspect(
       _validSource,
@@ -418,12 +431,14 @@ final class _CompatibleApiAdapter implements PluginApiAdapter {
     this.selectedWireVersion,
     this.advertisedMethodNames,
     this.advertisedOptionalMethods,
+    this.advertisedHostOperations,
   });
 
   final String runtimeProfileId;
   final int? selectedWireVersion;
   final List<String>? advertisedMethodNames;
   final Set<String>? advertisedOptionalMethods;
+  final Set<PluginHostOperation>? advertisedHostOperations;
 
   @override
   final String trustedSdkUri;
@@ -446,6 +461,10 @@ final class _CompatibleApiAdapter implements PluginApiAdapter {
 
   @override
   Set<String> get capabilities => _profile.capabilities;
+
+  @override
+  Set<PluginHostOperation> get hostOperations =>
+      advertisedHostOperations ?? _profile.hostOperations;
 
   @override
   PluginRuntimeBridgeIdentity? bridgeForRuntime(String runtimeAdapterId) {
