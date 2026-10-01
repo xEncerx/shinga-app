@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plugin_host_persistence/plugin_host_persistence.dart';
@@ -189,12 +188,7 @@ final class SourceProvider extends SourceProviderBase {
           method: 'search',
           params: {
             'query': ?query,
-            'filters': {
-              'types': <Object?>[],
-              'statuses': <Object?>[],
-              'genres': <Object?>[],
-              'categories': <Object?>[],
-            },
+            'values': <String, Object?>{},
           },
           limits: PluginInvocationLimits(hardDeadline: const Duration(seconds: 8)),
         );
@@ -344,12 +338,7 @@ final class SourceProvider extends SourceProviderBase {
           method: 'search',
           params: {
             'query': 'reopened',
-            'filters': {
-              'types': <Object?>[],
-              'statuses': <Object?>[],
-              'genres': <Object?>[],
-              'categories': <Object?>[],
-            },
+            'values': <String, Object?>{},
           },
           limits: PluginInvocationLimits(hardDeadline: const Duration(seconds: 8)),
         );
@@ -472,12 +461,7 @@ final class SourceProvider extends SourceProviderBase {
             invocationId: 'isolation-$name',
             method: 'search',
             params: {
-              'filters': {
-                'types': <Object?>[],
-                'statuses': <Object?>[],
-                'genres': <Object?>[],
-                'categories': <Object?>[],
-              },
+              'values': <String, Object?>{},
             },
             limits: PluginInvocationLimits(hardDeadline: const Duration(seconds: 8)),
           ),
@@ -591,12 +575,7 @@ final class SourceProvider extends SourceProviderBase {
               invocationId: 'native-spoof',
               method: 'search',
               params: {
-                'filters': {
-                  'types': <Object?>[],
-                  'statuses': <Object?>[],
-                  'genres': <Object?>[],
-                  'categories': <Object?>[],
-                },
+                'values': <String, Object?>{},
               },
               limits: PluginInvocationLimits(hardDeadline: const Duration(seconds: 8)),
             );

@@ -42,13 +42,19 @@ void main() {
       'getSearchSchema': null,
       'search': {
         'query': 'minimal',
-        'filters': {
-          'types': <Object?>[],
-          'statuses': <Object?>[],
-          'genres': <Object?>[],
-          'categories': <Object?>[],
+        'values': {
+          'author': {'kind': 'text', 'value': 'Shinga'},
+          'chapters': {'kind': 'number', 'value': 10},
+          'completed': {'kind': 'boolean', 'value': false},
+          'edition': {'kind': 'singleChoice', 'optionId': 'standard'},
+          'tags': {
+            'kind': 'multiChoice',
+            'included': ['action-local', 'staff'],
+            'excluded': ['experimental'],
+          },
+          'years': {'kind': 'range', 'min': 2020, 'max': 2026},
         },
-        'customFilters': <String, Object?>{},
+        'sort': {'id': 'chapters', 'direction': 'descending'},
       },
       'getTitle': 'minimal-title',
       'getHome': null,
@@ -73,7 +79,62 @@ void main() {
         reason: '${entry.key}: ${entry.value.error?.category.name}/${entry.value.error?.code}',
       );
     }
-    expect((responses['search']!.result! as Map<String, Object?>)['items'], isNotEmpty);
+    final schema = responses['getSearchSchema']!.result! as Map<String, Object?>;
+    expect(
+      (schema['sections']! as List<Object?>).map((item) => (item! as Map<String, Object?>)['id']),
+      ['content', 'publication', 'period'],
+    );
+    final firstPage = responses['search']!.result! as Map<String, Object?>;
+    expect(
+      (firstPage['items']! as List<Object?>).map((item) => (item! as Map<String, Object?>)['id']),
+      ['second-title'],
+    );
+    final cursor = firstPage['nextContinuation']! as Map<String, Object?>;
+    expect(Uri.parse(cursor['uri']! as String).queryParameters, {
+      'q': 'minimal',
+      'by': 'Shinga',
+      'chapters_from': '10',
+      'finished': '0',
+      'edition': 'regular',
+      'tags_any': '17,91',
+      'tags_not': '113',
+      'year_from': '2020',
+      'year_to': '2026',
+      'order': 'chapter_count',
+      'direction': 'desc',
+    });
+    final resumed = await executor.invoke(
+      artifact: artifact,
+      invocationId: 'smoke-resumed',
+      method: 'search',
+      params: {...cases['search']! as Map<String, Object?>, 'continuation': cursor},
+      limits: PluginInvocationLimits(hardDeadline: const Duration(seconds: 10)),
+    );
+    expect(resumed.isSuccess, isTrue, reason: resumed.error?.code);
+    final lastPage = resumed.result! as Map<String, Object?>;
+    expect(
+      (lastPage['items']! as List<Object?>).map((item) => (item! as Map<String, Object?>)['id']),
+      ['minimal-title'],
+    );
+    expect(lastPage['nextContinuation'], isNull);
+    final queryOnly = await executor.invoke(
+      artifact: artifact,
+      invocationId: 'smoke-query-only',
+      method: 'search',
+      params: {'query': 'minimal', 'values': <String, Object?>{}},
+      limits: PluginInvocationLimits(hardDeadline: const Duration(seconds: 10)),
+    );
+    expect(queryOnly.isSuccess, isTrue, reason: queryOnly.error?.code);
+    final global = queryOnly.result! as Map<String, Object?>;
+    expect(
+      (global['items']! as List<Object?>).map((item) => (item! as Map<String, Object?>)['id']),
+      ['minimal-title'],
+    );
+    expect(
+      Uri.parse((global['nextContinuation']! as Map<String, Object?>)['uri']! as String)
+          .queryParameters,
+      {'q': 'minimal'},
+    );
     expect(responses['getInitialReadUrl']!.result, 'https://example.com/read/minimal-title');
     expect(scheduler.active, 0);
     expect(scheduler.queued, 0);
@@ -174,12 +235,7 @@ final class SourceProvider extends SourceProviderBase {
               invocationId: invocationId,
               method: 'search',
               params: {
-                'filters': {
-                  'types': <Object?>[],
-                  'statuses': <Object?>[],
-                  'genres': <Object?>[],
-                  'categories': <Object?>[],
-                },
+                'values': <String, Object?>{},
               },
               limits: PluginInvocationLimits(hardDeadline: const Duration(seconds: 10)),
             );
@@ -329,12 +385,7 @@ final class SourceProvider extends SourceProviderBase {
               invocationId: id,
               method: 'search',
               params: {
-                'filters': {
-                  'types': <Object?>[],
-                  'statuses': <Object?>[],
-                  'genres': <Object?>[],
-                  'categories': <Object?>[],
-                },
+                'values': <String, Object?>{},
               },
               limits: PluginInvocationLimits(hardDeadline: const Duration(seconds: 10)),
             );

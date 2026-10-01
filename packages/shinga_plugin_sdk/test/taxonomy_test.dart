@@ -22,21 +22,24 @@ void main() {
     expect(details.categories, [TitleCategory.fullColor]);
   });
 
-  test('degraded taxonomy duplicates fail closed at the host boundary', () {
+  test('duplicate metadata taxonomy values fail closed at the host boundary', () {
     expect(
-      () => SourceApiV1Codec.canonicalizeMethodResult('getSearchSchema', <String, Object?>{
-        'types': <Object?>['future_type', 'other'],
-        'statuses': <Object?>[],
-        'genres': <Object?>[],
-        'categories': <Object?>[],
-        'sorts': <Object?>[],
-        'customFilters': <Object?>[],
+      () => SourceApiV1Codec.canonicalizeMethodResult('getTitle', <String, Object?>{
+        'id': 'title',
+        'title': {'en': 'Title'},
+        'cover': null,
+        'type': 'manga',
+        'status': 'ongoing',
+        'altNames': {},
+        'categories': [],
+        'authors': [],
+        'genres': <Object?>['action', 'action'],
       }),
       throwsA(
         isA<SourceApiV1CodecException>().having(
           (error) => error.code,
           'code',
-          'types.duplicate',
+          'genres.duplicate',
         ),
       ),
     );

@@ -153,10 +153,19 @@ abstract class SourceProviderBase {
   /// Capabilities shared by providers running inside this worker invocation.
   SourceContext get context => _sourceContext();
 
-  /// Declares this provider's search capabilities.
+  /// Declares ordered local fields, valid form defaults and local sorts.
   Future<SourceSearchSchema> getSearchSchema();
 
-  /// Searches this provider using typed filters and opaque pagination state.
+  /// Searches explicit typed selections and provider-owned pagination state.
+  ///
+  /// Query-only search must not apply local form or sort defaults. Providers
+  /// translate local option IDs themselves and apply every enabled exclusion.
+  ///
+  /// Use [SearchSchemaValidator] with an explicitly supplied immutable schema;
+  /// invocation does not automatically fetch one. Only [SearchSelectionException]
+  /// may be mapped to [SourceInvalidRequestException]; invalid declarations remain
+  /// author failures. Concrete fields expose typed `read(request)` accessors.
+  /// Changing query, values or sort starts a new flow without the old continuation.
   Future<SourceSearchResult> search(SourceSearchRequest request);
 
   /// Loads complete provider metadata for [id].

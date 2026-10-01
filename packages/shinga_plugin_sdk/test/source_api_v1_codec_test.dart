@@ -1,7 +1,6 @@
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
-
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
 import 'package:shinga_plugin_sdk/source_api_v1_codec.dart';
@@ -139,103 +138,6 @@ void main() {
     );
   });
 
-  test('host count ceilings reject before reading oversized semantic collections', () {
-    final items = _UnreadableSearchItems();
-    final customFilters = _UnreadableCustomFilters();
-
-    expect(
-      () => SourceApiV1Codec.canonicalizeMethodResult('search', {'items': items}),
-      throwsA(isA<SourceApiV1CodecException>()),
-    );
-    expect(items.reads, 0);
-    expect(
-      () => SourceApiV1Codec.canonicalizeMethodParams('search', {
-        'filters': {
-          'types': <Object?>[],
-          'statuses': <Object?>[],
-          'genres': <Object?>[],
-          'categories': <Object?>[],
-        },
-        'customFilters': customFilters,
-      }),
-      throwsA(isA<SourceApiV1CodecException>()),
-    );
-    expect(customFilters.keyReads, 0);
-  });
-
-  test('canonical capture rechecks mutable semantic ceilings before retaining values', () {
-    final types = _ChangingTaxonomyList();
-    expect(
-      () => SourceApiV1Codec.canonicalizeMethodParams('search', {
-        'filters': {
-          'types': types,
-          'statuses': <Object?>[],
-          'genres': <Object?>[],
-          'categories': <Object?>[],
-        },
-      }),
-      throwsA(isA<SourceApiV1CodecException>()),
-    );
-    expect(types.itemReads, 1);
-
-    final customFilters = _ChangingCustomFilters();
-    expect(
-      () => SourceApiV1Codec.canonicalizeMethodParams('search', {
-        'filters': {
-          'types': <Object?>[],
-          'statuses': <Object?>[],
-          'genres': <Object?>[],
-          'categories': <Object?>[],
-        },
-        'customFilters': customFilters,
-      }),
-      throwsA(isA<SourceApiV1CodecException>()),
-    );
-    expect(customFilters.keyReads, 2);
-  });
-
-  test('canonical capture stops aggregate custom-filter retention at the API budget', () {
-    final customFilters = _AggregateCustomFilters();
-    expect(
-      () => SourceApiV1Codec.canonicalizeMethodParams('search', {
-        'filters': {
-          'types': <Object?>[],
-          'statuses': <Object?>[],
-          'genres': <Object?>[],
-          'categories': <Object?>[],
-        },
-        'customFilters': customFilters,
-      }),
-      throwsA(isA<SourceApiV1CodecException>()),
-    );
-    expect(customFilters.valueReads, lessThan(_AggregateCustomFilters.maxEntries));
-  });
-
-  test('canonical capture applies a grown branch ceiling before retaining its values', () {
-    final customFilters = _GrowingCustomFilters();
-    final request = <String, Object?>{
-      'filters': <String, Object?>{
-        'types': <Object?>[],
-        'statuses': <Object?>[],
-        'genres': <Object?>[],
-        'categories': <Object?>[],
-      },
-      'customFilters': customFilters,
-    };
-
-    expect(
-      () => SourceApiV1Codec.canonicalizeMethodParams('search', request),
-      throwsA(
-        isA<SourceApiV1CodecException>().having(
-          (error) => error.code,
-          'code',
-          'customFilters.too_many',
-        ),
-      ),
-    );
-    expect(customFilters.valueReads, 0);
-  });
-
   test('remote URI validation rejects scheme-only paths without a host', () {
     expect(
       () => SourceCover(originalUrl: Uri.parse('https:/cover')),
@@ -314,50 +216,32 @@ void main() {
     );
   });
 
-  test('direct encoders bound the emitted continuation after borrowed values change', () {
-    final requestContinuation = _MutatingContinuation(16381);
-    final resultContinuation = _MutatingContinuation(16381);
-    final request = SourceSearchRequest(continuation: requestContinuation);
-    final result = SourceSearchResult(items: const [], nextContinuation: resultContinuation);
-
-    for (final encode in <Object? Function()>[
-      () => SourceApiV1Codec.encodeSearchRequest(request),
-      () => SourceApiV1Codec.encodeSearchResult(result),
-    ]) {
-      expect(
-        encode,
-        throwsA(
-          isA<SourceApiV1CodecException>().having(
-            (error) => error.code,
-            'code',
-            'json.json.serialized_too_large',
-          ),
-        ),
-      );
-    }
-    expect(requestContinuation.reads, 3);
-    expect(resultContinuation.reads, 3);
-
-    final exactRequest = _MutatingContinuation(16380);
-    final exactResult = _MutatingContinuation(16380);
-    final encodedRequest = SourceApiV1Codec.encodeSearchRequest(
-      SourceSearchRequest(continuation: exactRequest),
+  test('request and result continuations isolate external and exposed nested mutation', () {
+    final nested = <Object?>['before'];
+    final continuation = <String, Object?>{'cursor': nested};
+    final request = SourceSearchRequest(continuation: continuation);
+    final result = SourceSearchResult(items: [], nextContinuation: continuation);
+    nested[0] = 'after';
+    continuation['late'] = true;
+    expect(SourceApiV1Codec.encodeSearchRequest(request)['continuation'], {
+      'cursor': ['before'],
+    });
+    expect(SourceApiV1Codec.encodeSearchResult(result)['nextContinuation'], {
+      'cursor': ['before'],
+    });
+    expect(() => (request.continuation! as Map<String, Object?>).clear(), throwsUnsupportedError);
+    expect(
+      () =>
+          ((result.nextContinuation! as Map<String, Object?>)['cursor']! as List<Object?>).clear(),
+      throwsUnsupportedError,
     );
-    final encodedResult = SourceApiV1Codec.encodeSearchResult(
-      SourceSearchResult(items: const [], nextContinuation: exactResult),
-    );
-    expect(utf8.encode(jsonEncode(encodedRequest['continuation'])).length, 16384);
-    expect(utf8.encode(jsonEncode(encodedResult['nextContinuation'])).length, 16384);
-    expect(exactRequest.reads, 3);
-    expect(exactResult.reads, 3);
   });
 
   test('accepts exact API request budget and rejects one-over before wire encoding', () {
     const expectedApiBudget = 260876;
     const expectedWireCeiling = 262144;
-    expect(SourceApiV1Codec.maxRequestBytes, expectedApiBudget);
-    final custom = _customFiltersForEncodedRequestBytes(expectedApiBudget);
-    final exact = SourceApiV1Codec.encodeSearchRequest(SourceSearchRequest(customFilters: custom));
+    final values = _valuesForEncodedRequestBytes(expectedApiBudget);
+    final exact = SourceApiV1Codec.encodeSearchRequest(SourceSearchRequest(values: values));
     final wireRequest = const PluginWireProtocolV1().encodeInvocationRequest(
       _FixtureInvocationRequest(
         invocationId: r'\' * 128,
@@ -370,11 +254,10 @@ void main() {
     );
     expect(utf8.encode(jsonEncode(exact)).length, expectedApiBudget);
     expect(utf8.encode(jsonEncode(wireRequest)).length, expectedWireCeiling);
-
-    final oneOver = Map<String, Object?>.of(custom);
-    oneOver['tail'] = '${oneOver['tail']}a';
+    final tail = values['tail']! as TextValue;
+    values['tail'] = TextValue('${tail.value}a');
     expect(
-      () => SourceApiV1Codec.encodeSearchRequest(SourceSearchRequest(customFilters: oneOver)),
+      () => SourceApiV1Codec.encodeSearchRequest(SourceSearchRequest(values: values)),
       throwsA(isA<SourceApiV1CodecException>()),
     );
   });
@@ -385,16 +268,24 @@ void main() {
     expect(SourceApiV1Codec.maxResultBytes, expectedApiBudget);
     final raw = _titleResultForEncodedBytes(expectedApiBudget);
 
-    final exact = SourceApiV1Codec.canonicalizeMethodResult('getTitle', raw);
+    final names = (raw['altNames']! as Map<String, Object?>)['en']! as List<Object?>;
+    final details = SourceTitleDetails(
+      id: SourceTitleId('id'),
+      title: _text('Title'),
+      cover: null,
+      status: TitleStatus.ongoing,
+      type: TitleType.manga,
+      altNames: {LocaleTag.tryParse('en')!: names.cast<String>()},
+    );
+    final exact = SourceApiV1Codec.encodeTitleDetails(details);
     final wireResponse = PluginInvocationResponseV1.success(exact);
 
     expect(utf8.encode(jsonEncode(exact)).length, expectedApiBudget);
     expect(utf8.encode(jsonEncode(wireResponse.toJson())).length, expectedWireCeiling);
 
-    final names = (raw['altNames']! as Map<String, Object?>)['en']! as List<Object?>;
     names[names.length - 1] = '${names.last}a';
     expect(
-      () => SourceApiV1Codec.canonicalizeMethodResult('getTitle', raw),
+      () => SourceApiV1Codec.encodeTitleDetails(details),
       throwsA(isA<SourceApiV1CodecException>()),
     );
   });
@@ -421,46 +312,6 @@ void main() {
     );
   });
 
-  test('normalization growth is checked against the final request wire budget', () {
-    const budget = 260876; // Wire-v1 request metadata occupies 1,268 bytes.
-    Map<String, Object?> request(int target) {
-      final custom = _customFiltersForEncodedRequestBytes(target - 5);
-      final raw = <String, Object?>{
-        'filters': {
-          'types': ['x'],
-          'statuses': <Object?>[],
-          'genres': <Object?>[],
-          'categories': <Object?>[],
-        },
-        'customFilters': custom,
-      };
-      final tail = custom['tail']! as String;
-      custom['tail'] = tail + ('z' * (target - utf8.encode(jsonEncode(raw)).length));
-      return raw;
-    }
-
-    final accepted = request(budget - 4);
-    expect(utf8.encode(jsonEncode(accepted)).length, budget - 4);
-    final canonical = SourceApiV1Codec.canonicalizeMethodParams('search', accepted);
-    expect(utf8.encode(jsonEncode(canonical)).length, budget);
-    expect(((canonical! as Map<String, Object?>)['filters']! as Map<String, Object?>)['types'], [
-      'other',
-    ]);
-
-    final overflow = request(budget);
-    expect(utf8.encode(jsonEncode(overflow)).length, budget);
-    expect(
-      () => SourceApiV1Codec.canonicalizeMethodParams('search', overflow),
-      throwsA(
-        isA<SourceApiV1CodecException>().having(
-          (error) => error.code,
-          'code',
-          'json.json.serialized_too_large',
-        ),
-      ),
-    );
-  });
-
   test('nested continuation accepts 16 KiB and rejects the next serialized byte', () {
     const limit = 16384;
     final overhead = utf8
@@ -477,12 +328,7 @@ void main() {
               'nextContinuation': {'nested': nested},
             }
           : {
-              'filters': {
-                'types': <Object?>[],
-                'statuses': <Object?>[],
-                'genres': <Object?>[],
-                'categories': <Object?>[],
-              },
+              'values': <String, Object?>{},
               'continuation': {'nested': nested},
             };
       Object? canonicalize(Map<String, Object?> value) => isResult
@@ -520,12 +366,7 @@ void main() {
               'nextContinuation': {'nested': continuation},
             }
           : <String, Object?>{
-              'filters': {
-                'types': <Object?>[],
-                'statuses': <Object?>[],
-                'genres': <Object?>[],
-                'categories': <Object?>[],
-              },
+              'values': <String, Object?>{},
               'continuation': {'nested': continuation},
             };
       expect(
@@ -547,28 +388,20 @@ void main() {
 
   test('canonical params retain one immutable snapshot for the worker boundary', () {
     final nested = <String, Object?>{
-      'filters': <String, Object?>{
-        'types': <Object?>[],
-        'statuses': <Object?>[],
-        'genres': <Object?>[],
-        'categories': <Object?>[],
-      },
-      'customFilters': <String, Object?>{
-        'language': <String, Object?>{'value': 'before'},
+      'values': <String, Object?>{
+        'language': <String, Object?>{'kind': 'text', 'value': 'before'},
       },
     };
 
     final canonical = SourceApiV1Codec.canonicalizeMethodParams('search', nested)!;
-    ((nested['customFilters']! as Map<String, Object?>)['language']!
-            as Map<String, Object?>)['value'] =
+    ((nested['values']! as Map<String, Object?>)['language']! as Map<String, Object?>)['value'] =
         'after';
-
     expect(
-      ((canonical as Map<String, Object?>)['customFilters']! as Map<String, Object?>)['language'],
-      {'value': 'before'},
+      ((canonical as Map<String, Object?>)['values']! as Map<String, Object?>)['language'],
+      {'kind': 'text', 'value': 'before'},
     );
     expect(
-      () => (canonical['customFilters']! as Map<String, Object?>)['late'] = true,
+      () => (canonical['values']! as Map<String, Object?>)['late'] = true,
       throwsUnsupportedError,
     );
   });
@@ -578,12 +411,7 @@ void main() {
 
     expect(
       () => SourceApiV1Codec.canonicalizeMethodParams('search', {
-        'filters': {
-          'types': <Object?>[],
-          'statuses': <Object?>[],
-          'genres': <Object?>[],
-          'categories': <Object?>[],
-        },
+        'values': <String, Object?>{},
         'continuation': continuation,
       }),
       throwsA(isA<SourceApiV1CodecException>()),
@@ -598,18 +426,6 @@ void main() {
       title: title,
       cover: null,
       status: TitleStatus.ongoing,
-    );
-
-    final searchResult = SourceSearchResult(items: _ChangingIdentityList(preview));
-    expect(
-      () => SourceApiV1Codec.encodeSearchResult(searchResult),
-      throwsA(
-        isA<SourceApiV1CodecException>().having(
-          (error) => error.code,
-          'code',
-          'search.items.duplicate',
-        ),
-      ),
     );
 
     SourceHomeSection makeSection(List<SourceTitlePreview> items) => SourceHomeSection(
@@ -645,75 +461,28 @@ void main() {
         ),
       ),
     );
-
-    final option = SourceCustomFilterOption(id: 'english', label: title);
-    final schemaWithChangingFilters = SourceSearchSchema(
-      customFilters: _ChangingIdentityList(
-        SourceCustomFilter(id: 'language', label: title, kind: SourceCustomFilterKind.text),
-      ),
-    );
-    expect(
-      () => SourceApiV1Codec.encodeSearchSchema(schemaWithChangingFilters),
-      throwsA(
-        isA<SourceApiV1CodecException>().having(
-          (error) => error.code,
-          'code',
-          'custom_filters.duplicate',
-        ),
-      ),
-    );
-
-    final schemaWithChangingOptions = SourceSearchSchema(
-      customFilters: [
-        SourceCustomFilter(
-          id: 'language',
-          label: title,
-          kind: SourceCustomFilterKind.select,
-          options: _ChangingIdentityList(option),
-        ),
-      ],
-    );
-    expect(
-      () => SourceApiV1Codec.encodeSearchSchema(schemaWithChangingOptions),
-      throwsA(
-        isA<SourceApiV1CodecException>().having(
-          (error) => error.code,
-          'code',
-          'custom_filter.option.duplicate',
-        ),
-      ),
-    );
   });
 
-  test('direct DTO encoders enforce the changed emitted item ceiling', () {
-    final locale = LocaleTag.tryParse('en')!;
-    final title = LocalizedText({locale: 'Title'});
-    SourceTitlePreview preview(int index) => SourceTitlePreview(
-      id: SourceTitleId('title-$index'),
-      title: title,
+  test('search pages own their ordered items independently of the caller list', () {
+    final preview = SourceTitlePreview(
+      id: SourceTitleId('original'),
+      title: _text('Original'),
       cover: null,
       status: TitleStatus.ongoing,
     );
-    final emitted = <SourceTitlePreview>[
-      for (var index = 0; index <= 100; index += 1) preview(index),
-    ];
-    final result = SourceSearchResult(
-      items: _ChangingEmissionList(emitted.take(100).toList(), emitted),
-    );
-
-    expect(
-      () => SourceApiV1Codec.encodeSearchResult(result),
-      throwsA(
-        isA<SourceApiV1CodecException>().having(
-          (error) => error.code,
-          'code',
-          'search.items.too_many',
-        ),
-      ),
-    );
+    final items = <SourceTitlePreview>[preview];
+    final result = SourceSearchResult(items: items);
+    items.clear();
+    expect((SourceApiV1Codec.encodeSearchResult(result)['items']! as List<Object?>).single, {
+      'id': 'original',
+      'title': {'en': 'Original'},
+      'cover': null,
+      'status': 'ongoing',
+    });
+    expect(result.items.clear, throwsUnsupportedError);
   });
 
-  test('home and schema encoders enforce changed emitted collection ceilings', () {
+  test('home encoders enforce changed emitted collection ceilings', () {
     final locale = LocaleTag.tryParse('en')!;
     final title = LocalizedText({locale: 'Title'});
     SourceTitlePreview preview(int index) => SourceTitlePreview(
@@ -730,13 +499,6 @@ void main() {
           layout: SourceHomeSectionLayout.carousel,
           items: items,
         );
-    SourceCustomFilter filter(int index) => SourceCustomFilter(
-      id: 'filter-$index',
-      label: title,
-      kind: SourceCustomFilterKind.text,
-    );
-    SourceCustomFilterOption option(int index) =>
-        SourceCustomFilterOption(id: 'option-$index', label: title);
 
     final sections = <SourceHomeSection>[
       for (var index = 0; index <= 32; index += 1) section(index),
@@ -774,69 +536,25 @@ void main() {
         ),
       ),
     );
-
-    final filters = <SourceCustomFilter>[
-      for (var index = 0; index <= 64; index += 1) filter(index),
-    ];
-    expect(
-      () => SourceApiV1Codec.encodeSearchSchema(
-        SourceSearchSchema(
-          customFilters: _ChangingEmissionList(filters.take(64).toList(), filters),
-        ),
-      ),
-      throwsA(
-        isA<SourceApiV1CodecException>().having(
-          (error) => error.code,
-          'code',
-          'custom_filters.too_many',
-        ),
-      ),
-    );
-
-    final options = <SourceCustomFilterOption>[
-      for (var index = 0; index <= 256; index += 1) option(index),
-    ];
-    expect(
-      () => SourceApiV1Codec.encodeSearchSchema(
-        SourceSearchSchema(
-          customFilters: [
-            SourceCustomFilter(
-              id: 'language',
-              label: title,
-              kind: SourceCustomFilterKind.select,
-              options: _ChangingEmissionList(options.take(256).toList(), options),
-            ),
-          ],
-        ),
-      ),
-      throwsA(
-        isA<SourceApiV1CodecException>().having(
-          (error) => error.code,
-          'code',
-          'custom_filter.options.too_many',
-        ),
-      ),
-    );
   });
 
-  test('encoders reject post-construction collection changes before reading items', () {
-    final items = _DeferredOversizedPreviews();
+  test('empty completed search collections remain empty after backing lists grow', () {
+    final items = <SourceTitlePreview>[];
     final result = SourceSearchResult(items: items);
-    items.oversized = true;
-
-    expect(
-      () => SourceApiV1Codec.encodeSearchResult(result),
-      throwsA(isA<SourceApiV1CodecException>()),
+    items.add(
+      SourceTitlePreview(
+        id: SourceTitleId('late'),
+        title: _text('Late'),
+        cover: null,
+        status: TitleStatus.ongoing,
+      ),
     );
-    expect(items.reads, 0);
-
-    final types = <TitleType>[TitleType.manga];
-    final schema = SourceSearchSchema(types: types);
-    types.add(TitleType.manga);
-    expect(
-      () => SourceApiV1Codec.encodeSearchSchema(schema),
-      throwsA(isA<SourceApiV1CodecException>()),
-    );
+    expect(SourceApiV1Codec.encodeSearchResult(result)['items'], isEmpty);
+    final sections = <SearchSection>[];
+    final schema = SourceSearchSchema(sections: sections);
+    final section = SearchSection(id: 'same', label: _text('Label'), kind: SearchSectionKind.basic);
+    sections.addAll([section, section]);
+    expect(SourceApiV1Codec.encodeSearchSchema(schema)['sections'], isEmpty);
   });
 }
 
@@ -852,18 +570,23 @@ Map<String, (Object?, Object)> _fixtureValues() {
   return {
     'getSearchSchema': (
       null,
-      SourceSearchSchema(
-        types: const [TitleType.manga, TitleType.oneshot],
-        statuses: const [TitleStatus.ongoing, TitleStatus.finished],
-        genres: const [TitleGenre.action],
-        categories: const [TitleCategory.fullColor],
-        sorts: const [SourceSort.relevance, SourceSort.updated],
-        yearRange: SourceIntRange(min: 1900, max: 2100),
-      ),
+      _fixtureSchema(),
     ),
     'search': (
       SourceSearchRequest(
         query: 'minimal',
+        values: {
+          'author': const TextValue('Shinga'),
+          'chapters': NumberValue(0),
+          'completed': const BooleanValue(false),
+          'edition': SingleChoiceValue('regular'),
+          'tags': MultiChoiceValue(
+            included: ['action-local', 'staff'],
+            excluded: ['finished-local'],
+          ),
+          'years': RangeValue(min: 2020, max: 2026),
+        },
+        sort: SourceSortSelection(id: 'updated-local', direction: SourceSortDirection.descending),
         continuation: const {'page': 2},
       ),
       SourceSearchResult(items: [preview], nextContinuation: 'cursor-3'),
@@ -907,6 +630,72 @@ Map<String, (Object?, Object)> _fixtureValues() {
   };
 }
 
+LocalizedText _text(String value) => LocalizedText({LocaleTag.tryParse('en')!: value});
+
+SourceSearchSchema _fixtureSchema() => SourceSearchSchema(
+  sections: [
+    SearchSection(
+      id: 'basic',
+      label: _text('Basic'),
+      kind: SearchSectionKind.basic,
+      fields: [
+        TextField(id: 'author', label: _text('Author'), defaultValue: const TextValue('Shinga')),
+        SingleChoiceField(
+          id: 'edition',
+          label: _text('Edition'),
+          options: [
+            ChoiceOption.local(id: 'regular', label: _text('Regular')),
+            ChoiceOption.type(id: 'manga-local', value: TitleType.manga),
+          ],
+          defaultValue: SingleChoiceValue('regular'),
+        ),
+        MultiChoiceField(
+          id: 'tags',
+          label: _text('Tags'),
+          positiveMode: PositiveMatchMode.all,
+          allowExclusion: true,
+          options: [
+            ChoiceOption.genre(id: 'action-local', value: TitleGenre.action),
+            ChoiceOption.category(id: 'color-local', value: TitleCategory.fullColor),
+            ChoiceOption.status(id: 'finished-local', value: TitleStatus.finished),
+            ChoiceOption.local(id: 'staff', label: _text('Staff')),
+          ],
+          defaultValue: MultiChoiceValue(included: ['staff'], excluded: ['finished-local']),
+        ),
+      ],
+    ),
+    SearchSection(
+      id: 'advanced',
+      label: _text('Advanced'),
+      kind: SearchSectionKind.advanced,
+      fields: [
+        NumberField(id: 'chapters', label: _text('Chapters'), min: 0, defaultValue: NumberValue(0)),
+        BooleanField(
+          id: 'completed',
+          label: _text('Completed'),
+          defaultValue: const BooleanValue(false),
+        ),
+        RangeField(
+          id: 'years',
+          label: _text('Years'),
+          max: 2100,
+          defaultValue: RangeValue(min: 2020, max: 2026),
+        ),
+      ],
+    ),
+  ],
+  sorts: [
+    SortDefinition(
+      id: 'updated-local',
+      label: _text('Updated'),
+      directions: [
+        SourceSortDirection.ascending,
+        SourceSortDirection.descending,
+      ],
+    ),
+  ],
+);
+
 Map<String, Object?> _minimumDetails() => const {
   'id': 'id',
   'title': {'en': 'Title'},
@@ -919,23 +708,20 @@ Map<String, Object?> _minimumDetails() => const {
   'authors': [],
 };
 
-Map<String, Object?> _customFiltersForEncodedRequestBytes(int targetBytes) {
-  final custom = <String, Object?>{
-    for (var index = 0; index < 4; index += 1) 'filter$index': '$index:${'a' * 49998}',
-    'tail': '',
+Map<String, SearchValue> _valuesForEncodedRequestBytes(int targetBytes) {
+  final values = <String, SearchValue>{
+    for (var index = 0; index < 63; index += 1) 'f$index': TextValue('a' * 4096),
+    'tail': const TextValue(''),
   };
-  final document = <String, Object?>{
-    'filters': {
-      'types': <Object?>[],
-      'statuses': <Object?>[],
-      'genres': <Object?>[],
-      'categories': <Object?>[],
+  final document = {
+    'values': {
+      for (final entry in values.entries)
+        entry.key: {'kind': 'text', 'value': (entry.value as TextValue).value},
     },
-    'customFilters': custom,
   };
   final missing = targetBytes - utf8.encode(jsonEncode(document)).length;
-  custom['tail'] = 'z' * missing;
-  return custom;
+  values['tail'] = TextValue('z' * missing);
+  return values;
 }
 
 Map<String, Object?> _titleResultForEncodedBytes(int targetBytes) {
@@ -950,192 +736,6 @@ Map<String, Object?> _titleResultForEncodedBytes(int targetBytes) {
   final missing = targetBytes - utf8.encode(jsonEncode(document)).length;
   names[names.length - 1] = 'z' * missing;
   return document;
-}
-
-final class _UnreadableSearchItems extends ListBase<Object?> {
-  int reads = 0;
-
-  @override
-  int get length => 101;
-
-  @override
-  set length(int value) => throw UnsupportedError('immutable fixture');
-
-  @override
-  Object? operator [](int index) {
-    reads += 1;
-    throw StateError('Semantic count limits must run before ownership copying.');
-  }
-
-  @override
-  void operator []=(int index, Object? value) {
-    throw UnsupportedError('immutable fixture');
-  }
-}
-
-final class _UnreadableCustomFilters extends MapBase<Object?, Object?> {
-  int keyReads = 0;
-
-  @override
-  int get length => 65;
-
-  @override
-  Iterable<Object?> get keys {
-    keyReads += 1;
-    throw StateError('Semantic count limits must run before reading map keys.');
-  }
-
-  @override
-  Object? operator [](Object? key) => throw StateError('Values must not be read.');
-
-  @override
-  void operator []=(Object? key, Object? value) {
-    throw UnsupportedError('immutable fixture');
-  }
-
-  @override
-  void clear() => throw UnsupportedError('immutable fixture');
-
-  @override
-  Object? remove(Object? key) => throw UnsupportedError('immutable fixture');
-}
-
-final class _ChangingTaxonomyList extends ListBase<Object?> {
-  bool oversized = false;
-  int itemReads = 0;
-
-  @override
-  int get length => oversized ? 1001 : 1;
-
-  @override
-  Iterator<Object?> get iterator => _ChangingTaxonomyIterator(this);
-
-  @override
-  set length(int value) => throw UnsupportedError('fixed test fixture');
-
-  @override
-  Object? operator [](int index) {
-    if (index != 0) throw RangeError.index(index, this);
-    itemReads += 1;
-    return 'manga';
-  }
-
-  @override
-  void operator []=(int index, Object? value) {
-    throw UnsupportedError('fixed test fixture');
-  }
-}
-
-final class _ChangingTaxonomyIterator implements Iterator<Object?> {
-  _ChangingTaxonomyIterator(this._source);
-
-  final _ChangingTaxonomyList _source;
-  var _position = 0;
-
-  @override
-  Object? get current => _position == 1 ? 'manga' : null;
-
-  @override
-  bool moveNext() {
-    if (_position == 0) {
-      _position = 1;
-      _source.itemReads += 1;
-      return true;
-    }
-    if (_position == 1) {
-      _position = 2;
-      _source.oversized = true;
-    }
-    return false;
-  }
-}
-
-final class _ChangingCustomFilters extends MapBase<Object?, Object?> {
-  var _lengthReads = 0;
-  int keyReads = 0;
-
-  @override
-  int get length => ++_lengthReads == 1 ? 64 : 65;
-
-  @override
-  Iterable<Object?> get keys {
-    keyReads += 1;
-    return List<Object?>.generate(64, (index) => 'filter$index');
-  }
-
-  @override
-  Object? operator [](Object? key) => const {'value': 'fixture'};
-
-  @override
-  void operator []=(Object? key, Object? value) {
-    throw UnsupportedError('immutable fixture');
-  }
-
-  @override
-  void clear() => throw UnsupportedError('immutable fixture');
-
-  @override
-  Object? remove(Object? key) => throw UnsupportedError('immutable fixture');
-}
-
-final class _AggregateCustomFilters extends MapBase<Object?, Object?> {
-  static const maxEntries = 64;
-  int valueReads = 0;
-
-  @override
-  int get length => maxEntries;
-
-  @override
-  Iterable<Object?> get keys => List<Object?>.generate(maxEntries, (index) => 'filter$index');
-
-  @override
-  Object? operator [](Object? key) {
-    valueReads += 1;
-    return 'a' * 8192;
-  }
-
-  @override
-  void operator []=(Object? key, Object? value) {
-    throw UnsupportedError('immutable fixture');
-  }
-
-  @override
-  void clear() => throw UnsupportedError('immutable fixture');
-
-  @override
-  Object? remove(Object? key) => throw UnsupportedError('immutable fixture');
-}
-
-final class _GrowingCustomFilters extends MapBase<Object?, Object?> {
-  var _grown = false;
-  int valueReads = 0;
-
-  @override
-  int get length => _grown ? PluginProtocolLimits.maxCollectionLength : 64;
-
-  @override
-  Iterable<Object?> get keys {
-    final length = this.length;
-    _grown = true;
-    return List<Object?>.generate(length, (index) => 'filter$index');
-  }
-
-  @override
-  Object? operator [](Object? key) {
-    valueReads += 1;
-    return 'a' * 8192;
-  }
-
-  @override
-  void operator []=(Object? key, Object? value) {
-    throw UnsupportedError('immutable fixture');
-  }
-
-  @override
-  void clear() => throw UnsupportedError('immutable fixture');
-
-  @override
-  Object? remove(Object? key) => throw UnsupportedError('immutable fixture');
 }
 
 final class _GrowingNestedContinuation extends ListBase<Object?> {
@@ -1173,31 +773,6 @@ final class _ChangingContinuation extends ListBase<Object?> {
     if (index != 0) throw RangeError.index(index, this);
     _reads += 1;
     return _reads == 1 ? 'before' : 'a' * 16383;
-  }
-
-  @override
-  void operator []=(int index, Object? value) {
-    throw UnsupportedError('fixed test fixture');
-  }
-}
-
-final class _MutatingContinuation extends ListBase<Object?> {
-  _MutatingContinuation(this._emittedLength);
-
-  final int _emittedLength;
-  int reads = 0;
-
-  @override
-  int get length => 1;
-
-  @override
-  set length(int value) => throw UnsupportedError('fixed test fixture');
-
-  @override
-  Object? operator [](int index) {
-    if (index != 0) throw RangeError.index(index, this);
-    reads += 1;
-    return reads <= 2 ? 'before' : 'a' * _emittedLength;
   }
 
   @override
@@ -1257,28 +832,6 @@ final class _ChangingEmissionList<T> extends ListBase<T> {
 
   @override
   void operator []=(int index, T value) {
-    throw UnsupportedError('fixed test fixture');
-  }
-}
-
-final class _DeferredOversizedPreviews extends ListBase<SourceTitlePreview> {
-  bool oversized = false;
-  int reads = 0;
-
-  @override
-  int get length => oversized ? 101 : 0;
-
-  @override
-  set length(int value) => throw UnsupportedError('fixed test fixture');
-
-  @override
-  SourceTitlePreview operator [](int index) {
-    reads += 1;
-    throw StateError('Current semantic ceiling must reject before item reads.');
-  }
-
-  @override
-  void operator []=(int index, SourceTitlePreview value) {
     throw UnsupportedError('fixed test fixture');
   }
 }

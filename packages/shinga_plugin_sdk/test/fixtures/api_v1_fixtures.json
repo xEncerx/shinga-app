@@ -2,19 +2,41 @@
   "getSearchSchema": {
     "params": null,
     "result": {
-      "types": ["manga", "oneshot"],
-      "statuses": ["ongoing", "finished"],
-      "genres": ["action"],
-      "categories": ["full_color"],
-      "sorts": ["relevance", "updated"],
-      "yearRange": {"min": 1900, "max": 2100},
-      "customFilters": []
+      "sections": [
+        {"id": "basic", "label": {"en": "Basic"}, "kind": "basic", "fields": [
+          {"id": "author", "label": {"en": "Author"}, "kind": "text", "defaultValue": {"kind": "text", "value": "Shinga"}},
+          {"id": "edition", "label": {"en": "Edition"}, "kind": "singleChoice", "options": [
+            {"id": "regular", "label": {"en": "Regular"}},
+            {"id": "manga-local", "canonical": {"family": "type", "id": "manga"}}
+          ], "defaultValue": {"kind": "singleChoice", "optionId": "regular"}},
+          {"id": "tags", "label": {"en": "Tags"}, "kind": "multiChoice", "positiveMode": "all", "allowExclusion": true, "options": [
+            {"id": "action-local", "canonical": {"family": "genre", "id": "action"}},
+            {"id": "color-local", "canonical": {"family": "category", "id": "full_color"}},
+            {"id": "finished-local", "canonical": {"family": "status", "id": "finished"}},
+            {"id": "staff", "label": {"en": "Staff"}}
+          ], "defaultValue": {"kind": "multiChoice", "included": ["staff"], "excluded": ["finished-local"]}}
+        ]},
+        {"id": "advanced", "label": {"en": "Advanced"}, "kind": "advanced", "fields": [
+          {"id": "chapters", "label": {"en": "Chapters"}, "kind": "number", "min": 0, "defaultValue": {"kind": "number", "value": 0}},
+          {"id": "completed", "label": {"en": "Completed"}, "kind": "boolean", "defaultValue": {"kind": "boolean", "value": false}},
+          {"id": "years", "label": {"en": "Years"}, "kind": "range", "max": 2100, "defaultValue": {"kind": "range", "min": 2020, "max": 2026}}
+        ]}
+      ],
+      "sorts": [{"id": "updated-local", "label": {"en": "Updated"}, "directions": ["ascending", "descending"]}]
     }
   },
   "search": {
     "params": {
       "query": "minimal",
-      "filters": {"types": [], "statuses": [], "genres": [], "categories": []},
+      "values": {
+        "author": {"kind": "text", "value": "Shinga"},
+        "chapters": {"kind": "number", "value": 0},
+        "completed": {"kind": "boolean", "value": false},
+        "edition": {"kind": "singleChoice", "optionId": "regular"},
+        "tags": {"kind": "multiChoice", "included": ["action-local", "staff"], "excluded": ["finished-local"]},
+        "years": {"kind": "range", "min": 2020, "max": 2026}
+      },
+      "sort": {"id": "updated-local", "direction": "descending"},
       "continuation": {"page": 2}
     },
     "result": {

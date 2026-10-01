@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
-
 import 'package:plugin_protocol/plugin_limits.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
@@ -118,12 +117,8 @@ void main() {
 
     expect(response.isSuccess, isTrue);
     expect(response.result, {
-      'types': <Object?>[],
-      'statuses': <Object?>[],
-      'genres': <Object?>[],
-      'categories': <Object?>[],
+      'sections': <Object?>[],
       'sorts': <Object?>[],
-      'customFilters': <Object?>[],
     });
     expect(setup.scheduler.active, 0);
   });
@@ -131,14 +126,8 @@ void main() {
   test('passes pre-admission canonical params through the worker request', () async {
     final setup = await _setup('validate-params');
     final params = <String, Object?>{
-      'filters': <String, Object?>{
-        'types': <Object?>[],
-        'statuses': <Object?>[],
-        'genres': <Object?>[],
-        'categories': <Object?>[],
-      },
-      'customFilters': <String, Object?>{
-        'language': <String, Object?>{'value': 'en'},
+      'values': <String, Object?>{
+        'language': <String, Object?>{'kind': 'text', 'value': 'en'},
       },
     };
 
@@ -751,14 +740,9 @@ final class _FixturePluginApiProfile implements PluginApiAdapter {
     if (!methodNames.contains(method)) throw const PluginApiValidationException();
     if (method == 'search') {
       if (params is! Map<Object?, Object?> ||
-          !params.containsKey('filters') ||
+          !params.containsKey('values') ||
           params.keys.any(
-            (key) =>
-                key != 'query' &&
-                key != 'filters' &&
-                key != 'customFilters' &&
-                key != 'sort' &&
-                key != 'continuation',
+            (key) => key != 'query' && key != 'values' && key != 'sort' && key != 'continuation',
           )) {
         throw const PluginApiValidationException();
       }
@@ -779,12 +763,8 @@ final class _FixturePluginApiProfile implements PluginApiAdapter {
     }
     if (method == 'getSearchSchema' &&
         !result.keys.toSet().containsAll(const {
-          'types',
-          'statuses',
-          'genres',
-          'categories',
+          'sections',
           'sorts',
-          'customFilters',
         })) {
       throw const PluginApiValidationException();
     }
@@ -896,14 +876,8 @@ Future<PluginInvocationResponse> _fixtureWorkerEntrypoint(
   if (payload == 'never') await Completer<void>().future;
   if (payload == 'validate-params') {
     final expected = <String, Object?>{
-      'filters': <String, Object?>{
-        'types': <Object?>[],
-        'statuses': <Object?>[],
-        'genres': <Object?>[],
-        'categories': <Object?>[],
-      },
-      'customFilters': <String, Object?>{
-        'language': <String, Object?>{'value': 'en'},
+      'values': <String, Object?>{
+        'language': <String, Object?>{'kind': 'text', 'value': 'en'},
       },
     };
     if (context.request.method != 'search' || !_deepEquals(context.request.params, expected)) {
@@ -919,12 +893,8 @@ Future<PluginInvocationResponse> _fixtureWorkerEntrypoint(
       PluginError(category: PluginErrorCategory.pluginException, code: 'fixture.failure'),
     ),
     _ => PluginInvocationResponse.success(const {
-      'types': <Object?>[],
-      'statuses': <Object?>[],
-      'genres': <Object?>[],
-      'categories': <Object?>[],
+      'sections': <Object?>[],
       'sorts': <Object?>[],
-      'customFilters': <Object?>[],
     }),
   };
 }

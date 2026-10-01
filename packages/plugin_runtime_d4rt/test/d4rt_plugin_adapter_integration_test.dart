@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:isolate';
-
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
 import 'package:plugin_runtime/plugin_runtime_testing.dart';
@@ -35,23 +34,14 @@ final class SourceProvider extends SourceProviderBase {
 
     expect(response.isSuccess, isTrue, reason: response.error?.code);
     expect(response.result, {
-      'types': <Object?>[],
-      'statuses': <Object?>[],
-      'genres': <Object?>[],
-      'categories': <Object?>[],
+      'sections': <Object?>[],
       'sorts': <Object?>[],
-      'customFilters': <Object?>[],
     });
     final search = await _invoke(
       source,
       method: 'search',
       params: {
-        'filters': {
-          'types': <Object?>[],
-          'statuses': <Object?>[],
-          'genres': <Object?>[],
-          'categories': <Object?>[],
-        },
+        'values': <String, Object?>{},
       },
     );
     expect(search.isSuccess, isTrue, reason: search.error?.code);
@@ -102,12 +92,7 @@ final class SourceProvider extends SourceProviderBase {
         source,
         method: 'search',
         params: {
-          'filters': {
-            'types': <Object?>[],
-            'statuses': <Object?>[],
-            'genres': <Object?>[],
-            'categories': <Object?>[],
-          },
+          'values': <String, Object?>{},
         },
       );
 
@@ -192,12 +177,7 @@ final class SourceProvider extends SourceProviderBase {
       _baseSource,
       method: 'search',
       params: {
-        'filters': {
-          'types': <Object?>[],
-          'statuses': <Object?>[],
-          'genres': <Object?>[],
-          'categories': <Object?>[],
-        },
+        'values': <String, Object?>{},
         'continuation': continuation,
       },
       workerSpawner: (spawn) {
@@ -219,7 +199,7 @@ final class SourceProvider extends SourceProviderBase {
   Future<SourceSearchResult> search(SourceSearchRequest request) async {
     return SourceSearchResult(
       items: const [],
-      nextContinuation: request.customFilters['mode'],
+      nextContinuation: (request.values['mode'] as TextValue).value,
     );
   }
   Future<SourceTitleDetails> getTitle(SourceTitleId id) async => throw const SourceNotFoundException();
@@ -228,24 +208,16 @@ final class SourceProvider extends SourceProviderBase {
     final scheduler = PluginInvocationScheduler(maxConcurrent: 1);
     final lease = (await scheduler.schedule('blocker')).lease!;
     final params = <String, Object?>{
-      'filters': {
-        'types': <Object?>[],
-        'statuses': <Object?>[],
-        'genres': <Object?>[],
-        'categories': <Object?>[],
-      },
-      'customFilters': {
-        'mode': 'before',
-        'nested': {'value': 'before'},
+      'values': {
+        'mode': {'kind': 'text', 'value': 'before'},
       },
     };
     final pending = _invoke(source, method: 'search', params: params, scheduler: scheduler);
     while (scheduler.queued == 0) {
       await Future<void>.delayed(Duration.zero);
     }
-    final custom = params['customFilters']! as Map<String, Object?>;
-    custom['mode'] = 'after';
-    (custom['nested']! as Map<String, Object?>)['value'] = 'after';
+    final values = params['values']! as Map<String, Object?>;
+    (values['mode']! as Map<String, Object?>)['value'] = 'after';
     lease.releaseConfirmed();
 
     final response = await pending;
@@ -259,16 +231,15 @@ import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
 final class SourceProvider extends SourceProviderBase {
   Future<SourceSearchSchema> getSearchSchema() async => SourceSearchSchema();
   Future<SourceSearchResult> search(SourceSearchRequest request) async {
-    final options = request.customFilters['options'] as Map<String, Object?>;
+    final options = request.values['options'] as MultiChoiceValue;
     final pages = request.continuation as Map<String, Object?>;
     return SourceSearchResult(
       items: const [],
       nextContinuation: {
-        'type': request.filters.types.single.id,
-        'category': request.filters.categories.single.id,
-        'mode': (options['choices'] as List<Object?>).single,
+        'mode': options.included.single,
+        'excluded': options.excluded.single,
         'page': (pages['pages'] as List<Object?>).single,
-        'sort': request.sort!.sort.name,
+        'sort': request.sort!.id,
       },
     );
   }
@@ -276,19 +247,15 @@ final class SourceProvider extends SourceProviderBase {
 }
 ''';
     final params = UnmodifiableMapView<String, Object?>({
-      'filters': UnmodifiableMapView<String, Object?>({
-        'types': List<Object?>.unmodifiable(['manga']),
-        'statuses': const <Object?>[],
-        'genres': const <Object?>[],
-        'categories': UnmodifiableListView<Object?>(['full_color']),
-      }),
-      'customFilters': UnmodifiableMapView<String, Object?>({
+      'values': UnmodifiableMapView<String, Object?>({
         'options': UnmodifiableMapView<String, Object?>({
-          'choices': UnmodifiableListView<Object?>(['view']),
+          'kind': 'multiChoice',
+          'included': UnmodifiableListView<Object?>(['view']),
+          'excluded': UnmodifiableListView<Object?>(['hidden']),
         }),
       }),
       'sort': UnmodifiableMapView<String, Object?>({
-        'sort': 'relevance',
+        'id': 'local-order',
         'direction': 'ascending',
       }),
       'continuation': UnmodifiableMapView<String, Object?>({
@@ -301,11 +268,10 @@ final class SourceProvider extends SourceProviderBase {
     expect(response.result, {
       'items': <Object?>[],
       'nextContinuation': {
-        'type': 'manga',
-        'category': 'full_color',
         'mode': 'view',
+        'excluded': 'hidden',
         'page': 'next',
-        'sort': 'relevance',
+        'sort': 'local-order',
       },
     });
   }, timeout: const Timeout(Duration(minutes: 2)));
@@ -334,12 +300,7 @@ final class SourceProvider extends SourceProviderBase {
       source,
       method: 'search',
       params: {
-        'filters': {
-          'types': <Object?>[],
-          'statuses': <Object?>[],
-          'genres': <Object?>[],
-          'categories': <Object?>[],
-        },
+        'values': <String, Object?>{},
       },
     );
     expect(response.isSuccess, isTrue, reason: response.error?.code);

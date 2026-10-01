@@ -1,5 +1,4 @@
 import 'dart:collection';
-
 import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
 import 'package:test/test.dart';
 
@@ -11,11 +10,11 @@ void main() {
       throwsArgumentError,
     );
     expect(
-      () => SourceIntRange(min: 2, max: 1),
+      () => RangeValue(min: 2, max: 1),
       throwsArgumentError,
     );
     expect(
-      () => SourceNumberRange(min: double.nan, max: 1),
+      () => RangeValue(min: double.nan, max: 1),
       throwsArgumentError,
     );
     expect(
