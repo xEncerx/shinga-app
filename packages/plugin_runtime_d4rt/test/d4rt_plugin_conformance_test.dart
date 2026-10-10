@@ -9,6 +9,29 @@ import 'package:plugin_runtime_d4rt/src/generated/sdk_source.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('entry reader failures use the requested safe path, never exception data', () async {
+    final result = await _inspect(_validSource, package: _UnreadableEntryReader());
+    expect(result, isA<InvalidPluginPackage>());
+    final diagnostic = result.diagnostics.single as PackageDiagnostic;
+    expect(diagnostic.code, 'plugin.source.entry_unreadable');
+    expect(diagnostic.relativePath, 'index.dart');
+    expect(diagnostic.message, 'The declared Dart entry could not be read.');
+    expect(_diagnostics(result), isNot(contains('private')));
+  });
+
+  test('profile classifies exactly the independently specified five source methods', () {
+    const profile = D4rtPluginApiV1Profile();
+    expect(profile.methodNames, [
+      'getSearchSchema',
+      'search',
+      'getTitle',
+      'getHome',
+      'getInitialReadUrl',
+    ]);
+    expect(profile.requiredMethodNames, {'getSearchSchema', 'search', 'getTitle'});
+    expect(profile.optionalMethodNames, {'getHome', 'getInitialReadUrl'});
+  });
+
   test('exact D4rt profile accepts introspection for a valid provider', () async {
     final result = await _inspect(_validSource);
 
@@ -21,16 +44,14 @@ void main() {
     expect(result, isA<ValidPluginPackage>(), reason: _diagnostics(result));
   });
 
-  test('registered adapter with the wrong D4rt bridge cannot admit a provider', () async {
-    final result = await _inspect(
-      _validSource,
-      apiAdapter: const _CompatibleApiAdapter(runtimeProfileId: 'other-d4rt-profile'),
+  test('incoherent compiled bridge is rejected while linking the composition', () async {
+    expect(
+      () => _inspect(
+        _validSource,
+        apiAdapter: const _CompatibleApiAdapter(runtimeProfileId: 'other-d4rt-profile'),
+      ),
+      throwsArgumentError,
     );
-
-    expect(result, isA<InvalidPluginPackage>());
-    expect(result.diagnostics.map((diagnostic) => diagnostic.code), [
-      'plugin.api.bridge_unavailable',
-    ]);
   });
 
   test('registered adapter with a substituted SDK URI cannot admit a provider', () async {
@@ -71,22 +92,6 @@ void main() {
     );
 
     expect(diagnostics.map((diagnostic) => diagnostic.code), [
-      'plugin.api.bridge_unavailable',
-    ]);
-  });
-
-  test('registered adapter selecting another wire version cannot admit a provider', () async {
-    final result = await _inspect(
-      _validSource,
-      apiAdapter: const _CompatibleApiAdapter(selectedWireVersion: 2),
-      wireProtocols: PluginWireProtocolRegistry(const [
-        PluginWireProtocolV1(),
-        _OtherWireProtocol(),
-      ]),
-    );
-
-    expect(result, isA<InvalidPluginPackage>());
-    expect(result.diagnostics.map((diagnostic) => diagnostic.code), [
       'plugin.api.bridge_unavailable',
     ]);
   });
@@ -357,6 +362,46 @@ void main() {
       ),
       'plugin.api.method_signature_invalid',
     ),
+    'generic required method': (
+      _validSource.replaceFirst('getSearchSchema()', 'getSearchSchema<T>()'),
+      'plugin.api.method_signature_invalid',
+    ),
+    'external required method': (
+      _validSource.replaceFirst(
+        'Future<SourceSearchSchema> getSearchSchema() async => SourceSearchSchema();',
+        'external Future<SourceSearchSchema> getSearchSchema();',
+      ),
+      'plugin.api.method_signature_invalid',
+    ),
+    'static required method': (
+      _validSource.replaceFirst(
+        'Future<SourceSearchSchema> getSearchSchema()',
+        'static Future<SourceSearchSchema> getSearchSchema()',
+      ),
+      'plugin.api.method_signature_invalid',
+    ),
+    'nullable required result': (
+      _validSource.replaceFirst(
+        'Future<SourceSearchSchema> getSearchSchema()',
+        'Future<SourceSearchSchema?> getSearchSchema()',
+      ),
+      'plugin.api.method_signature_invalid',
+    ),
+    'covariant required argument': (
+      _validSource.replaceFirst(
+        'search(SourceSearchRequest request)',
+        'search(covariant SourceSearchRequest request)',
+      ),
+      'plugin.api.method_signature_invalid',
+    ),
+    'optional home method has no input': (
+      _validSource.replaceFirst(
+        'Future<SourceSearchSchema> getSearchSchema()',
+        'Future<SourceHome> getHome(SourceTitleId id) async => SourceHome(const []);\n'
+            '  Future<SourceSearchSchema> getSearchSchema()',
+      ),
+      'plugin.api.method_signature_invalid',
+    ),
   };
   for (final entry in rejectedShapes.entries) {
     test('exact profile rejects ${entry.key} before provider execution', () async {
@@ -391,30 +436,32 @@ void main() {
 Future<PluginPackageInspection> _inspect(
   String source, {
   PluginApiAdapter apiAdapter = const D4rtPluginApiV1Profile(),
-  PluginWireProtocolRegistry? wireProtocols,
+  PluginPackageReader? package,
 }) {
-  final wire = wireProtocols ?? PluginWireProtocolRegistry.builtIn();
-  final api = PluginApiRegistry(adapters: [apiAdapter], wireProtocols: wire);
+  final api = PluginApiRegistry(adapters: [apiAdapter]);
   return PluginPackageInspector(
     manifestLoader: const PluginManifestLoader(parser: PluginManifestParser()),
-    apiRegistry: api,
-    adapterRegistry: PluginRuntimeAdapterRegistry([D4rtPluginAdapter()]),
-  ).inspect(
-    MemoryPluginPackageReader(
-      files: {
-        pluginManifestPath: utf8.encode(
-          jsonEncode({
-            'manifestVersion': 1,
-            'id': 'dev.shinga.conformance-fixture',
-            'name': 'Conformance Fixture',
-            'version': '1.0.0',
-            'pluginApiVersion': 1,
-            'entry': 'index.dart',
-          }),
-        ),
-        'index.dart': utf8.encode(source),
-      },
+    catalog: PluginProfileCatalog(
+      apiRegistry: api,
+      runtimeAdapters: PluginRuntimeAdapterRegistry([D4rtPluginAdapter()]),
     ),
+  ).inspect(
+    package ??
+        MemoryPluginPackageReader(
+          files: {
+            pluginManifestPath: utf8.encode(
+              jsonEncode({
+                'manifestVersion': 1,
+                'id': 'dev.shinga.conformance-fixture',
+                'name': 'Conformance Fixture',
+                'version': '1.0.0',
+                'pluginApiVersion': 1,
+                'entry': 'index.dart',
+              }),
+            ),
+            'index.dart': utf8.encode(source),
+          },
+        ),
   );
 }
 
@@ -424,18 +471,45 @@ String _diagnostics(PluginPackageInspection result) {
       .join('\n');
 }
 
+// Substitute only the package reader, while retaining the production inspector
+// and D4rt source-loader failure boundary.
+final class _UnreadableEntryReader implements PluginPackageReader {
+  final PluginPackageReader _manifest = MemoryPluginPackageReader(
+    files: {
+      pluginManifestPath: utf8.encode(
+        '{"manifestVersion":1,"id":"dev.shinga.conformance-fixture","name":"Conformance Fixture","version":"1.0.0","pluginApiVersion":1,"entry":"index.dart"}',
+      ),
+      'index.dart': const [],
+    },
+  );
+
+  @override
+  Future<List<PluginPackageEntry>> listEntries({required int maxEntries}) =>
+      _manifest.listEntries(maxEntries: maxEntries);
+
+  @override
+  Future<List<int>> readBytes(String relativePath, {required int maxBytes}) {
+    if (relativePath == pluginManifestPath) {
+      return _manifest.readBytes(relativePath, maxBytes: maxBytes);
+    }
+    throw PluginPackageReadException(
+      failure: PluginPackageReadFailure.io,
+      relativePath: '/private/source-secret.dart',
+      cause: StateError('private author source'),
+    );
+  }
+}
+
 final class _CompatibleApiAdapter implements PluginApiAdapter {
   const _CompatibleApiAdapter({
     this.runtimeProfileId = D4rtPluginApiV1Profile.bridgeProfileId,
     this.trustedSdkUri = 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart',
-    this.selectedWireVersion,
     this.advertisedMethodNames,
     this.advertisedOptionalMethods,
     this.advertisedHostOperations,
   });
 
   final String runtimeProfileId;
-  final int? selectedWireVersion;
   final List<String>? advertisedMethodNames;
   final Set<String>? advertisedOptionalMethods;
   final Set<PluginHostOperation>? advertisedHostOperations;
@@ -447,9 +521,6 @@ final class _CompatibleApiAdapter implements PluginApiAdapter {
 
   @override
   int get pluginApiVersion => _profile.pluginApiVersion;
-
-  @override
-  int get wireProtocolVersion => selectedWireVersion ?? _profile.wireProtocolVersion;
 
   @override
   List<String> get methodNames => advertisedMethodNames ?? _profile.methodNames;
@@ -483,35 +554,6 @@ final class _CompatibleApiAdapter implements PluginApiAdapter {
   @override
   Object? validateMethodResult(String method, Object? result) =>
       _profile.validateMethodResult(method, result);
-}
-
-final class _OtherWireProtocol implements PluginWireProtocol {
-  const _OtherWireProtocol();
-
-  static const _delegate = PluginWireProtocolV1();
-
-  @override
-  int get version => 2;
-
-  @override
-  PluginInvocationRequest decodeInvocationRequest(Object? value) =>
-      _delegate.decodeInvocationRequest(value);
-
-  @override
-  Map<String, Object?> encodeInvocationRequest(PluginInvocationRequest request) =>
-      _delegate.encodeInvocationRequest(request);
-
-  @override
-  PluginInvocationResponse decodeInvocationResponse(Object? value) =>
-      _delegate.decodeInvocationResponse(value);
-
-  @override
-  Map<String, Object?> encodeInvocationResponse(PluginInvocationResponse response) =>
-      _delegate.encodeInvocationResponse(response);
-
-  @override
-  PluginInvocationResponse createInvocationFailure(PluginError error) =>
-      _delegate.createInvocationFailure(error);
 }
 
 const _validSource = '''

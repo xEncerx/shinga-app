@@ -94,8 +94,11 @@ abstract final class SourceApiV1Validation {
       (allowEmpty || value.trim().isNotEmpty) &&
       utf8Bytes(value) <= maxBytes;
 
+  static final _nonAscii = RegExp(r'[\x80-\uffff]');
+
   /// Counts UTF-8 bytes, including replacement encoding of unpaired surrogates.
   static int utf8Bytes(String value) {
+    if (!_nonAscii.hasMatch(value)) return value.length;
     var bytes = 0;
     for (var index = 0; index < value.length; index += 1) {
       final unit = value.codeUnitAt(index);

@@ -8,7 +8,7 @@ import 'package:plugin_runtime/src/package/reader/plugin_package_reader.dart';
 
 /// Language adapter registered with the shared plugin runtime.
 abstract interface class PluginRuntimeAdapter {
-  /// Stable identity persisted in inspected artifacts.
+  /// Stable compiled identity used when the catalog links a profile.
   String get id;
 
   /// Exact case-sensitive entry extensions handled by this adapter.

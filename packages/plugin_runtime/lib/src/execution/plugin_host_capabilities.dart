@@ -1,10 +1,14 @@
 import 'package:plugin_runtime/src/execution/plugin_executable_artifact.dart';
 import 'package:plugin_runtime/src/execution/plugin_host_bridge.dart';
+import 'package:plugin_runtime/src/execution/plugin_host_snapshot.dart';
 import 'package:plugin_runtime/src/execution/plugin_invocation.dart';
 
 /// Supervisor-owned capabilities prepared after scheduler admission.
 abstract interface class PluginHostCapabilities {
-  /// Binds an inspected artifact to its host-owned installation and captures a snapshot.
+  /// Binds an inspected artifact to its installation after scheduler admission.
+  ///
+  /// Identity and environment are fixed when preparation starts, even when
+  /// settings capture waits for host work. Later rebinding cannot change them.
   Future<PluginHostSession?> prepare(
     PluginExecutableArtifact artifact,
     PluginCancellationToken? cancellationToken,
@@ -12,15 +16,26 @@ abstract interface class PluginHostCapabilities {
 }
 
 /// One invocation's immutable worker snapshot and authorized host operations.
+///
+/// The snapshot survives rebinding and host disposal. Host operations remain
+/// subject to their collaborator lifetimes; a snapshot is not reopening authority.
 abstract interface class PluginHostSession {
-  /// Sendable JSON settings and host-owned platform/locale at admission.
-  Map<String, Object?> get snapshot;
+  /// Owned settings and host environment, unaffected by later host changes.
+  PluginHostSnapshot get snapshot;
 
   /// Executes one authorized storage command without trusting interpreted identity.
-  Future<Object?> call(PluginStorageCommand command, PluginCancellationToken? cancellationToken);
+  ///
+  /// Logical invocation termination cancels the token and detaches reply delivery
+  /// without awaiting this future. Queued/precommit work must honor cancellation;
+  /// an already-started commit must finish. Late success or failure is not sent
+  /// to the terminated worker and does not add invocation diagnostics.
+  Future<PluginStorageOutcome> call(
+    PluginStorageCommand command,
+    PluginCancellationToken? cancellationToken,
+  );
 
   /// Accepts a bounded diagnostic entry; false counts as one dropped entry.
-  bool log(String level, String message, Object? details, String invocationId, int callId);
+  bool log(PluginHostLog entry, String invocationId, int callId);
 
   /// Records a rejected best-effort entry without allowing log spam to affect execution.
   void dropLogs(int count);

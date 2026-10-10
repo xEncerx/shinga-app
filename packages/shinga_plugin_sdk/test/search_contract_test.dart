@@ -419,12 +419,28 @@ void main() {
       for (var i = 0; i < 64; i++) _section('s$i', [fields[i]]),
     ];
     final schema = SourceSearchSchema(sections: sections);
-    expect(
-      SourceApiV1Codec.decodeSearchSchema(
-        SourceApiV1Codec.encodeSearchSchema(schema),
-      ).sections.last.id,
-      's63',
-    );
+    final independentSchema = <String, Object?>{
+      'sections': [
+        for (var i = 0; i < 64; i++)
+          {
+            'id': 's$i',
+            'label': {'en': 'Label'},
+            'kind': 'basic',
+            'fields': [
+              {
+                'id': 'f$i',
+                'label': {'en': 'Label'},
+                'kind': 'text',
+              },
+            ],
+          },
+      ],
+      'sorts': [],
+    };
+    expect(SourceApiV1Codec.encodeSearchSchema(schema), independentSchema);
+    final decoded = SourceApiV1Codec.decodeSearchSchema(independentSchema);
+    expect(decoded.sections.last.id, 's63');
+    expect(decoded.sections.last.fields.single.id, 'f63');
     expect(
       () => SourceSearchSchema(sections: [...sections, _section('extra', [])]),
       throwsArgumentError,
@@ -505,47 +521,50 @@ void main() {
     );
   });
 
-  test('capture rejects grown aggregate fields and combined choices before proportional reads', () {
-    final fields = _GrowAfterValidation(
-      [
-        for (var i = 32; i < 64; i++) _rawText('f$i'),
-      ],
-      [for (var i = 32; i < 65; i++) _rawText('f$i')],
-    );
-    final raw = {
-      'sections': [
-        _rawSection('a', [for (var i = 0; i < 32; i++) _rawText('f$i')]),
-        _rawSection('b', fields),
-      ],
-      'sorts': <Object>[],
-    };
-    expect(
-      () => SourceApiV1Codec.canonicalizeMethodResult('getSearchSchema', raw),
-      throwsA(
-        isA<SourceApiV1CodecException>().having((error) => error.code, 'code', 'fields.too_many'),
-      ),
-    );
-    expect(fields.captureReads, 0);
-    final excluded = _GrowAfterValidation(
-      [for (var i = 128; i < 256; i++) 'o$i'],
-      [for (var i = 128; i < 257; i++) 'o$i'],
-    );
-    expect(
-      () => SourceApiV1Codec.canonicalizeMethodParams('search', {
-        'values': {
-          'm': {
-            'kind': 'multiChoice',
-            'included': [for (var i = 0; i < 128; i++) 'o$i'],
-            'excluded': excluded,
+  test(
+    'capture pins cardinality before changing collection accessors can evade aggregate limits',
+    () {
+      final fields = _ChangingCardinality(32, 33);
+      final raw = {
+        'sections': [
+          _rawSection('a', [for (var i = 0; i < 32; i++) _rawText('f$i')]),
+          _rawSection('b', fields),
+        ],
+        'sorts': <Object>[],
+      };
+      expect(
+        () => SourceApiV1Codec.canonicalizeMethodResult('getSearchSchema', raw),
+        throwsA(
+          isA<SourceApiV1CodecException>().having(
+            (error) => error.code,
+            'code',
+            'json.json.collection_mutated',
+          ),
+        ),
+      );
+      expect(fields.captureReads, 0);
+      final excluded = _ChangingCardinality(128, 129);
+      expect(
+        () => SourceApiV1Codec.canonicalizeMethodParams('search', {
+          'values': {
+            'm': {
+              'kind': 'multiChoice',
+              'included': [for (var i = 0; i < 128; i++) 'o$i'],
+              'excluded': excluded,
+            },
           },
-        },
-      }),
-      throwsA(
-        isA<SourceApiV1CodecException>().having((error) => error.code, 'code', 'choices.too_many'),
-      ),
-    );
-    expect(excluded.captureReads, 0);
-  });
+        }),
+        throwsA(
+          isA<SourceApiV1CodecException>().having(
+            (error) => error.code,
+            'code',
+            'json.json.collection_mutated',
+          ),
+        ),
+      );
+      expect(excluded.captureReads, 0);
+    },
+  );
 
   test('completed declarations and selections own immutable ordered snapshots', () {
     final options = [
@@ -838,6 +857,51 @@ void main() {
       throwsA(isA<SourceApiV1CodecException>()),
     );
   });
+  test('aggregate field and choice cardinality reject before reading otherwise bounded lists', () {
+    for (final materialize in [false, true]) {
+      final fields = _UnreadableList(33);
+      final schema = {
+        'sections': [
+          _rawSection('first', [for (var i = 0; i < 32; i++) _rawText('f$i')]),
+          _rawSection('second', fields),
+        ],
+        'sorts': <Object?>[],
+      };
+      expect(
+        () => materialize
+            ? SourceApiV1Codec.decodeSearchSchema(schema)
+            : SourceApiV1Codec.canonicalizeMethodResult('getSearchSchema', schema),
+        throwsA(
+          isA<SourceApiV1CodecException>().having((error) => error.code, 'code', 'fields.too_many'),
+        ),
+      );
+      expect(fields.reads, 0);
+      final included = _UnreadableList(128);
+      final excluded = _UnreadableList(129);
+      final request = {
+        'values': {
+          'tags': {
+            'kind': 'multiChoice',
+            'included': included,
+            'excluded': excluded,
+          },
+        },
+      };
+      expect(
+        () => materialize
+            ? SourceApiV1Codec.decodeSearchRequest(request)
+            : SourceApiV1Codec.canonicalizeMethodParams('search', request),
+        throwsA(
+          isA<SourceApiV1CodecException>().having(
+            (error) => error.code,
+            'code',
+            'choices.too_many',
+          ),
+        ),
+      );
+      expect([included.reads, excluded.reads], everyElement(0));
+    }
+  });
 }
 
 final _label = LocalizedText({LocaleTag.tryParse('en')!: 'Label'});
@@ -893,27 +957,21 @@ Map<String, Object?> _rawSchema(List<Object?> fields) => {
   'sorts': [],
 };
 
-final class _GrowAfterValidation extends ListBase<Object?> {
-  _GrowAfterValidation(this.before, this.after);
-  final List<Object?> before;
-  final List<Object?> after;
-  bool grown = false;
+final class _ChangingCardinality extends ListBase<Object?> {
+  _ChangingCardinality(this.before, this.after);
+  final int before;
+  final int after;
+  int lengthReads = 0;
   int captureReads = 0;
   @override
-  int get length => grown ? after.length : before.length;
+  int get length => ++lengthReads == 1 ? before : after;
   @override
   set length(int value) => throw UnsupportedError('fixture');
-  @override
-  Iterator<Object?> get iterator => _grow().iterator;
-  Iterable<Object?> _grow() sync* {
-    yield* before;
-    grown = true;
-  }
 
   @override
   Object? operator [](int index) {
     captureReads++;
-    return after[index];
+    throw StateError('Changing cardinality must reject before access.');
   }
 
   @override

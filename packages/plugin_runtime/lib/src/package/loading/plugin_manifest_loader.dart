@@ -24,42 +24,6 @@ final class PluginManifestLoader {
 
   /// Loads, decodes, and parses `manifest.json` from [package].
   Future<ManifestLoadResult> load(PluginPackageReader package) async {
-    final diagnostics = <PluginDiagnostic>[];
-    final PluginPackageEntry? entry;
-    try {
-      entry = await package.stat(pluginManifestPath);
-    } on PluginPackageReadException catch (error) {
-      diagnostics.add(_readFailureDiagnostic(error));
-      return ManifestLoadResult(manifest: null, diagnostics: diagnostics);
-    }
-
-    if (entry == null) {
-      diagnostics.add(
-        _error(
-          code: 'plugin.package.manifest_missing',
-          message: 'Plugin package does not contain manifest.json.',
-        ),
-      );
-      return ManifestLoadResult(manifest: null, diagnostics: diagnostics);
-    }
-    if (entry.type != PluginPackageEntryType.file) {
-      diagnostics.add(
-        _error(
-          code: entry.type == PluginPackageEntryType.symbolicLink
-              ? 'plugin.package.manifest_symbolic_link_forbidden'
-              : 'plugin.package.manifest_not_file',
-          message: entry.type == PluginPackageEntryType.symbolicLink
-              ? 'manifest.json must not be a symbolic link.'
-              : 'manifest.json must be a regular file.',
-        ),
-      );
-      return ManifestLoadResult(manifest: null, diagnostics: diagnostics);
-    }
-    if (entry.size > maxManifestBytes) {
-      diagnostics.add(_manifestTooLarge());
-      return ManifestLoadResult(manifest: null, diagnostics: diagnostics);
-    }
-
     final List<int> bytes;
     try {
       bytes = await package.readBytes(
@@ -67,30 +31,33 @@ final class PluginManifestLoader {
         maxBytes: maxManifestBytes,
       );
     } on PluginPackageReadException catch (error) {
-      diagnostics.add(_readFailureDiagnostic(error));
-      return ManifestLoadResult(manifest: null, diagnostics: diagnostics);
+      return ManifestLoadFailure([_readFailureDiagnostic(error)]);
     }
+    return decode(bytes);
+  }
 
+  /// Strictly decodes manifest bytes without altering their signed framing.
+  ///
+  /// Package reads own the byte ceiling; signing shares this decoder. The UTF-8
+  /// codec consumes exactly one leading BOM; a second remains invalid JSON.
+  ManifestLoadResult decode(List<int> bytes) {
     final String source;
     try {
-      final decoded = utf8.decode(bytes, allowMalformed: false);
-      source = decoded.startsWith('\uFEFF') ? decoded.substring(1) : decoded;
+      source = utf8.decode(bytes, allowMalformed: false);
     } on FormatException {
-      diagnostics.add(
+      return ManifestLoadFailure([
         _error(
           code: 'plugin.package.manifest_invalid_utf8',
           message: 'manifest.json must contain valid UTF-8 text.',
         ),
-      );
-      return ManifestLoadResult(manifest: null, diagnostics: diagnostics);
+      ]);
     }
 
     final parsed = parser.parse(source);
-    diagnostics.addAll(parsed.diagnostics);
-    return ManifestLoadResult(
-      manifest: parsed.manifest,
-      diagnostics: diagnostics,
-    );
+    final manifest = parsed.manifest;
+    return manifest == null || parsed.diagnostics.hasErrors
+        ? ManifestLoadFailure(parsed.diagnostics)
+        : ManifestLoadSuccess(manifest, parsed.diagnostics);
   }
 
   PackageDiagnostic _readFailureDiagnostic(PluginPackageReadException error) {

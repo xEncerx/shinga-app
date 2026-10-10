@@ -11,16 +11,14 @@ import 'package:test/test.dart';
 
 void main() {
   test('minimal source completes the full production Plugin API-v1 flow', () async {
-    final wire = PluginWireProtocolRegistry.builtIn();
     final api = PluginApiRegistry(
       adapters: const [D4rtPluginApiV1Profile()],
-      wireProtocols: wire,
     );
     final adapters = PluginRuntimeAdapterRegistry([D4rtPluginAdapter()]);
+    final catalog = PluginProfileCatalog(apiRegistry: api, runtimeAdapters: adapters);
     final inspector = PluginPackageInspector(
       manifestLoader: const PluginManifestLoader(parser: PluginManifestParser()),
-      apiRegistry: api,
-      adapterRegistry: adapters,
+      catalog: catalog,
     );
     final inspected = await inspector.inspect(
       DirectoryPluginPackageReader(Directory('examples/plugins/minimal_source')),
@@ -33,8 +31,7 @@ void main() {
     final artifact = (inspected as ValidPluginPackage).artifact;
     final scheduler = PluginInvocationScheduler();
     final executor = PluginRuntimeExecutor(
-      apiRegistry: api,
-      adapters: adapters,
+      catalog: catalog,
       scheduler: scheduler,
       currentLocale: () => LocaleTag.tryParse('en')!,
     );
@@ -136,6 +133,7 @@ void main() {
       {'q': 'minimal'},
     );
     expect(responses['getInitialReadUrl']!.result, 'https://example.com/read/minimal-title');
+    await _requirePhysicalRelease(scheduler);
     expect(scheduler.active, 0);
     expect(scheduler.queued, 0);
     expect(scheduler.quarantined, 0);
@@ -154,14 +152,13 @@ void main() {
       try {
         final api = PluginApiRegistry(
           adapters: const [D4rtPluginApiV1Profile()],
-          wireProtocols: PluginWireProtocolRegistry.builtIn(),
         );
         final adapters = PluginRuntimeAdapterRegistry([D4rtPluginAdapter()]);
+        final catalog = PluginProfileCatalog(apiRegistry: api, runtimeAdapters: adapters);
         final inspection =
             await PluginPackageInspector(
               manifestLoader: const PluginManifestLoader(parser: PluginManifestParser()),
-              apiRegistry: api,
-              adapterRegistry: adapters,
+              catalog: catalog,
             ).inspect(
               MemoryPluginPackageReader(
                 files: {
@@ -225,8 +222,7 @@ final class SourceProvider extends SourceProviderBase {
           String invocationId,
         ) =>
             PluginRuntimeExecutor(
-              apiRegistry: api,
-              adapters: adapters,
+              catalog: catalog,
               scheduler: PluginInvocationScheduler(),
               hostCapabilities: service,
               currentLocale: () => locale,
@@ -260,12 +256,10 @@ final class SourceProvider extends SourceProviderBase {
         expect(
           await host.storage(
             installation,
-            const PluginStorageCommand(PluginHostOperation.storageGet, {'key': 'durable'}),
+            PluginStorageCommand.get('durable'),
             null,
           ),
-          {
-            'value': {'name': 'retained'},
-          },
+          _success({'name': 'retained'}),
         );
         await secure.clear();
         await expectLater(host.prepare(valid.artifact, null), throwsA(isA<PluginKeyUnavailable>()));
@@ -276,12 +270,10 @@ final class SourceProvider extends SourceProviderBase {
         expect(
           await host.storage(
             installation,
-            const PluginStorageCommand(PluginHostOperation.storageGet, {'key': 'durable'}),
+            PluginStorageCommand.get('durable'),
             null,
           ),
-          {
-            'value': {'name': 'retained'},
-          },
+          _success({'name': 'retained'}),
         );
       } finally {
         await host.dispose();
@@ -306,14 +298,13 @@ final class SourceProvider extends SourceProviderBase {
       try {
         final api = PluginApiRegistry(
           adapters: const [D4rtPluginApiV1Profile()],
-          wireProtocols: PluginWireProtocolRegistry.builtIn(),
         );
         final adapters = PluginRuntimeAdapterRegistry([D4rtPluginAdapter()]);
+        final catalog = PluginProfileCatalog(apiRegistry: api, runtimeAdapters: adapters);
         final inspection =
             await PluginPackageInspector(
               manifestLoader: const PluginManifestLoader(parser: PluginManifestParser()),
-              apiRegistry: api,
-              adapterRegistry: adapters,
+              catalog: catalog,
             ).inspect(
               MemoryPluginPackageReader(
                 files: {
@@ -375,8 +366,7 @@ final class SourceProvider extends SourceProviderBase {
         );
         Future<PluginInvocationResponse> invoke(PluginHostPersistence service, String id) =>
             PluginRuntimeExecutor(
-              apiRegistry: api,
-              adapters: adapters,
+              catalog: catalog,
               scheduler: PluginInvocationScheduler(),
               hostCapabilities: service,
               currentLocale: () => locale,
@@ -407,12 +397,10 @@ final class SourceProvider extends SourceProviderBase {
         expect(
           await host.storage(
             installation,
-            const PluginStorageCommand(PluginHostOperation.storageGet, {'key': 'durable'}),
+            PluginStorageCommand.get('durable'),
             null,
           ),
-          {
-            'value': {'name': 'retained'},
-          },
+          _success({'name': 'retained'}),
         );
         await secure.clear();
         await expectLater(host.prepare(valid.artifact, null), throwsA(isA<PluginKeyUnavailable>()));
@@ -423,12 +411,10 @@ final class SourceProvider extends SourceProviderBase {
         expect(
           await host.storage(
             installation,
-            const PluginStorageCommand(PluginHostOperation.storageGet, {'key': 'durable'}),
+            PluginStorageCommand.get('durable'),
             null,
           ),
-          {
-            'value': {'name': 'retained'},
-          },
+          _success({'name': 'retained'}),
         );
       } finally {
         await host.dispose();
@@ -439,6 +425,29 @@ final class SourceProvider extends SourceProviderBase {
     skip: !Platform.isAndroid,
     timeout: const Timeout(Duration(minutes: 4)),
   );
+}
+
+Future<void> _requirePhysicalRelease(PluginInvocationScheduler scheduler) async {
+  final cancellation = PluginCancellationController();
+  final held = <PluginSchedulerLease>[];
+  try {
+    // Hold every slot simultaneously: logical responses are not exit evidence.
+    for (var index = 0; index < scheduler.maxConcurrent; index++) {
+      final decision = await scheduler
+          .schedule('physical-release-probe', cancellationToken: cancellation.token)
+          .timeout(const Duration(seconds: 5));
+      expect(decision.lease, isNotNull);
+      held.add(decision.lease!);
+    }
+  } finally {
+    cancellation.cancel();
+    for (final lease in held) {
+      lease.releaseConfirmed();
+    }
+  }
+  expect(scheduler.active, 0);
+  expect(scheduler.queued, 0);
+  expect(scheduler.quarantined, 0);
 }
 
 final class _IsolatedOSKeys extends FlutterSecureStorage {
@@ -489,3 +498,6 @@ final class _IsolatedOSKeys extends FlutterSecureStorage {
 
   Future<void> clear() => _delegate.delete(key: _key('plugin_device_key_v1'));
 }
+
+Matcher _success(Object? value) =>
+    isA<PluginStorageSuccess>().having((outcome) => outcome.value, 'value', value);

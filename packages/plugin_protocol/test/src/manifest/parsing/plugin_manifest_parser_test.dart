@@ -291,6 +291,175 @@ void main() {
       expect(result.diagnostics.single.code, 'manifest.permissions.network.host.duplicate');
       expect(result.diagnostics.single.path.toString(), r'$.permissions.network.hosts[1]');
     });
+
+    test('preserves common, option-shape, duplicate, and default failure order', () {
+      final manifest = _minimalManifest()
+        ..['settings'] = [
+          {
+            'id': ' ',
+            'label': 27,
+            'description': {'EN': 'a' * 4001},
+            'required': 'yes',
+            'type': 'multiSelect',
+            'options': [
+              {'value': ' ', 'label': 27, 'extra': true},
+              {
+                'value': 'red',
+                'label': {'en': 'First'},
+              },
+              {
+                'value': 'red',
+                'label': {'en': 'Second'},
+              },
+              {
+                'value': 34,
+                'label': {'en': 'Third'},
+              },
+            ],
+            'defaultValue': ['unknown', 7, 'unknown', 'red', 'red'],
+            'future': true,
+          },
+        ];
+      final result = const PluginManifestParser().parse(jsonEncode(manifest));
+      expect(result.isSuccess, isFalse);
+      expect(result.manifest, isNull);
+      expect(
+        result.diagnostics.map((diagnostic) => (diagnostic.code, diagnostic.path.toString())),
+        [
+          ('manifest.setting.id.empty', r'$.settings[0].id'),
+          ('manifest.field.type_mismatch', r'$.settings[0].label'),
+          ('manifest.setting.description.too_long', r'$.settings[0].description.EN'),
+          ('manifest.field.type_mismatch', r'$.settings[0].required'),
+          ('manifest.setting.option.value.empty', r'$.settings[0].options[0].value'),
+          ('manifest.field.type_mismatch', r'$.settings[0].options[0].label'),
+          ('manifest.field.unknown', r'$.settings[0].options[0].extra'),
+          ('manifest.field.type_mismatch', r'$.settings[0].options[3].value'),
+          ('manifest.setting.option.value.duplicate', r'$.settings[0].options[2].value'),
+          ('manifest.setting.default.not_in_options', r'$.settings[0].defaultValue[0]'),
+          ('manifest.field.type_mismatch', r'$.settings[0].defaultValue[1]'),
+          ('manifest.setting.default.not_in_options', r'$.settings[0].defaultValue[2]'),
+          ('manifest.setting.default.duplicate', r'$.settings[0].defaultValue[2]'),
+          ('manifest.setting.default.duplicate', r'$.settings[0].defaultValue[4]'),
+          ('manifest.field.unknown', r'$.settings[0].future'),
+        ],
+      );
+      expect(
+        result.diagnostics.every((diagnostic) => diagnostic.severity == DiagnosticSeverity.error),
+        isTrue,
+      );
+    });
+
+    test('malformed or missing choices still precede undeclared defaults', () {
+      for (final options in <Object?>[null, 1, <Object?>[]]) {
+        final setting = <String, Object?>{
+          'id': 'select',
+          'label': {'en': 'Select'},
+          'type': 'select',
+          'options': ?options,
+          'defaultValue': 'unknown',
+        };
+        final result = const PluginManifestParser().parse(
+          jsonEncode(_minimalManifest()..['settings'] = [setting]),
+        );
+        expect(result.isSuccess, isFalse);
+        expect(result.diagnostics.map((diagnostic) => diagnostic.code), [
+          if (options == null)
+            'manifest.field.missing'
+          else
+            ///
+            // ignore: prefer_if_elements_to_conditional_expressions
+            options is List ? 'manifest.setting.options.empty' : 'manifest.field.type_mismatch',
+          'manifest.setting.default.not_in_options',
+        ]);
+        expect(result.diagnostics.map((diagnostic) => diagnostic.path.toString()), [
+          r'$.settings[0].options',
+          r'$.settings[0].defaultValue',
+        ]);
+      }
+    });
+
+    test(
+      'multiselect unreadable choices retain membership-before-duplicate default diagnostics',
+      () {
+        for (final options in <Object?>[null, 1, <Object?>[]]) {
+          final result = const PluginManifestParser().parse(
+            jsonEncode(
+              _minimalManifest()
+                ..['settings'] = [
+                  {
+                    'id': 'colors',
+                    'label': {'en': 'Colors'},
+                    'type': 'multiSelect',
+                    'options': ?options,
+                    'defaultValue': ['unknown', 'unknown'],
+                  },
+                ],
+            ),
+          );
+          expect(result.manifest, isNull);
+          expect(
+            result.diagnostics.map((diagnostic) => (diagnostic.code, diagnostic.path.toString())),
+            [
+              (
+                options == null
+                    ? 'manifest.field.missing'
+                    : options is List
+                    ? 'manifest.setting.options.empty'
+                    : 'manifest.field.type_mismatch',
+                r'$.settings[0].options',
+              ),
+              ('manifest.setting.default.not_in_options', r'$.settings[0].defaultValue[0]'),
+              ('manifest.setting.default.not_in_options', r'$.settings[0].defaultValue[1]'),
+              ('manifest.setting.default.duplicate', r'$.settings[0].defaultValue[1]'),
+            ],
+          );
+        }
+      },
+    );
+
+    test('omitted defaults finish all six declaration kinds without host fallback', () {
+      final result = const PluginManifestParser().parse(
+        jsonEncode(
+          _minimalManifest()
+            ..['settings'] = [
+              for (final type in ['text', 'secret', 'boolean', 'num', 'select', 'multiSelect'])
+                {
+                  'id': type,
+                  'type': type,
+                  'label': {'en': 'Value'},
+                  if (type == 'select' || type == 'multiSelect')
+                    'options': [
+                      {
+                        'value': 'red',
+                        'label': {'en': 'Red'},
+                      },
+                    ],
+                },
+            ],
+        ),
+      );
+      expect(result.diagnostics, isEmpty);
+      final definitions = result.manifest!.settings;
+      expect(definitions.map((definition) => definition.declaredDefault), [
+        null,
+        null,
+        false,
+        null,
+        null,
+        null,
+      ]);
+      expect(definitions.map((definition) => definition.required), [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+      ]);
+      expect(definitions[4].acceptsValue('red'), isTrue);
+      expect(definitions[5].acceptsValue(['red']), isTrue);
+      expect(definitions[5].acceptsValue(['unknown']), isFalse);
+    });
   });
 }
 

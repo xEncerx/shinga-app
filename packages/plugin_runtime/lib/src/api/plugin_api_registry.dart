@@ -3,34 +3,18 @@ import 'package:plugin_runtime/src/api/plugin_api_adapter.dart';
 
 /// Immutable exact-version registry of trusted Plugin API adapters.
 final class PluginApiRegistry {
-  /// Creates a registry and validates every API-to-wire selection.
+  /// Creates a registry and validates exact API and method selections.
   PluginApiRegistry({
     required Iterable<PluginApiAdapter> adapters,
-    required this.wireProtocols,
   }) {
     final byVersion = <int, PluginApiAdapter>{};
     for (final adapter in adapters) {
       final apiVersion = adapter.pluginApiVersion;
-      final wireVersion = adapter.wireProtocolVersion;
       if (!_validVersion(apiVersion)) {
         throw ArgumentError.value(
           apiVersion,
           'adapter.pluginApiVersion',
           'must be a positive JS-safe integer',
-        );
-      }
-      if (!_validVersion(wireVersion)) {
-        throw ArgumentError.value(
-          wireVersion,
-          'adapter.wireProtocolVersion',
-          'must be a positive JS-safe integer',
-        );
-      }
-      if (wireProtocols.protocolForVersion(wireVersion) == null) {
-        throw ArgumentError.value(
-          wireVersion,
-          'adapter.wireProtocolVersion',
-          'is not registered',
         );
       }
       final methods = adapter.methodNames.toSet();
@@ -58,9 +42,6 @@ final class PluginApiRegistry {
     _byVersion = Map<int, PluginApiAdapter>.unmodifiable(byVersion);
     supportedVersions = Set.unmodifiable(_byVersion.keys);
   }
-
-  /// The wire registry against which every mapping was validated.
-  final PluginWireProtocolRegistry wireProtocols;
 
   late final Map<int, PluginApiAdapter> _byVersion;
 

@@ -1,9 +1,8 @@
 import 'dart:typed_data';
 
 import 'package:plugin_protocol/plugin_protocol.dart';
-import 'package:plugin_runtime/src/api/plugin_api_adapter.dart';
-import 'package:plugin_runtime/src/api/plugin_api_registry.dart';
-import 'package:plugin_runtime/src/execution/plugin_runtime_adapter_registry.dart';
+import 'package:plugin_runtime/src/api/plugin_profile_catalog.dart';
+import 'package:plugin_runtime/src/package/loading/manifest_load_result.dart';
 import 'package:plugin_runtime/src/package/loading/plugin_manifest_loader.dart';
 import 'package:plugin_runtime/src/package/package_diagnostic.dart';
 import 'package:plugin_runtime/src/package/reader/reader.dart';
@@ -16,11 +15,10 @@ final class PluginExecutableArtifact {
   PluginExecutableArtifact._({
     required this.pluginId,
     required this.pluginVersion,
-    required _PluginCompiledProfileIdentity compiledProfile,
+    required this.profile,
     required this.entryPath,
     required List<int> entryBytes,
-  }) : _compiledProfile = compiledProfile,
-       _entryBytes = Uint8List.fromList(entryBytes);
+  }) : _entryBytes = Uint8List.fromList(entryBytes);
 
   /// The manifest plugin identity bound to these exact bytes.
   final String pluginId;
@@ -29,21 +27,19 @@ final class PluginExecutableArtifact {
   final String pluginVersion;
 
   /// The exact Plugin API version bound to this artifact.
-  int get pluginApiVersion => _compiledProfile.pluginApiVersion;
-
-  /// The exact internal transport selected by the Plugin API adapter.
-  int get wireProtocolVersion => _compiledProfile.wireProtocolVersion;
+  int get pluginApiVersion => profile.identity.pluginApiVersion;
 
   /// The manifest entry path bound to this artifact.
   final String entryPath;
 
   /// The registered runtime adapter identity.
-  String get adapterId => _compiledProfile.runtimeAdapterId;
+  String get adapterId => profile.identity.runtimeAdapterId;
 
   /// The exact compiled runtime profile identity.
-  String get runtimeProfileId => _compiledProfile.runtimeProfileId;
+  String get runtimeProfileId => profile.identity.runtimeProfileId;
 
-  final _PluginCompiledProfileIdentity _compiledProfile;
+  /// The opaque selection minted by the inspecting composition.
+  final ResolvedPluginProfile profile;
 
   final Uint8List _entryBytes;
 
@@ -76,34 +72,14 @@ final class PluginArtifactBuildResult {
 
 PluginExecutableArtifact _mintPluginExecutableArtifact({
   required PluginManifest manifest,
-  required PluginApiAdapter apiAdapter,
-  required PluginRuntimeBridgeIdentity runtimeBridge,
+  required ResolvedPluginProfile profile,
   required List<int> entryBytes,
 }) {
   return PluginExecutableArtifact._(
     pluginId: manifest.id.value,
     pluginVersion: manifest.version.value,
-    compiledProfile: _PluginCompiledProfileIdentity(
-      pluginApiVersion: manifest.pluginApiVersion.value,
-      wireProtocolVersion: apiAdapter.wireProtocolVersion,
-      runtimeAdapterId: runtimeBridge.runtimeAdapterId,
-      runtimeProfileId: runtimeBridge.runtimeProfileId,
-    ),
+    profile: profile,
     entryPath: manifest.entry.value,
     entryBytes: entryBytes,
   );
-}
-
-final class _PluginCompiledProfileIdentity {
-  const _PluginCompiledProfileIdentity({
-    required this.pluginApiVersion,
-    required this.wireProtocolVersion,
-    required this.runtimeAdapterId,
-    required this.runtimeProfileId,
-  });
-
-  final int pluginApiVersion;
-  final int wireProtocolVersion;
-  final String runtimeAdapterId;
-  final String runtimeProfileId;
 }

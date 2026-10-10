@@ -114,7 +114,9 @@ final class _D4rtPluginApiV1Bridge implements PluginRuntimeBridge {
     try {
       bytes = await package.readBytes(manifest.entry.value, maxBytes: maxSourceBytes);
     } on PluginPackageReadException catch (error) {
-      return PluginArtifactBuildResult.failure([_readDiagnostic(error, maxSourceBytes)]);
+      return PluginArtifactBuildResult.failure([
+        _readDiagnostic(error, manifest.entry.value, maxSourceBytes),
+      ]);
     }
     if (_hasUtf8Bom(bytes)) {
       return PluginArtifactBuildResult.failure([
@@ -159,11 +161,6 @@ final class _D4rtPluginApiV1Bridge implements PluginRuntimeBridge {
 
   @override
   Object? createWorkerPayload(PluginExecutableArtifact artifact) {
-    if (artifact.pluginApiVersion != identity.pluginApiVersion ||
-        artifact.adapterId != identity.runtimeAdapterId ||
-        artifact.runtimeProfileId != identity.runtimeProfileId) {
-      throw StateError('Artifact does not belong to this exact D4rt profile.');
-    }
     return <String, Object?>{
       'entryBytes': artifact.copyEntryBytes(),
       'maxSteps': policy.maxSteps,
@@ -251,12 +248,12 @@ PluginInvocationResponse _decodeDispatcherOutcome(Object? value) {
       if (value.length != 3 || value['category'] is! String || value['code'] is! String) {
         return _protocolFailure('worker.message_invalid');
       }
-      final category = switch (value['category']) {
-        'pluginException' => PluginErrorCategory.pluginException,
-        'protocolViolation' => PluginErrorCategory.protocolViolation,
-        _ => null,
-      };
-      if (category == null) return _protocolFailure('worker.message_invalid');
+      final category = PluginErrorCategory.fromId(value['category']! as String);
+      if (category == null ||
+          category != PluginErrorCategory.pluginException &&
+              category != PluginErrorCategory.protocolViolation) {
+        return _protocolFailure('worker.message_invalid');
+      }
       try {
         return PluginInvocationResponse.failure(
           PluginError(category: category, code: value['code']! as String),
@@ -269,7 +266,11 @@ PluginInvocationResponse _decodeDispatcherOutcome(Object? value) {
   }
 }
 
-PackageDiagnostic _readDiagnostic(PluginPackageReadException error, int maxBytes) {
+PackageDiagnostic _readDiagnostic(
+  PluginPackageReadException error,
+  String entryPath,
+  int maxBytes,
+) {
   final (code, message) = switch (error.failure) {
     PluginPackageReadFailure.notFound => (
       'plugin.source.entry_missing',
@@ -304,7 +305,7 @@ PackageDiagnostic _readDiagnostic(PluginPackageReadException error, int maxBytes
       'The declared Dart entry could not be read.',
     ),
   };
-  return PackageDiagnostic.error(code: code, message: message, relativePath: error.relativePath);
+  return PackageDiagnostic.error(code: code, message: message, relativePath: entryPath);
 }
 
 bool _hasUtf8Bom(List<int> bytes) {

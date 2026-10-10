@@ -68,36 +68,6 @@ final class DirectoryPluginPackageReader implements PluginPackageReader {
   }
 
   @override
-  Future<PluginPackageEntry?> stat(String relativePath) async {
-    final resolved = await _resolve(relativePath);
-    try {
-      await _rejectParentLinks(resolved, relativePath);
-      final type = FileSystemEntity.typeSync(resolved, followLinks: false);
-      if (type == FileSystemEntityType.notFound) {
-        return null;
-      }
-
-      final entryType = type.pluginPackageEntryType;
-      final size = entryType == PluginPackageEntryType.file
-          ? await FileStat.stat(resolved).then((value) => value.size)
-          : 0;
-      return PluginPackageEntry(
-        relativePath: relativePath,
-        type: entryType,
-        size: size,
-      );
-    } on PluginPackageReadException {
-      rethrow;
-    } on FileSystemException catch (error) {
-      throw PluginPackageReadException(
-        failure: PluginPackageReadFailure.io,
-        relativePath: relativePath,
-        cause: error,
-      );
-    }
-  }
-
-  @override
   Future<List<int>> readBytes(
     String relativePath, {
     required int maxBytes,
@@ -106,21 +76,21 @@ final class DirectoryPluginPackageReader implements PluginPackageReader {
       throw ArgumentError.value(maxBytes, 'maxBytes', 'must not be negative');
     }
 
-    final resolved = await _resolve(relativePath);
-    final beforeRead = await _snapshotRegularFile(resolved, relativePath);
-    if (beforeRead.size > maxBytes) {
-      throw PluginPackageReadException(
-        failure: PluginPackageReadFailure.tooLarge,
-        relativePath: relativePath,
-        maxBytes: maxBytes,
-      );
-    }
-    final beforeStableRead = Zone.current[_beforeStableReadZoneKey];
-    if (beforeStableRead is _BeforeStableRead) {
-      await beforeStableRead(File(resolved));
-    }
-    final bytes = BytesBuilder(copy: false);
     try {
+      final resolved = await _resolve(relativePath);
+      final beforeRead = await _snapshotRegularFile(resolved, relativePath);
+      if (beforeRead.size > maxBytes) {
+        throw PluginPackageReadException(
+          failure: PluginPackageReadFailure.tooLarge,
+          relativePath: relativePath,
+          maxBytes: maxBytes,
+        );
+      }
+      final beforeStableRead = Zone.current[_beforeStableReadZoneKey];
+      if (beforeStableRead is _BeforeStableRead) {
+        await beforeStableRead(File(resolved));
+      }
+      final bytes = BytesBuilder(copy: false);
       await for (final chunk in File(resolved).openRead(0, maxBytes + 1)) {
         bytes.add(chunk);
         if (bytes.length > maxBytes) {

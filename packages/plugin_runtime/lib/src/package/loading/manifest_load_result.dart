@@ -1,22 +1,33 @@
 import 'package:plugin_protocol/plugin_protocol.dart';
 
-/// The manifest and diagnostics produced while loading a plugin package.
-final class ManifestLoadResult {
-  /// Creates a manifest load result from a defensive copy of [diagnostics].
-  ManifestLoadResult({
-    required this.manifest,
-    required List<PluginDiagnostic> diagnostics,
-  }) : diagnostics = List.unmodifiable(diagnostics);
+/// The authoritative outcome of strict manifest decoding.
+sealed class ManifestLoadResult {
+  /// Owns diagnostics in reporting order.
+  ManifestLoadResult(List<PluginDiagnostic> diagnostics)
+    : diagnostics = List.unmodifiable(diagnostics);
 
-  /// The parsed manifest, or `null` when loading failed.
-  final PluginManifest? manifest;
-
-  /// All package and manifest diagnostics in reporting order.
+  /// Package and manifest diagnostics in reporting order.
   final List<PluginDiagnostic> diagnostics;
 
-  /// Whether at least one error was reported.
-  bool get hasErrors => diagnostics.hasErrors;
+  /// Whether strict decoding produced a valid manifest.
+  bool get isSuccess => this is ManifestLoadSuccess;
+}
 
-  /// Whether a manifest was produced without errors.
-  bool get isSuccess => manifest != null && !hasErrors;
+/// A decoded manifest with no error diagnostics.
+final class ManifestLoadSuccess extends ManifestLoadResult {
+  /// Rejects contradictory successful outcomes.
+  ManifestLoadSuccess(this.manifest, List<PluginDiagnostic> diagnostics) : super(diagnostics) {
+    if (this.diagnostics.hasErrors) throw ArgumentError('Successful manifest contains errors');
+  }
+
+  /// The successfully decoded manifest.
+  final PluginManifest manifest;
+}
+
+/// A failed load containing at least one error and no partial manifest.
+final class ManifestLoadFailure extends ManifestLoadResult {
+  /// Rejects a failure with no reported cause.
+  ManifestLoadFailure(super.diagnostics) {
+    if (!diagnostics.hasErrors) throw ArgumentError('Failed manifest has no error');
+  }
 }

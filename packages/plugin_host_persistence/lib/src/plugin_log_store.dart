@@ -1,7 +1,5 @@
-import 'dart:convert';
-import 'dart:typed_data';
-
 import 'package:plugin_protocol/plugin_limits.dart';
+import 'package:plugin_runtime/plugin_runtime.dart' show PluginHostLog;
 
 /// A bounded redacted diagnostic entry with host-owned correlation.
 final class PluginLogEntry {
@@ -67,10 +65,16 @@ final class PluginLogStore {
   final Map<String, int> _sizes = {};
   int _globalBytes = 0;
   int _nextSequence = 0;
+  bool _disposed = false;
 
-  /// Retains previous invocation secrets until logs are discarded or cleared.
-  void retainSecrets(String id, List<String> secrets) =>
-      (_secrets[id] ??= <String>{}).addAll(secrets.where((s) => s.isNotEmpty));
+  /// Retains snapshot secrets until disposal, including across journal clears.
+  ///
+  /// An admitted old session can still log after a clear or settings update.
+  /// Keeping its redaction vocabulary prevents that session exposing a secret.
+  void retainSecrets(String id, List<String> secrets) {
+    if (_disposed) return;
+    (_secrets[id] ??= <String>{}).addAll(secrets.where((s) => s.isNotEmpty));
+  }
 
   String _redact(String id, String value) {
     var redacted = value;
@@ -89,31 +93,19 @@ final class PluginLogStore {
     _ => value,
   };
 
-  /// Accepts one redacted entry or records one dropped attempt.
+  /// Redacts an admitted log and enforces the final host-metadata entry budget.
   bool add(
     String id,
     String pluginId,
     String version,
     String invocationId,
-    String level,
-    String message,
-    Object? details, {
+    PluginHostLog log, {
     int? callId,
   }) {
-    if (!const {'debug', 'info', 'warn', 'error'}.contains(level) ||
-        message.length > 2048 ||
-        utf8.encode(message).length > 2048 ||
-        details is TypedData) {
-      drop(id, 1);
-      return false;
-    }
+    if (_disposed) return false;
     try {
-      const BoundedJsonCodec(
-        maxBytes: 8192,
-        hardMaxBytes: PluginProtocolLimits.maxInputBytes,
-      ).measure(details);
-      final safeMessage = _redact(id, message);
-      final safeDetails = _redactDetails(id, details);
+      final safeMessage = _redact(id, log.message);
+      final safeDetails = _redactDetails(id, log.details);
       final now = DateTime.now();
       final size =
           const BoundedJsonCodec(
@@ -125,7 +117,7 @@ final class PluginLogStore {
             'invocationId': invocationId,
             'callId': callId,
             'time': now.toIso8601String(),
-            'level': level,
+            'level': log.level.id,
             'message': safeMessage,
             'details': safeDetails,
           });
@@ -133,7 +125,7 @@ final class PluginLogStore {
         pluginId,
         version,
         invocationId,
-        level,
+        log.level.id,
         safeMessage,
         safeDetails,
         now,
@@ -166,7 +158,10 @@ final class PluginLogStore {
   }
 
   /// Records rejected plugin entries without retaining payload bytes.
-  void drop(String id, int count) => _dropped[id] = (_dropped[id] ?? 0) + count;
+  void drop(String id, int count) {
+    if (_disposed) return;
+    _dropped[id] = (_dropped[id] ?? 0) + count;
+  }
 
   void _evict(String id) {
     final entry = _rings[id]!.removeAt(0);
@@ -187,8 +182,9 @@ final class PluginLogStore {
     _dropped.remove(id);
   }
 
-  /// Discards the entire in-memory journal on app shutdown.
+  /// Permanently stops writes and discards the in-memory journal on shutdown.
   void dispose() {
+    _disposed = true;
     _rings.clear();
     _sizes.clear();
     _dropped.clear();

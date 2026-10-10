@@ -5,9 +5,6 @@ abstract interface class PluginPackageReader {
   /// Lists non-directory entries without following links, bounded by [maxEntries].
   Future<List<PluginPackageEntry>> listEntries({required int maxEntries});
 
-  /// Reads metadata for [relativePath], or returns `null` when it is missing.
-  Future<PluginPackageEntry?> stat(String relativePath);
-
   /// Reads a complete regular file without exceeding [maxBytes].
   ///
   /// The method never returns truncated content. It throws a

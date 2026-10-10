@@ -47,9 +47,14 @@ final class D4rtPluginConformanceInspector {
     ).inspect(source, relativePath: relativePath);
     if (safety.diagnostics.isNotEmpty) return safety.diagnostics;
 
-    final IntrospectionResult introspection;
+    final contractDiagnostics = profile.inspect(
+      authorUnit: safety.unit!,
+      relativePath: relativePath,
+    );
+    if (contractDiagnostics.isNotEmpty) return contractDiagnostics;
+
     try {
-      introspection = D4rt().analyze(source: source, sources: sdkSources);
+      D4rt().analyze(source: source, sources: sdkSources);
     } on SourceCodeException {
       return [
         _error(
@@ -67,11 +72,7 @@ final class D4rtPluginConformanceInspector {
         ),
       ];
     }
-    return profile.inspect(
-      introspection,
-      authorUnit: safety.unit!,
-      relativePath: relativePath,
-    );
+    return const [];
   }
 }
 
@@ -96,7 +97,6 @@ D4rtPluginApiV1Profile? _exactProfile(
       selectedBridge.runtimeAdapterId != runtimeBridgeIdentity.runtimeAdapterId ||
       selectedBridge.runtimeProfileId != runtimeBridgeIdentity.runtimeProfileId ||
       apiAdapter.trustedSdkUri != profile.trustedSdkUri ||
-      apiAdapter.wireProtocolVersion != profile.wireProtocolVersion ||
       !_sameSet(apiAdapter.requiredMethodNames, profile.requiredMethodNames) ||
       !_sameSet(apiAdapter.optionalMethodNames, profile.optionalMethodNames) ||
       !_sameSet(apiAdapter.capabilities, profile.capabilities) ||

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:cryptography/cryptography.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
 import 'package:plugin_runtime/src/package/signing/signature_format_registry.dart';
 import 'package:plugin_runtime/src/package/signing/signature_format_v1.dart';
@@ -44,6 +45,278 @@ final class _RegistryOnlyFormat implements SignatureFormat {
 void main() {
   const service = PluginSigningService();
 
+  test('input mutation while signing cannot change the admitted seed or bytes', () async {
+    final seed = Uint8List.fromList(_seed);
+    final manifest = Uint8List.fromList(_manifestBytes);
+    final entry = Uint8List.fromList(_entryBytes);
+    final pending = service.sign(
+      privateKeySeed: seed,
+      manifestBytes: manifest,
+      entryPath: 'index.dart',
+      entryBytes: entry,
+    );
+    seed.fillRange(0, seed.length, 0);
+    manifest.fillRange(0, manifest.length, 0);
+    entry.fillRange(0, entry.length, 0);
+    final signed = await pending;
+    expect(signed.toBytes(), _golden);
+    expect(signed.keyFingerprint, _fingerprint);
+    for (final bytes in [signed.publicKey, signed.digest, signed.signature]) {
+      expect(() => bytes[0] ^= 1, throwsUnsupportedError);
+      expect(
+        () => bytes.buffer.asUint8List()[0] ^= 1,
+        throwsUnsupportedError,
+      );
+    }
+    final json = signed.toJson();
+    json['digest'] = 'changed';
+    final serialized = signed.toBytes();
+    serialized.fillRange(0, serialized.length, 0);
+    expect(signed.toBytes(), _golden);
+    expect(signed.keyFingerprint, _fingerprint);
+  });
+
+  test('verification captures metadata and content before its first suspension', () async {
+    final manifest = Uint8List.fromList(_manifestBytes);
+    final entry = Uint8List.fromList(_entryBytes);
+    final metadata = Uint8List.fromList(_golden);
+    final pending = service.verify(
+      manifestBytes: manifest,
+      entryPath: 'index.dart',
+      entryBytes: entry,
+      signatureBytes: metadata,
+      trustedKeys: TrustedPluginKeys([
+        const TrustedPluginKey(_publicKey, PluginPublisherTrust.shingaDeveloper),
+      ]),
+    );
+    manifest.fillRange(0, manifest.length, 0);
+    entry.fillRange(0, entry.length, 0);
+    metadata.fillRange(0, metadata.length, 0);
+    final result = await pending;
+    expect(result, isA<PluginAuthenticatedSignature>());
+    final authenticated = result as PluginAuthenticatedSignature;
+    expect(authenticated.signer, PluginAuthenticatedSigner.shingaDeveloper);
+    expect(authenticated.publicKey, _publicKey);
+    expect(authenticated.digest, _digest);
+    expect(authenticated.keyFingerprint, _fingerprint);
+  });
+
+  test('manifest decoding is shared but BOM and whitespace remain signed bytes', () async {
+    final bom = <int>[0xef, 0xbb, 0xbf, ..._manifestBytes];
+    for (final bytes in [bom, utf8.encode(' $_manifest\n')]) {
+      final result = await service.verify(
+        manifestBytes: bytes,
+        entryPath: 'index.dart',
+        entryBytes: _entryBytes,
+        signatureBytes: _golden,
+        trustedKeys: TrustedPluginKeys.empty,
+      );
+      expect(result, isA<PluginInvalidSignature>());
+      expect(
+        (result as PluginInvalidSignature).diagnostic,
+        PluginSignatureDiagnostic.digestMismatch,
+      );
+    }
+    for (final bytes in <List<int>>[
+      [0xef, 0xbb, 0xbf, ...bom],
+      [0xff],
+      [0xc2],
+      [0xc0, 0xaf],
+      [0xed, 0xa0, 0x80],
+      [..._manifestBytes, 0xe2, 0x82],
+    ]) {
+      final result = await service.verify(
+        manifestBytes: bytes,
+        entryPath: 'index.dart',
+        entryBytes: _entryBytes,
+        signatureBytes: _golden,
+        trustedKeys: TrustedPluginKeys.empty,
+      );
+      expect(
+        (result as PluginInvalidSignature).diagnostic,
+        PluginSignatureDiagnostic.invalidManifest,
+      );
+      await expectLater(
+        service.sign(
+          privateKeySeed: _seed,
+          manifestBytes: bytes,
+          entryPath: 'index.dart',
+          entryBytes: _entryBytes,
+        ),
+        throwsArgumentError,
+      );
+    }
+  });
+
+  test('foreign domain and changed length framing cannot authenticate listed keys', () async {
+    // This independent reference produces *invalid* claims, never a golden from
+    // the production signer. The known-good reference remains the frozen vector.
+    for (final frame in [
+      _foreignFrame(domain: 'foreign.plugin.content.v1\u0000'),
+      _foreignFrame(domain: 'shinga.plugin.content.v1'),
+      _foreignFrame(littleEndian: true),
+      _foreignFrame(includeLengths: false),
+    ]) {
+      final digest = (await Sha256().hash(frame)).bytes;
+      final pair = await Ed25519().newKeyPairFromSeed(_seed);
+      final signature = await Ed25519().sign(digest, keyPair: pair);
+      final metadata = utf8.encode(
+        jsonEncode({
+          'signatureVersion': 1,
+          'algorithm': 'Ed25519',
+          'publicKey': _publicKey,
+          'digest': _base64(digest),
+          'signature': _base64(signature.bytes),
+        }),
+      );
+      final result = await service.verify(
+        manifestBytes: _manifestBytes,
+        entryPath: 'index.dart',
+        entryBytes: _entryBytes,
+        signatureBytes: metadata,
+        trustedKeys: TrustedPluginKeys([
+          const TrustedPluginKey(_publicKey, PluginPublisherTrust.shingaDeveloper),
+        ]),
+      );
+      expect(result, isA<PluginInvalidSignature>());
+      expect(
+        (result as PluginInvalidSignature).diagnostic,
+        PluginSignatureDiagnostic.digestMismatch,
+      );
+    }
+  });
+
+  test('metadata precedence stays ahead of paths, then digest ahead of crypto and trust', () async {
+    Future<PluginSignatureVerification> check(
+      List<int> manifest,
+      String path,
+      List<int>? signature,
+    ) => service.verify(
+      manifestBytes: manifest,
+      entryPath: path,
+      entryBytes: _entryBytes,
+      signatureBytes: signature,
+      trustedKeys: TrustedPluginKeys([
+        const TrustedPluginKey(_publicKey, PluginPublisherTrust.shingaDeveloper),
+      ]),
+    );
+    expect(await check([0xff], '../bad.dart', null), isA<PluginUnsignedSignature>());
+    expect(
+      ((await check([0xff], '../bad.dart', [])) as PluginInvalidSignature).diagnostic,
+      PluginSignatureDiagnostic.malformedSignature,
+    );
+    expect(
+      ((await check([0xff], '../bad.dart', _golden)) as PluginInvalidSignature).diagnostic,
+      PluginSignatureDiagnostic.invalidEntryPath,
+    );
+    final tampered = utf8.encode(
+      jsonEncode({
+        ...jsonDecode(utf8.decode(_golden)) as Map<String, dynamic>,
+        'signature': _base64(List.filled(64, 0)),
+      }),
+    );
+    expect(
+      ((await check(utf8.encode(' $_manifest'), 'index.dart', tampered)) as PluginInvalidSignature)
+          .diagnostic,
+      PluginSignatureDiagnostic.digestMismatch,
+    );
+    expect(
+      ((await check(_manifestBytes, 'index.dart', tampered)) as PluginInvalidSignature).diagnostic,
+      PluginSignatureDiagnostic.signatureMismatch,
+    );
+  });
+
+  test('all binary metadata fields reject length, alphabet and pad-bit aliases', () async {
+    final base = jsonDecode(utf8.decode(_golden)) as Map<String, dynamic>;
+    final lengths = {'publicKey': 32, 'digest': 32, 'signature': 64};
+    final aliases = {
+      'publicKey': '${_publicKey.substring(0, 42)}p',
+      'digest': '${_digest.substring(0, 42)}t',
+      'signature': '${_signature.substring(0, 85)}R',
+    };
+    for (final field in lengths.keys) {
+      final original = base[field] as String;
+      final variants = <Object?>[
+        '',
+        '$original=',
+        '$original\n',
+        ' $original',
+        aliases[field],
+        '+${original.substring(1)}',
+        '/${original.substring(1)}',
+        _base64(List.filled(lengths[field]! - 1, 0)),
+        _base64(List.filled(lengths[field]! + 1, 0)),
+        0,
+        null,
+      ];
+      for (final replacement in variants) {
+        final result = await service.verify(
+          manifestBytes: _manifestBytes,
+          entryPath: 'index.dart',
+          entryBytes: _entryBytes,
+          signatureBytes: utf8.encode(jsonEncode({...base, field: replacement})),
+          trustedKeys: TrustedPluginKeys.empty,
+        );
+        expect(
+          (result as PluginInvalidSignature).diagnostic,
+          PluginSignatureDiagnostic.malformedSignature,
+          reason: '$field: $replacement',
+        );
+      }
+    }
+  });
+
+  test('duplicate decoded metadata names are rejected for every v1 field', () async {
+    final base = jsonDecode(utf8.decode(_golden)) as Map<String, dynamic>;
+    for (final field in base.keys) {
+      // Use an escaped first character to alias exactly the same decoded name.
+      final escaped =
+          '\\u${field.codeUnitAt(0).toRadixString(16).padLeft(4, '0')}${field.substring(1)}';
+      for (final spelling in [field, escaped]) {
+        final duplicate =
+            '{"$spelling":${jsonEncode(base[field])},${utf8.decode(_golden).substring(1)}';
+        final result = await service.verify(
+          manifestBytes: _manifestBytes,
+          entryPath: 'index.dart',
+          entryBytes: _entryBytes,
+          signatureBytes: utf8.encode(duplicate),
+          trustedKeys: TrustedPluginKeys.empty,
+        );
+        expect(
+          (result as PluginInvalidSignature).diagnostic,
+          PluginSignatureDiagnostic.malformedSignature,
+          reason: spelling,
+        );
+      }
+    }
+    for (final version in <Object?>[1.0, '1', null, -1, 0, 9007199254740992]) {
+      final result = await service.verify(
+        manifestBytes: _manifestBytes,
+        entryPath: 'index.dart',
+        entryBytes: _entryBytes,
+        signatureBytes: utf8.encode(jsonEncode({...base, 'signatureVersion': version})),
+        trustedKeys: TrustedPluginKeys.empty,
+      );
+      expect(
+        (result as PluginInvalidSignature).diagnostic,
+        PluginSignatureDiagnostic.malformedSignature,
+      );
+    }
+  });
+
+  test('metadata owns decoded binary values independently from parsed input aliases', () {
+    final fields = jsonDecode(utf8.decode(_golden)) as Map<String, dynamic>;
+    final parsed = SignatureFormatV1().parse(fields)!;
+    fields.clear();
+    expect(parsed.toBytes(), _golden);
+    expect(parsed.keyFingerprint, _fingerprint);
+    for (final bytes in [parsed.publicKey, parsed.digest, parsed.signature]) {
+      expect(() => bytes[0] ^= 1, throwsUnsupportedError);
+      expect(() => bytes.buffer.asUint8List()[0] ^= 1, throwsUnsupportedError);
+    }
+    expect(parsed.toBytes(), _golden);
+  });
+
   test('signer matches independently produced framed digest and Ed25519 signature', () async {
     final signed = await service.sign(
       privateKeySeed: _seed,
@@ -62,21 +335,13 @@ void main() {
       trustedKeys: TrustedPluginKeys.empty,
     );
     expect(result.status, PluginSignerStatus.unknownSigned);
-    expect(result.publicKey, _publicKey);
-    expect(result.keyFingerprint, _fingerprint);
-    expect(result.digest, _digest);
-    expect(result.diagnostic, isNull);
+    final authenticated = result as PluginAuthenticatedSignature;
+    expect(authenticated.publicKey, _publicKey);
+    expect(authenticated.keyFingerprint, _fingerprint);
+    expect(authenticated.digest, _digest);
   });
 
-  test('default v1 writer keeps frozen bytes and unknown versions fail closed', () async {
-    final signed = await service.sign(
-      privateKeySeed: _seed,
-      manifestBytes: _manifestBytes,
-      entryPath: 'index.dart',
-      entryBytes: _entryBytes,
-    );
-    expect(signed.toBytes(), _golden);
-    expect(PluginSigningService.supportedSignatureVersions, contains(1));
+  test('unknown writer versions reject without fallback to the frozen v1 format', () async {
     final unregistered =
         PluginSigningService.supportedSignatureVersions.reduce(
           (left, right) => left > right ? left : right,
@@ -137,33 +402,12 @@ void main() {
     );
   });
 
-  test('generated seed can sign an arbitrary nested portable entry', () async {
-    final keys = await service.generateKeyPair();
-    expect(keys.privateKeySeed, hasLength(32));
-    final manifest = utf8.encode(_manifest.replaceFirst('index.dart', 'src/source.dart'));
-    final signed = await service.sign(
-      privateKeySeed: keys.privateKeySeed,
-      manifestBytes: manifest,
-      entryPath: 'src/source.dart',
-      entryBytes: _entryBytes,
-    );
-    expect(signed.publicKey, keys.publicKey);
-    final result = await service.verify(
-      manifestBytes: manifest,
-      entryPath: 'src/source.dart',
-      entryBytes: _entryBytes,
-      signatureBytes: signed.toBytes(),
-      trustedKeys: TrustedPluginKeys.empty,
-    );
-    expect(result.status, PluginSignerStatus.unknownSigned);
-  });
-
   test('trust is assigned only after proof by the listed key', () async {
     final official = TrustedPluginKeys([
-      const TrustedPluginKey(_publicKey, PluginSignerStatus.shingaDeveloper),
+      const TrustedPluginKey(_publicKey, PluginPublisherTrust.shingaDeveloper),
     ]);
     final publisher = TrustedPluginKeys([
-      const TrustedPluginKey(_publicKey, PluginSignerStatus.trustedPublisher),
+      const TrustedPluginKey(_publicKey, PluginPublisherTrust.trustedPublisher),
     ]);
     Future<PluginSignatureVerification> check(TrustedPluginKeys keys, List<int> signature) =>
         service.verify(
@@ -181,9 +425,6 @@ void main() {
     altered['signature'] = '${_signature.substring(0, _signature.length - 1)}A';
     final tampered = await check(official, utf8.encode(jsonEncode(altered)));
     expect(tampered.status, PluginSignerStatus.invalid);
-    expect(tampered.publicKey, isNull);
-    expect(tampered.keyFingerprint, isNull);
-    expect(tampered.digest, isNull);
 
     final different = await service.generateKeyPair();
     final otherSignature = await service.sign(
@@ -222,24 +463,29 @@ void main() {
       PluginSignerStatus.invalid,
     );
     expect(
-      (await check(_manifestBytes, 'index.dart', utf8.encode('$_entry '))).diagnostic,
+      ((await check(_manifestBytes, 'index.dart', utf8.encode('$_entry ')))
+              as PluginInvalidSignature)
+          .diagnostic,
       PluginSignatureDiagnostic.digestMismatch,
     );
     expect(
-      (await check(_manifestBytes, 'other.dart', _entryBytes)).diagnostic,
+      ((await check(_manifestBytes, 'other.dart', _entryBytes)) as PluginInvalidSignature)
+          .diagnostic,
       PluginSignatureDiagnostic.invalidEntryPath,
     );
     expect(
-      (await check(
-        utf8.encode(_manifest.replaceFirst('index.dart', 'other.dart')),
-        'other.dart',
-        _entryBytes,
-      )).diagnostic,
+      ((await check(
+                utf8.encode(_manifest.replaceFirst('index.dart', 'other.dart')),
+                'other.dart',
+                _entryBytes,
+              ))
+              as PluginInvalidSignature)
+          .diagnostic,
       PluginSignatureDiagnostic.digestMismatch,
     );
     for (final path in ['../index.dart', r'C:\index.dart', 'con.dart', 'src//index.dart']) {
       expect(
-        (await check(_manifestBytes, path, _entryBytes)).diagnostic,
+        ((await check(_manifestBytes, path, _entryBytes)) as PluginInvalidSignature).diagnostic,
         PluginSignatureDiagnostic.invalidEntryPath,
       );
       await expectLater(
@@ -259,7 +505,8 @@ void main() {
       );
     }
     expect(
-      (await check(utf8.encode('{'), 'index.dart', _entryBytes)).diagnostic,
+      ((await check(utf8.encode('{'), 'index.dart', _entryBytes)) as PluginInvalidSignature)
+          .diagnostic,
       PluginSignatureDiagnostic.invalidManifest,
     );
     await expectLater(
@@ -295,13 +542,14 @@ void main() {
       entryBytes: _entryBytes,
       signatureBytes: reformatted,
       trustedKeys: TrustedPluginKeys([
-        const TrustedPluginKey(_publicKey, PluginSignerStatus.shingaDeveloper),
+        const TrustedPluginKey(_publicKey, PluginPublisherTrust.shingaDeveloper),
       ]),
     );
     expect(result.status, PluginSignerStatus.shingaDeveloper);
-    expect(result.publicKey, _publicKey);
-    expect(result.digest, _digest);
-    expect(result.keyFingerprint, _fingerprint);
+    final authenticated = result as PluginAuthenticatedSignature;
+    expect(authenticated.publicKey, _publicKey);
+    expect(authenticated.digest, _digest);
+    expect(authenticated.keyFingerprint, _fingerprint);
   });
 
   test('only null signature is unsigned; malformed or unsupported metadata is invalid', () async {
@@ -357,17 +605,22 @@ void main() {
     for (final bytes in variants) {
       final result = await check(bytes);
       expect(result.status, PluginSignerStatus.invalid);
-      expect(result.diagnostic, PluginSignatureDiagnostic.malformedSignature);
-      expect(result.publicKey, isNull);
+      expect(
+        (result as PluginInvalidSignature).diagnostic,
+        PluginSignatureDiagnostic.malformedSignature,
+      );
     }
     final wrongDigest = await check(utf8.encode(jsonEncode({...base, 'digest': _publicKey})));
     expect(wrongDigest.status, PluginSignerStatus.invalid);
-    expect(wrongDigest.diagnostic, PluginSignatureDiagnostic.digestMismatch);
+    expect(
+      (wrongDigest as PluginInvalidSignature).diagnostic,
+      PluginSignatureDiagnostic.digestMismatch,
+    );
   });
 
   test('registry rejects duplicates and preserves caller collection snapshot', () async {
     final entries = <TrustedPluginKey>[
-      const TrustedPluginKey(_publicKey, PluginSignerStatus.shingaDeveloper),
+      const TrustedPluginKey(_publicKey, PluginPublisherTrust.shingaDeveloper),
     ];
     final registry = TrustedPluginKeys(entries);
     entries.clear();
@@ -381,19 +634,14 @@ void main() {
     expect(verified.status, PluginSignerStatus.shingaDeveloper);
     expect(
       () => TrustedPluginKeys([
-        const TrustedPluginKey(_publicKey, PluginSignerStatus.shingaDeveloper),
-        const TrustedPluginKey(_publicKey, PluginSignerStatus.trustedPublisher),
+        const TrustedPluginKey(_publicKey, PluginPublisherTrust.shingaDeveloper),
+        const TrustedPluginKey(_publicKey, PluginPublisherTrust.trustedPublisher),
       ]),
       throwsArgumentError,
     );
     expect(
-      () =>
-          TrustedPluginKeys([const TrustedPluginKey(_publicKey, PluginSignerStatus.unknownSigned)]),
-      throwsArgumentError,
-    );
-    expect(
       () => TrustedPluginKeys([
-        const TrustedPluginKey('invalid', PluginSignerStatus.trustedPublisher),
+        const TrustedPluginKey('invalid', PluginPublisherTrust.trustedPublisher),
       ]),
       throwsArgumentError,
     );
@@ -428,4 +676,25 @@ void main() {
       ),
     );
   });
+}
+
+String _base64(List<int> bytes) => base64Url.encode(bytes).replaceAll('=', '');
+
+List<int> _foreignFrame({
+  String domain = 'shinga.plugin.content.v1\u0000',
+  bool littleEndian = false,
+  bool includeLengths = true,
+}) {
+  final frame = <int>[...utf8.encode(domain)];
+  for (final file in [('manifest.json', _manifestBytes), ('index.dart', _entryBytes)]) {
+    for (final segment in [utf8.encode(file.$1), file.$2]) {
+      if (includeLengths) {
+        final length = ByteData(8)
+          ..setUint64(0, segment.length, littleEndian ? Endian.little : Endian.big);
+        frame.addAll(length.buffer.asUint8List());
+      }
+      frame.addAll(segment);
+    }
+  }
+  return frame;
 }

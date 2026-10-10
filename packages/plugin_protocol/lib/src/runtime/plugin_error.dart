@@ -4,25 +4,38 @@ import 'package:plugin_protocol/src/runtime/internal/protocol_validation.dart';
 /// Stable public categories for plugin invocation failures.
 enum PluginErrorCategory {
   /// The plugin method failed.
-  pluginException,
+  pluginException('pluginException'),
 
-  /// A value or message violated the versioned wire contract.
-  protocolViolation,
+  /// A value or message violated the external protocol contract.
+  protocolViolation('protocolViolation'),
 
   /// The host rejected a requested operation.
-  hostDenied,
+  hostDenied('hostDenied'),
 
   /// The invocation exceeded an execution time limit.
-  timeout,
+  timeout('timeout'),
 
   /// The invocation exhausted an execution resource limit.
-  executionLimit,
+  executionLimit('executionLimit'),
 
   /// The caller cancelled the invocation.
-  cancelled,
+  cancelled('cancelled'),
 
   /// The runtime adapter failed outside plugin-controlled behavior.
-  engineFailure,
+  engineFailure('engineFailure');
+
+  const PluginErrorCategory(this.id);
+
+  /// The frozen externally visible category ID, independent of Dart names.
+  final String id;
+
+  /// Resolves one category without aliases or unknown-value fallback.
+  static PluginErrorCategory? fromId(String id) {
+    for (final category in values) {
+      if (category.id == id) return category;
+    }
+    return null;
+  }
 }
 
 /// A safe stable error that can cross the plugin boundary.

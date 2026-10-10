@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:isolate';
 
-import 'package:plugin_protocol/plugin_limits.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/src/execution/plugin_host_bridge.dart';
+import 'package:plugin_runtime/src/execution/plugin_host_snapshot.dart';
 
 /// Language-independent services available inside one plugin worker.
 final class PluginWorkerContext {
@@ -13,16 +13,15 @@ final class PluginWorkerContext {
     required this.deadlineEpochMicroseconds,
     required this.supervisorPort,
     required Set<PluginHostOperation> allowedOperations,
-    required Map<String, Object?> snapshot,
-  }) : allowedOperations = Set.unmodifiable(allowedOperations),
-       snapshot = _freezeSnapshot(snapshot) {
+    required this.snapshot,
+  }) : allowedOperations = Set.unmodifiable(allowedOperations) {
     _responses.listen(_onResponse);
     supervisorPort.send(
       PluginWorkerReady(request.invocationId, _responses.sendPort),
     );
   }
 
-  /// The bounded invocation request decoded by the shared worker runtime.
+  /// The bounded invocation request admitted by the shared runtime.
   final PluginInvocationRequest request;
 
   /// The higher-resolution absolute deadline available to adapter controls.
@@ -34,8 +33,8 @@ final class PluginWorkerContext {
   /// Only the native operations in this invocation's selected profile.
   final Set<PluginHostOperation> allowedOperations;
 
-  /// Invocation-local, sendable settings and runtime information.
-  final Map<String, Object?> snapshot;
+  /// Owned invocation-local settings and runtime information.
+  final PluginWorkerEnvironment snapshot;
 
   final ReceivePort _responses = ReceivePort();
   final Map<int, Completer<Object?>> _pending = {};
@@ -48,58 +47,34 @@ final class PluginWorkerContext {
   /// A direct native callback is still subject to supervisor authorization.
   Object? hostCall(String name, Object? payload) {
     if (_closed) return _violation();
-    final operation = PluginHostOperation.fromName(name);
+    final operation = PluginHostOperation.fromId(name);
     if (operation == null || !allowedOperations.contains(operation)) return _violation();
     if (operation == PluginHostOperation.runtimeInfo) {
       if (payload != null) return _violation();
       return {
-        'platform': snapshot['platform'],
-        'locale': snapshot['locale'],
-        'capabilities': snapshot['capabilities'],
+        'platform': snapshot.host.platform,
+        'locale': snapshot.host.locale.value,
+        'capabilities': snapshot.capabilities.toList(growable: false),
       };
     }
     if (operation == PluginHostOperation.settingsGet) {
-      if (payload is! Map<Object?, Object?> ||
-          payload.length != 2 ||
-          payload['id'] is! String ||
-          payload['type'] is! String) {
-        return _violation();
+      if (payload is! Map<Object?, Object?> || payload.length != 2) return _violation();
+      final id = payload['id'];
+      if (id is! String) return _violation();
+      final requestedType = payload['type'];
+      if (requestedType is! String) return _violation();
+      final setting = snapshot.host.settings[id];
+      if (setting == null) return {'code': 'settings.unknown_id'};
+      if (setting.valueKind.requestedType != requestedType) {
+        return {'code': 'settings.invalid_type'};
       }
-      final settings = snapshot['settings']! as Map<Object?, Object?>;
-      final types = settings['types']! as Map<Object?, Object?>;
-      final id = payload['id']! as String;
-      final kind = types[id];
-      if (kind == null) return {'code': 'settings.unknown_id'};
-      final expected = switch (kind) {
-        'text' || 'secret' || 'select' => 'String',
-        'boolean' => 'bool',
-        'number' => 'num',
-        'multiSelect' => 'List<String>',
-        _ => null,
-      };
-      if (expected != payload['type']) return {'code': 'settings.invalid_type'};
-      final values = settings['values']! as Map<Object?, Object?>;
-      return {'value': values[id]};
+      return {'value': setting.value};
     }
     final isLog = operation == PluginHostOperation.loggerWrite;
     if (!isLog && !operation.isStorage) return _violation();
+    PluginHostLog? log;
     if (isLog) {
-      if (_logsSent >= 100 ||
-          payload is! Map<Object?, Object?> ||
-          payload.length != 3 ||
-          payload['level'] is! String ||
-          payload['message'] is! String ||
-          !PluginHostBridgeProtocol.logLevels.contains(payload['level']) ||
-          !PluginHostBridgeProtocol.isMessageFitsUtf8(payload['message']! as String, 2048)) {
-        _droppedLogs++;
-        return null;
-      }
-      try {
-        const BoundedJsonCodec(
-          maxBytes: 8 * 1024,
-          hardMaxBytes: PluginProtocolLimits.maxInputBytes,
-        ).measure(payload);
-      } on PluginProtocolException {
+      if (_logsSent >= 100 || (log = PluginHostLog.fromNative(payload)) == null) {
         _droppedLogs++;
         return null;
       }
@@ -108,15 +83,14 @@ final class PluginWorkerContext {
     if (!isLog && (_pending.length >= 16 || _total >= 256)) return _violation();
     PluginStorageCommand? command;
     if (!isLog) {
-      command = PluginStorageCommand(operation, payload);
-      if (!command.hasValidShape) return _violation();
       try {
-        const BoundedJsonCodec(
-          maxBytes: PluginProtocolLimits.maxInputBytes,
-          hardMaxBytes: PluginProtocolLimits.maxInputBytes,
-        ).measure(payload);
-      } on PluginProtocolException {
-        return _violation('host_call.payload_invalid');
+        command = PluginStorageCommand.fromNative(operation, payload);
+      } on PluginProtocolException catch (error) {
+        return _violation(
+          error.code == 'host_call.protocol_invalid'
+              ? 'host_call.protocol_invalid'
+              : 'host_call.payload_invalid',
+        );
       }
     }
     final id = ++_nextCallId;
@@ -127,7 +101,7 @@ final class PluginWorkerContext {
     }
     supervisorPort.send(
       isLog
-          ? PluginWorkerLog(request.invocationId, id, payload)
+          ? PluginWorkerLog(request.invocationId, id, log!)
           : PluginWorkerCall(request.invocationId, id, command!),
     );
     return completer?.future;
@@ -155,7 +129,10 @@ final class PluginWorkerContext {
       _sendViolation();
       return;
     }
-    completer.complete(response.result);
+    completer.complete(switch (response.result) {
+      PluginStorageSuccess(:final value) => {'value': value},
+      PluginStorageFailure(:final error) => {'code': error.id},
+    });
   }
 
   /// Sends one bounded aggregate of rejected best-effort log entries.
@@ -170,15 +147,3 @@ final class PluginWorkerContext {
     _pending.clear();
   }
 }
-
-Map<String, Object?> _freezeSnapshot(Map<String, Object?> snapshot) => Map.unmodifiable(
-  snapshot.map((key, value) => MapEntry(key, _freezeSnapshotValue(value))),
-);
-
-Object? _freezeSnapshotValue(Object? value) => switch (value) {
-  final Map<Object?, Object?> map => Map<String, Object?>.unmodifiable(
-    map.map((key, item) => MapEntry(key! as String, _freezeSnapshotValue(item))),
-  ),
-  final List<Object?> list => List<Object?>.unmodifiable(list.map(_freezeSnapshotValue)),
-  _ => value,
-};

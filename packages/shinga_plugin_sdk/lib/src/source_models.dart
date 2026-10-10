@@ -61,7 +61,7 @@ final class SourceTitlePreview {
 
 /// Complete provider-owned metadata for one title.
 final class SourceTitleDetails {
-  /// Creates title details after validating collection invariants.
+  /// Captures read-only collections, including every alternative-name list.
   SourceTitleDetails({
     required this.id,
     required this.title,
@@ -82,17 +82,17 @@ final class SourceTitleDetails {
     List<String> authors = const [],
     this.description,
   }) : altNames = _validateAlternativeNames(altNames),
-       genres = _validateUnique(
+       genres = _validateUnique<TitleGenre>(
          genres,
          'genres',
          PluginProtocolLimits.maxCollectionLength,
        ),
-       categories = _validateUnique(
+       categories = _validateUnique<TitleCategory>(
          categories,
          'categories',
          PluginProtocolLimits.maxCollectionLength,
        ),
-       authors = _validateUnique(authors, 'authors', SourceApiV1Limits.maxAuthors) {
+       authors = _validateUnique<String>(authors, 'authors', SourceApiV1Limits.maxAuthors) {
     for (final value in [chapters, views, volumes, favorites, scoredBy]) {
       if (value != null && value < 0) {
         throw ArgumentError.value(value, 'count', 'must not be negative');
@@ -118,7 +118,7 @@ final class SourceTitleDetails {
   /// The canonical title type.
   final TitleType type;
 
-  /// Alternative names grouped by locale.
+  /// Owned read-only alternative names grouped by locale.
   final Map<LocaleTag, List<String>> altNames;
 
   /// Chapter count when supplied by the provider.
@@ -145,13 +145,13 @@ final class SourceTitleDetails {
   /// Publication end time when supplied.
   final DateTime? endedAt;
 
-  /// Canonical genres in provider order.
+  /// Owned read-only canonical genres in provider order.
   final List<TitleGenre> genres;
 
-  /// Canonical categories in provider order.
+  /// Owned read-only canonical categories in provider order.
   final List<TitleCategory> categories;
 
-  /// Author names in provider order.
+  /// Owned read-only author names in provider order.
   final List<String> authors;
 
   /// Localized description when supplied.
@@ -161,28 +161,54 @@ final class SourceTitleDetails {
 /// Semantic meaning of a provider home section.
 enum SourceHomeSectionKind {
   /// Personalized or provider-recommended titles.
-  recommended,
+  recommended('recommended'),
 
   /// Recently added or updated titles.
-  latest,
+  latest('latest'),
 
   /// Provider popularity ordering.
-  popular,
+  popular('popular'),
 
   /// Provider trending ordering.
-  trending,
+  trending('trending'),
 
   /// A provider-specific section not aggregated globally.
-  custom,
+  custom('custom');
+
+  const SourceHomeSectionKind(this.id);
+
+  /// The stable Plugin API identifier.
+  final String id;
+
+  /// Resolves an exact Plugin API identifier.
+  static SourceHomeSectionKind? fromId(String id) {
+    for (final value in values) {
+      if (value.id == id) return value;
+    }
+    return null;
+  }
 }
 
 /// Provider-screen layout for a home section.
 enum SourceHomeSectionLayout {
   /// Horizontal carousel presentation.
-  carousel,
+  carousel('carousel'),
 
   /// Grid presentation.
-  grid,
+  grid('grid');
+
+  const SourceHomeSectionLayout(this.id);
+
+  /// The stable Plugin API identifier.
+  final String id;
+
+  /// Resolves an exact Plugin API identifier.
+  static SourceHomeSectionLayout? fromId(String id) {
+    for (final value in values) {
+      if (value.id == id) return value;
+    }
+    return null;
+  }
 }
 
 /// One ordered section on a provider home screen.
@@ -216,7 +242,7 @@ final class SourceHomeSection {
   /// Provider-screen presentation.
   final SourceHomeSectionLayout layout;
 
-  /// Ordered title previews.
+  /// Owned read-only title previews in provider order.
   final List<SourceTitlePreview> items;
 }
 
@@ -225,17 +251,30 @@ final class SourceHome {
   /// Creates home content with unique section identifiers.
   SourceHome(List<SourceHomeSection> sections) : sections = _validateHomeSections(sections);
 
-  /// Ordered provider sections.
+  /// Owned read-only sections in provider order.
   final List<SourceHomeSection> sections;
 }
 
 /// Direction applied to a provider-local sort.
 enum SourceSortDirection {
   /// Lowest or earliest value first.
-  ascending,
+  ascending('ascending'),
 
   /// Highest or latest value first.
-  descending,
+  descending('descending');
+
+  const SourceSortDirection(this.id);
+
+  /// The stable Plugin API identifier.
+  final String id;
+
+  /// Resolves an exact Plugin API identifier.
+  static SourceSortDirection? fromId(String id) {
+    for (final value in values) {
+      if (value.id == id) return value;
+    }
+    return null;
+  }
 }
 
 /// A provider-local ordering and its supported directions, without defaults.
@@ -245,7 +284,7 @@ final class SortDefinition {
     required this.id,
     required this.label,
     required List<SourceSortDirection> directions,
-  }) : directions = _captureList(directions, 2) {
+  }) : directions = _captureList<SourceSortDirection>(directions, 2) {
     _searchId(id);
     if (this.directions.isEmpty) throw ArgumentError('Sort directions must not be empty.');
     _requireUnique(this.directions, 'directions');
@@ -326,7 +365,7 @@ final class MultiChoiceValue extends SearchValue {
   /// Creates duplicate-free disjoint selections within the combined ceiling.
   factory MultiChoiceValue({List<String> included = const [], List<String> excluded = const []}) {
     final positive = _captureIncluded(included, excluded);
-    final negative = _captureList(
+    final negative = _captureList<String>(
       excluded,
       SourceApiV1Limits.maxChoiceSelections - positive.length,
     );
@@ -418,10 +457,23 @@ final class SourceSearchResult {
 /// Explicit positive matching semantics; negatives always forbid matches.
 enum PositiveMatchMode {
   /// At least one included option must match.
-  any,
+  any('any'),
 
   /// Every included option must match.
-  all,
+  all('all');
+
+  const PositiveMatchMode(this.id);
+
+  /// The stable Plugin API identifier.
+  final String id;
+
+  /// Resolves an exact Plugin API identifier.
+  static PositiveMatchMode? fromId(String id) {
+    for (final value in values) {
+      if (value.id == id) return value;
+    }
+    return null;
+  }
 }
 
 /// Application-owned taxonomy label reference, never a search binding.
@@ -587,7 +639,7 @@ final class SingleChoiceField extends SearchField {
     required super.label,
     required List<ChoiceOption> options,
     this.defaultValue,
-  }) : options = _captureList(options, SourceApiV1Limits.maxChoiceOptions) {
+  }) : options = _captureList<ChoiceOption>(options, SourceApiV1Limits.maxChoiceOptions) {
     _indexOptions(this.options, _optionIds);
     _validateDefault(this);
   }
@@ -613,7 +665,7 @@ final class MultiChoiceField extends SearchField {
     required this.positiveMode,
     this.allowExclusion = false,
     this.defaultValue,
-  }) : options = _captureList(options, SourceApiV1Limits.maxChoiceOptions) {
+  }) : options = _captureList<ChoiceOption>(options, SourceApiV1Limits.maxChoiceOptions) {
     _indexOptions(this.options, _optionIds);
     _validateDefault(this);
   }
@@ -658,10 +710,23 @@ final class RangeField extends SearchField {
 /// The simple disclosure classification of a search section.
 enum SearchSectionKind {
   /// Immediately available fields.
-  basic,
+  basic('basic'),
 
   /// Less commonly used fields.
-  advanced,
+  advanced('advanced');
+
+  const SearchSectionKind(this.id);
+
+  /// The stable Plugin API identifier.
+  final String id;
+
+  /// Resolves an exact Plugin API identifier.
+  static SearchSectionKind? fromId(String id) {
+    for (final value in values) {
+      if (value.id == id) return value;
+    }
+    return null;
+  }
 }
 
 /// One ordered section containing ordered fields.
@@ -672,7 +737,7 @@ final class SearchSection {
     required this.label,
     required this.kind,
     List<SearchField> fields = const [],
-  }) : fields = _captureList(fields, SourceApiV1Limits.maxSearchFields) {
+  }) : fields = _captureList<SearchField>(fields, SourceApiV1Limits.maxSearchFields) {
     _searchId(id);
   }
 
@@ -695,8 +760,8 @@ final class SourceSearchSchema {
   SourceSearchSchema({
     List<SearchSection> sections = const [],
     List<SortDefinition> sorts = const [],
-  }) : sections = _captureList(sections, SourceApiV1Limits.maxSearchSections),
-       sorts = _captureList(sorts, SourceApiV1Limits.maxSearchSorts) {
+  }) : sections = _captureList<SearchSection>(sections, SourceApiV1Limits.maxSearchSections),
+       sorts = _captureList<SortDefinition>(sorts, SourceApiV1Limits.maxSearchSorts) {
     final sectionIds = <String>{};
     for (final section in this.sections) {
       if (!sectionIds.add(section.id)) throw ArgumentError('Duplicate section ID.');
@@ -847,11 +912,9 @@ void _validateRemoteUri(Uri? value, String name) {
 }
 
 List<T> _validateUnique<T>(List<T> values, String name, int maxLength) {
-  if (values.length > maxLength) {
-    throw ArgumentError.value(values.length, name, 'contains too many values');
-  }
-  _requireUnique(values, name);
-  return values;
+  final captured = _captureList<T>(values, maxLength);
+  _requireUnique(captured, name);
+  return captured;
 }
 
 void _requireUnique<T>(Iterable<T> values, String name) {
@@ -862,13 +925,29 @@ void _requireUnique<T>(Iterable<T> values, String name) {
 }
 
 Map<LocaleTag, List<String>> _validateAlternativeNames(Map<LocaleTag, List<String>> values) {
-  if (values.length > SourceApiV1Limits.maxLocales) {
-    throw ArgumentError.value(values.length, 'altNames', 'contains too many locales');
+  final length = values.length;
+  if (length < 0 || length > SourceApiV1Limits.maxLocales) {
+    throw ArgumentError.value(length, 'altNames', 'contains too many locales');
   }
+  final captured = <LocaleTag, List<String>>{};
+  var count = 0;
   for (final entry in values.entries) {
-    _validateUnique(entry.value, 'altNames', SourceApiV1Limits.maxAlternativeNames);
+    if (values.length != length || count++ >= length) {
+      throw ArgumentError('Alternative names changed during capture.');
+    }
+    if (captured.containsKey(entry.key)) {
+      throw ArgumentError('Duplicate alternative-name locale.');
+    }
+    captured[entry.key] = _validateUnique<String>(
+      entry.value,
+      'altNames',
+      SourceApiV1Limits.maxAlternativeNames,
+    );
   }
-  return values;
+  if (values.length != length || count != length) {
+    throw ArgumentError('Alternative names changed during capture.');
+  }
+  return UnmodifiableMapView(captured);
 }
 
 List<SourceTitlePreview> _validatePreviewItems(
@@ -876,19 +955,15 @@ List<SourceTitlePreview> _validatePreviewItems(
   String name,
   int maxLength,
 ) {
-  if (values.length > maxLength) {
-    throw ArgumentError.value(values.length, name, 'contains too many values');
-  }
-  _requireUnique(values.map((preview) => preview.id.value), name);
-  return values;
+  final captured = _captureList<SourceTitlePreview>(values, maxLength);
+  _requireUnique(captured.map((preview) => preview.id.value), name);
+  return captured;
 }
 
 List<SourceHomeSection> _validateHomeSections(List<SourceHomeSection> values) {
-  if (values.length > SourceApiV1Limits.maxHomeSections) {
-    throw ArgumentError.value(values.length, 'sections', 'contains too many values');
-  }
-  _requireUnique(values.map((section) => section.id), 'sections');
-  return values;
+  final captured = _captureList<SourceHomeSection>(values, SourceApiV1Limits.maxHomeSections);
+  _requireUnique(captured.map((section) => section.id), 'sections');
+  return captured;
 }
 
 void _searchId(String id) {
@@ -983,12 +1058,12 @@ List<String> _captureIncluded(List<String> included, List<String> excluded) {
   if (included.length + excluded.length > SourceApiV1Limits.maxChoiceSelections) {
     throw ArgumentError('Too many combined choice selections.');
   }
-  return _captureList(included, SourceApiV1Limits.maxChoiceSelections - excluded.length);
+  return _captureList<String>(included, SourceApiV1Limits.maxChoiceSelections - excluded.length);
 }
 
 Map<String, SearchValue> _captureValues(Map<String, SearchValue> values) {
   final length = values.length;
-  if (length > SourceApiV1Limits.maxSelectedValues) {
+  if (length < 0 || length > SourceApiV1Limits.maxSelectedValues) {
     throw ArgumentError('Too many selected fields.');
   }
   final captured = <String, SearchValue>{};
@@ -1009,7 +1084,7 @@ Map<String, SearchValue> _captureValues(Map<String, SearchValue> values) {
 }
 
 List<SourceTitlePreview> _captureSearchItems(List<SourceTitlePreview> items) {
-  final captured = _captureList(items, SourceApiV1Limits.maxSearchItems);
+  final captured = _captureList<SourceTitlePreview>(items, SourceApiV1Limits.maxSearchItems);
   _requireUnique(captured.map((item) => item.id.value), 'items');
   return captured;
 }

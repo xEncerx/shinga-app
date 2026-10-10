@@ -9,7 +9,7 @@ final class SourceRuntimeInfo {
   /// The execution platform.
   final String platform;
 
-  /// The effective application locale at worker launch.
+  /// The host-selected effective application locale captured after admission.
   final LocaleTag locale;
 
   /// Profile-supported capabilities, not operation grants.

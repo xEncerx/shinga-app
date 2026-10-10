@@ -39,7 +39,9 @@ void main() {
 
   test('quarantined lease recovers only after confirmed physical exit', () async {
     final scheduler = PluginInvocationScheduler(maxConcurrent: 1, maxQueued: 1);
-    final first = (await scheduler.schedule('a')).lease!..quarantine();
+    final first = (await scheduler.schedule('a')).lease!
+      ..quarantine()
+      ..quarantine();
     final queued = scheduler.schedule('b');
     var admitted = false;
     unawaited(queued.then((_) => admitted = true));
@@ -53,7 +55,19 @@ void main() {
     first.releaseConfirmed();
     final second = (await queued).lease!;
     expect(scheduler.quarantined, 0);
+    first
+      ..releaseConfirmed()
+      ..quarantine();
+    expect(scheduler.active, 1);
+    expect(scheduler.quarantined, 0);
+    final third = scheduler.schedule('c');
+    expect(scheduler.queued, 1);
     second.releaseConfirmed();
+    final thirdLease = (await third).lease!;
+    second.releaseConfirmed();
+    expect(scheduler.active, 1);
+    thirdLease.releaseConfirmed();
+    expect(scheduler.active, 0);
   });
 
   test('unconfirmed physical exit retains its permit and queued work', () async {

@@ -44,27 +44,6 @@ final class MemoryPluginPackageReader implements PluginPackageReader {
   }
 
   @override
-  Future<PluginPackageEntry?> stat(String relativePath) async {
-    _validatePath(relativePath);
-    final bytes = _files[relativePath];
-    if (bytes != null) {
-      return PluginPackageEntry(
-        relativePath: relativePath,
-        type: PluginPackageEntryType.file,
-        size: bytes.length,
-      );
-    }
-    if (_directories.contains(relativePath)) {
-      return PluginPackageEntry(
-        relativePath: relativePath,
-        type: PluginPackageEntryType.directory,
-        size: 0,
-      );
-    }
-    return null;
-  }
-
-  @override
   Future<List<int>> readBytes(
     String relativePath, {
     required int maxBytes,

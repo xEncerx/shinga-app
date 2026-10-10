@@ -1,5 +1,7 @@
 import 'dart:collection';
+
 import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
+import 'package:shinga_plugin_sdk/source_api_v1_codec.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -52,6 +54,135 @@ void main() {
     expect(() => SourceSearchResult(items: unreadable), throwsArgumentError);
     expect(unreadable.reads, 0);
   });
+
+  test('completed metadata and home retain nested caller snapshots', () {
+    final locale = LocaleTag.tryParse('en')!;
+    final names = ['Original alternative'];
+    final alternatives = {locale: names};
+    final genres = [TitleGenre.action];
+    final categories = <TitleCategory>[];
+    final authors = ['Original author'];
+    final details = SourceTitleDetails(
+      id: SourceTitleId('owned'),
+      title: _text('Original title'),
+      cover: null,
+      status: TitleStatus.ongoing,
+      type: TitleType.manga,
+      altNames: alternatives,
+      genres: genres,
+      categories: categories,
+      authors: authors,
+    );
+    final preview = SourceTitlePreview(
+      id: SourceTitleId('owned'),
+      title: _text('Original title'),
+      cover: null,
+      status: TitleStatus.ongoing,
+    );
+    final items = [preview];
+    final section = SourceHomeSection(
+      id: 'original-section',
+      title: _text('Original section'),
+      kind: SourceHomeSectionKind.latest,
+      layout: SourceHomeSectionLayout.carousel,
+      items: items,
+    );
+    final sections = [section];
+    final home = SourceHome(sections);
+
+    names[0] = 'Changed alternative';
+    alternatives.clear();
+    genres.clear();
+    categories.add(TitleCategory.values.first);
+    authors[0] = 'Changed author';
+    items.clear();
+    sections.clear();
+
+    expect(details.altNames, {
+      locale: ['Original alternative'],
+    });
+    expect(details.genres, [TitleGenre.action]);
+    expect(details.categories, isEmpty);
+    expect(details.authors, ['Original author']);
+    expect(home.sections.single.id, 'original-section');
+    expect(home.sections.single.items.single.id.value, 'owned');
+    expect(details.altNames.clear, throwsUnsupportedError);
+    expect(() => details.altNames[locale]!.clear(), throwsUnsupportedError);
+    expect(details.genres.clear, throwsUnsupportedError);
+    expect(details.categories.clear, throwsUnsupportedError);
+    expect(details.authors.clear, throwsUnsupportedError);
+    expect(home.sections.clear, throwsUnsupportedError);
+    expect(() => home.sections.single.items.clear(), throwsUnsupportedError);
+  });
+  test('metadata and home reject excessive cardinality before caller accessors', () {
+    final locales = _AlternativeMap(33, const []);
+    final names = _ControlledList<String>(65);
+    final authors = _ControlledList<String>(65);
+    final genres = _ControlledList<TitleGenre>(1001);
+    final categories = _ControlledList<TitleCategory>(1001);
+    final items = _ControlledList<SourceTitlePreview>(101);
+    final sections = _ControlledList<SourceHomeSection>(33);
+    final locale = LocaleTag.tryParse('en')!;
+    for (final construct in <void Function()>[
+      () => _details(altNames: locales),
+      () => _details(altNames: {locale: names}),
+      () => _details(authors: authors),
+      () => _details(genres: genres),
+      () => _details(categories: categories),
+      () => _homeSection(items),
+      () => SourceHome(sections),
+    ]) {
+      expect(construct, throwsArgumentError);
+    }
+    expect(locales.entryReads, 0);
+    expect([
+      names.reads,
+      authors.reads,
+      genres.reads,
+      categories.reads,
+      items.reads,
+      sections.reads,
+    ], everyElement(0));
+  });
+
+  test('deep names reject impossible or changing maps and duplicate locale streams', () {
+    final locale = LocaleTag.tryParse('en')!;
+    final negative = _AlternativeMap(-1, const []);
+    expect(() => _details(altNames: negative), throwsArgumentError);
+    expect(negative.entryReads, 0);
+    final unreadable = _ControlledList<String>(1);
+    final duplicate = _AlternativeMap(2, [
+      MapEntry(locale, ['first']),
+      MapEntry(locale, unreadable),
+    ]);
+    expect(() => _details(altNames: duplicate), throwsArgumentError);
+    expect(unreadable.reads, 0);
+    final changed = _AlternativeMap(1, [
+      MapEntry(locale, ['first']),
+    ], changes: true);
+    expect(() => _details(altNames: changed), throwsArgumentError);
+    final short = _AlternativeMap(2, [
+      MapEntry(locale, ['first']),
+    ]);
+    expect(() => _details(altNames: short), throwsArgumentError);
+    final names = _ControlledList<String>(1, first: 'first', grows: true);
+    expect(() => _details(altNames: {locale: names}), throwsArgumentError);
+    expect(names.reads, 1);
+  });
+
+  test('one-shot metadata getters are not revisited by encoding or exposed reads', () {
+    final locale = LocaleTag.tryParse('en')!;
+    final names = _ControlledList<String>(1, first: 'first');
+    final details = _details(altNames: {locale: names});
+    expect(details.altNames[locale], ['first']);
+    expect(details.altNames[locale], ['first']);
+    expect(SourceApiV1Codec.encodeTitleDetails(details)['altNames'], {
+      'en': ['first'],
+    });
+    expect(names.reads, 1);
+    expect(() => details.altNames[locale]![0] = 'replacement', throwsUnsupportedError);
+    expect(() => details.altNames[locale] = ['replacement'], throwsUnsupportedError);
+  });
 }
 
 LocalizedText _text(String value) {
@@ -98,4 +229,77 @@ final class _UnreadablePreviewList extends ListBase<SourceTitlePreview> {
   void operator []=(int index, SourceTitlePreview value) {
     throw UnsupportedError('immutable fixture');
   }
+}
+
+SourceTitleDetails _details({
+  Map<LocaleTag, List<String>> altNames = const {},
+  List<String> authors = const [],
+  List<TitleGenre> genres = const [],
+  List<TitleCategory> categories = const [],
+}) => SourceTitleDetails(
+  id: SourceTitleId('owned'),
+  title: _text('Title'),
+  cover: null,
+  status: TitleStatus.ongoing,
+  type: TitleType.manga,
+  altNames: altNames,
+  authors: authors,
+  genres: genres,
+  categories: categories,
+);
+
+SourceHomeSection _homeSection(List<SourceTitlePreview> items) => SourceHomeSection(
+  id: 'section',
+  title: _text('Section'),
+  kind: SourceHomeSectionKind.latest,
+  layout: SourceHomeSectionLayout.carousel,
+  items: items,
+);
+
+final class _ControlledList<T> extends ListBase<T> {
+  _ControlledList(this.count, {T? first, this.grows = false}) : _element = first;
+  final int count;
+  final T? _element;
+  final bool grows;
+  int reads = 0;
+  @override
+  int get length => grows && reads > 0 ? count + 1 : count;
+  @override
+  set length(int value) => throw UnsupportedError('fixture');
+  @override
+  T operator [](int index) {
+    reads++;
+    if (reads > 1 || _element == null) throw StateError('Unexpected element access.');
+    return _element as T;
+  }
+
+  @override
+  void operator []=(int index, T value) => throw UnsupportedError('fixture');
+}
+
+final class _AlternativeMap extends MapBase<LocaleTag, List<String>> {
+  _AlternativeMap(this.count, this.stream, {this.changes = false});
+  final int count;
+  final List<MapEntry<LocaleTag, List<String>>> stream;
+  final bool changes;
+  int entryReads = 0;
+  @override
+  int get length => changes && entryReads > 0 ? count + 1 : count;
+  @override
+  Iterable<MapEntry<LocaleTag, List<String>>> get entries {
+    entryReads++;
+    if (count < 0 || count > 32) throw StateError('Unexpected entry access.');
+    return stream;
+  }
+
+  @override
+  Iterable<LocaleTag> get keys => throw StateError('Use the declared entry stream.');
+  @override
+  List<String>? operator [](Object? key) => throw StateError('Unexpected lookup.');
+  @override
+  void operator []=(LocaleTag key, List<String> value) => throw UnsupportedError('fixture');
+  @override
+  void clear() => throw UnsupportedError('fixture');
+  @override
+  List<String>? remove(Object? key) => throw UnsupportedError('fixture');
 }

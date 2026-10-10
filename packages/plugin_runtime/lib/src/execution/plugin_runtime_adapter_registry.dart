@@ -47,6 +47,9 @@ final class PluginRuntimeAdapterRegistry {
   late final Map<String, PluginRuntimeAdapter> _byId;
   late final Map<String, PluginRuntimeAdapter> _byExtension;
 
+  /// The immutable compiled adapter set used during profile linking.
+  Iterable<PluginRuntimeAdapter> get registeredAdapters => _byId.values;
+
   /// Returns the adapter for the exact extension of [entry], or `null`.
   PluginRuntimeAdapter? adapterForEntry(PluginEntryPath entry) {
     return _byExtension[extensionOf(entry)];

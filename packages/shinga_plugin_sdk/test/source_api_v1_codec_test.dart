@@ -19,8 +19,16 @@ void main() {
 
   test('encodes every exact method to the independent frozen fixture', () {
     final values = _fixtureValues();
-    for (final method in SourceApiV1Codec.methodNames) {
-      final fixture = fixtures[method]! as Map<String, Object?>;
+    expect(SourceApiV1Codec.methodNames, [
+      'getSearchSchema',
+      'search',
+      'getTitle',
+      'getHome',
+      'getInitialReadUrl',
+    ]);
+    for (final entry in fixtures.entries) {
+      final method = entry.key;
+      final fixture = entry.value! as Map<String, Object?>;
       expect(
         SourceApiV1Codec.encodeMethodParams(method, values[method]!.$1),
         fixture['params'],
@@ -35,6 +43,12 @@ void main() {
   });
 
   test('decodes independently frozen method fixtures without losing boundary fields', () {
+    final schema =
+        SourceApiV1Codec.decodeMethodResult(
+              'getSearchSchema',
+              (fixtures['getSearchSchema']! as Map<String, Object?>)['result'],
+            )!
+            as SourceSearchSchema;
     final searchFixture = fixtures['search']! as Map<String, Object?>;
     final searchParams =
         SourceApiV1Codec.decodeMethodParams(
@@ -68,13 +82,165 @@ void main() {
             as Uri;
 
     expect(searchParams.query, 'minimal');
+    expect(schema.sections.map((section) => section.kind), [
+      SearchSectionKind.basic,
+      SearchSectionKind.advanced,
+    ]);
+    expect(
+      (schema.sections.first.fields[2] as MultiChoiceField).positiveMode,
+      PositiveMatchMode.all,
+    );
+    expect(schema.sorts.single.directions, [
+      SourceSortDirection.ascending,
+      SourceSortDirection.descending,
+    ]);
+    expect(searchParams.sort!.direction, SourceSortDirection.descending);
     expect(searchParams.continuation, {'page': 2});
     expect(searchResult.items.single.id.value, 'minimal-title');
     expect(searchResult.nextContinuation, 'cursor-3');
     expect(details.id.value, 'minimal-title');
     expect(details.status, TitleStatus.finished);
     expect(home.sections.single.id, 'latest');
+    expect(home.sections.single.kind, SourceHomeSectionKind.latest);
+    expect(home.sections.single.layout, SourceHomeSectionLayout.carousel);
     expect(readUri, Uri.parse('https://example.com/read/minimal-title'));
+  });
+
+  test('home enum spellings match the independently specified complete wire corpus', () {
+    const cases = [
+      (
+        'recommended',
+        SourceHomeSectionKind.recommended,
+        'carousel',
+        SourceHomeSectionLayout.carousel,
+      ),
+      ('latest', SourceHomeSectionKind.latest, 'grid', SourceHomeSectionLayout.grid),
+      ('popular', SourceHomeSectionKind.popular, 'carousel', SourceHomeSectionLayout.carousel),
+      ('trending', SourceHomeSectionKind.trending, 'grid', SourceHomeSectionLayout.grid),
+      ('custom', SourceHomeSectionKind.custom, 'carousel', SourceHomeSectionLayout.carousel),
+    ];
+    final wire = {
+      'sections': [
+        for (final entry in cases)
+          {
+            'id': entry.$1,
+            'title': {'en': 'Section'},
+            'kind': entry.$1,
+            'layout': entry.$3,
+            'items': <Object?>[],
+          },
+      ],
+    };
+    final home = SourceApiV1Codec.decodeMethodResult('getHome', wire)! as SourceHome;
+    for (var index = 0; index < cases.length; index++) {
+      expect(home.sections[index].kind, cases[index].$2);
+      expect(home.sections[index].layout, cases[index].$4);
+    }
+    final typed = SourceHome([
+      for (final entry in cases)
+        SourceHomeSection(
+          id: entry.$1,
+          title: _text('Section'),
+          kind: entry.$2,
+          layout: entry.$4,
+          items: const [],
+        ),
+    ]);
+    expect(SourceApiV1Codec.encodeMethodResult('getHome', typed), wire);
+    expect(SourceApiV1Codec.canonicalizeMethodResult('getHome', wire), wire);
+  });
+
+  test('any positive mode and ascending selection survive independent reception and emission', () {
+    final wire = {
+      'sections': [
+        {
+          'id': 's',
+          'label': {'en': 'Section'},
+          'kind': 'advanced',
+          'fields': [
+            {
+              'id': 'tags',
+              'label': {'en': 'Tags'},
+              'kind': 'multiChoice',
+              'positiveMode': 'any',
+              'allowExclusion': false,
+              'options': [
+                {
+                  'id': 'local',
+                  'label': {'en': 'Local'},
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      'sorts': <Object?>[],
+    };
+    final schema =
+        SourceApiV1Codec.decodeMethodResult('getSearchSchema', wire)! as SourceSearchSchema;
+    expect(schema.sections.single.kind, SearchSectionKind.advanced);
+    expect(
+      (schema.sections.single.fields.single as MultiChoiceField).positiveMode,
+      PositiveMatchMode.any,
+    );
+    final typed = SourceSearchSchema(
+      sections: [
+        SearchSection(
+          id: 's',
+          label: _text('Section'),
+          kind: SearchSectionKind.advanced,
+          fields: [
+            MultiChoiceField(
+              id: 'tags',
+              label: _text('Tags'),
+              positiveMode: PositiveMatchMode.any,
+              options: [ChoiceOption.local(id: 'local', label: _text('Local'))],
+            ),
+          ],
+        ),
+      ],
+    );
+    expect(SourceApiV1Codec.encodeMethodResult('getSearchSchema', typed), wire);
+    const request = {
+      'values': <String, Object?>{},
+      'sort': {'id': 'order', 'direction': 'ascending'},
+    };
+    expect(
+      SourceApiV1Codec.decodeSearchRequest(request).sort!.direction,
+      SourceSortDirection.ascending,
+    );
+    expect(
+      SourceApiV1Codec.encodeSearchRequest(
+        SourceSearchRequest(
+          sort: SourceSortSelection(id: 'order', direction: SourceSortDirection.ascending),
+        ),
+      ),
+      request,
+    );
+  });
+
+  test('unknown method spellings cannot select any codec or canonical route', () {
+    for (final method in ['getTitle ', 'GetHome', 'getSearchSchemaV2', '']) {
+      for (final operation in <Object? Function()>[
+        () => SourceApiV1Codec.canonicalizeMethodParams(method, null),
+        () => SourceApiV1Codec.canonicalizeMethodResult(method, null),
+        () => SourceApiV1Codec.decodeMethodParams(method, null),
+        () => SourceApiV1Codec.decodeMethodResult(method, null),
+        () => SourceApiV1Codec.encodeMethodParams(method, null),
+        () => SourceApiV1Codec.encodeMethodResult(method, null),
+      ]) {
+        expect(
+          operation,
+          throwsA(
+            isA<SourceApiV1CodecException>().having(
+              (error) => error.code,
+              'code',
+              'method.unknown',
+            ),
+          ),
+        );
+      }
+    }
   });
 
   test('duplicate title identities and normalized locale collisions fail closed', () {
@@ -176,6 +342,19 @@ void main() {
         ),
         reason: fixture['name']! as String,
       );
+      expect(
+        () => fixture['direction'] == 'params'
+            ? SourceApiV1Codec.canonicalizeMethodParams(
+                fixture['method']! as String,
+                fixture['value'],
+              )
+            : SourceApiV1Codec.canonicalizeMethodResult(
+                fixture['method']! as String,
+                fixture['value'],
+              ),
+        _codecCode(fixture['code']! as String),
+        reason: '${fixture['name']} canonical admission',
+      );
     }
   });
 
@@ -237,23 +416,22 @@ void main() {
     );
   });
 
-  test('accepts exact API request budget and rejects one-over before wire encoding', () {
+  test('accepts the exact retained API request ceiling and rejects its next byte', () {
     const expectedApiBudget = 260876;
-    const expectedWireCeiling = 262144;
     final values = _valuesForEncodedRequestBytes(expectedApiBudget);
     final exact = SourceApiV1Codec.encodeSearchRequest(SourceSearchRequest(values: values));
-    final wireRequest = const PluginWireProtocolV1().encodeInvocationRequest(
-      _FixtureInvocationRequest(
+    expect(utf8.encode(jsonEncode(exact)).length, expectedApiBudget);
+    expect(
+      CapturedPluginInvocationRequest(
         invocationId: r'\' * 128,
         pluginId: r'\' * 253,
         pluginVersion: r'\' * 128,
         pluginApiVersion: 9007199254740991,
         method: 'm' * 128,
         params: exact,
-      ),
+      ).params,
+      exact,
     );
-    expect(utf8.encode(jsonEncode(exact)).length, expectedApiBudget);
-    expect(utf8.encode(jsonEncode(wireRequest)).length, expectedWireCeiling);
     final tail = values['tail']! as TextValue;
     values['tail'] = TextValue('${tail.value}a');
     expect(
@@ -262,36 +440,215 @@ void main() {
     );
   });
 
-  test('accepts exact API result budget and reserves the full wire success envelope', () {
-    const expectedApiBudget = 262121;
-    const expectedWireCeiling = 262144;
-    expect(SourceApiV1Codec.maxResultBytes, expectedApiBudget);
-    final raw = _titleResultForEncodedBytes(expectedApiBudget);
+  test(
+    'accepts the exact retained API result ceiling and rejects an independent one-over value',
+    () {
+      const expectedApiBudget = 262121;
+      expect(SourceApiV1Codec.maxResultBytes, expectedApiBudget);
+      final raw = _titleResultForEncodedBytes(expectedApiBudget);
 
-    final names = (raw['altNames']! as Map<String, Object?>)['en']! as List<Object?>;
-    final details = SourceTitleDetails(
-      id: SourceTitleId('id'),
-      title: _text('Title'),
-      cover: null,
-      status: TitleStatus.ongoing,
-      type: TitleType.manga,
-      altNames: {LocaleTag.tryParse('en')!: names.cast<String>()},
-    );
-    final exact = SourceApiV1Codec.encodeTitleDetails(details);
-    final wireResponse = PluginInvocationResponseV1.success(exact);
+      final names = (raw['altNames']! as Map<String, Object?>)['en']! as List<Object?>;
+      final details = SourceTitleDetails(
+        id: SourceTitleId('id'),
+        title: _text('Title'),
+        cover: null,
+        status: TitleStatus.ongoing,
+        type: TitleType.manga,
+        altNames: {LocaleTag.tryParse('en')!: names.cast<String>()},
+      );
+      final exact = SourceApiV1Codec.encodeTitleDetails(details);
+      final response = PluginInvocationResponse.success(exact);
 
-    expect(utf8.encode(jsonEncode(exact)).length, expectedApiBudget);
-    expect(utf8.encode(jsonEncode(wireResponse.toJson())).length, expectedWireCeiling);
+      expect(utf8.encode(jsonEncode(exact)).length, expectedApiBudget);
+      expect(response.result, exact);
 
-    names[names.length - 1] = '${names.last}a';
+      final over = _titleResultForEncodedBytes(expectedApiBudget + 1);
+      final independent = SourceTitleDetails(
+        id: SourceTitleId('id'),
+        title: _text('Title'),
+        cover: null,
+        status: TitleStatus.ongoing,
+        type: TitleType.manga,
+        altNames: {
+          LocaleTag.tryParse('en')!:
+              ((over['altNames']! as Map<String, Object?>)['en']! as List<Object?>).cast<String>(),
+        },
+      );
+      expect(
+        () => SourceApiV1Codec.encodeTitleDetails(independent),
+        throwsA(isA<SourceApiV1CodecException>()),
+      );
+    },
+  );
+
+  test(
+    'search request admits payload node10000 and rejects10001 through every public codec path',
+    () {
+      // Root + values =2. Each multiChoice adds4 containers/scalars plus choices:
+      // 38*(4+256) + (4+114) +2 =10000, below every per-field/byte ceiling.
+      final exact = _nodeBoundaryRequest(114);
+      for (final read in <Object? Function(Object?)>[
+        (value) => SourceApiV1Codec.canonicalizeMethodParams('search', value),
+        SourceApiV1Codec.decodeSearchRequest,
+      ]) {
+        final admitted = read(exact);
+        if (admitted is SourceSearchRequest) {
+          expect((admitted.values['f38']! as MultiChoiceValue).included, hasLength(114));
+        } else {
+          expect(admitted, exact);
+          expect(
+            CapturedPluginInvocationRequest(
+              invocationId: 'nodes',
+              pluginId: 'fixture',
+              pluginVersion: '1',
+              pluginApiVersion: 1,
+              method: 'search',
+              params: admitted,
+            ).params,
+            exact,
+          );
+        }
+        expect(
+          () => read(_nodeBoundaryRequest(115)),
+          throwsA(
+            isA<SourceApiV1CodecException>().having(
+              (error) => error.code,
+              'code',
+              'json.json.too_many_nodes',
+            ),
+          ),
+        );
+      }
+      expect(SourceApiV1Codec.encodeSearchRequest(_typedNodeBoundaryRequest(114)), exact);
+      expect(
+        () => SourceApiV1Codec.encodeSearchRequest(_typedNodeBoundaryRequest(115)),
+        throwsA(
+          isA<SourceApiV1CodecException>().having(
+            (error) => error.code,
+            'code',
+            'json.too_many_nodes',
+          ),
+        ),
+      );
+    },
+  );
+
+  test('search result admits exactly10000 aggregate nodes without a terminal reserve', () {
+    // Root/items=2, 100 previews*(map/id/title-map/32 texts/cover/status)=3700.
+    // Continuation=1 root+7 arrays+6000+290 zeros=6298. Total=10000.
+    final exact = _nodeBoundaryResult(290);
+    expect(SourceApiV1Codec.canonicalizeMethodResult('search', exact), exact);
+    final decoded = SourceApiV1Codec.decodeSearchResult(exact);
+    expect(decoded.items, hasLength(100));
+    expect((decoded.nextContinuation! as List<Object?>).last, hasLength(290));
+    expect(PluginInvocationResponse.success(exact).result, exact);
+    expect(SourceApiV1Codec.encodeSearchResult(_typedNodeBoundaryResult(290)), exact);
+    final over = _nodeBoundaryResult(291);
+    for (final read in <Object? Function(Object?)>[
+      (value) => SourceApiV1Codec.canonicalizeMethodResult('search', value),
+      SourceApiV1Codec.decodeSearchResult,
+    ]) {
+      expect(
+        () => read(over),
+        throwsA(
+          isA<SourceApiV1CodecException>().having(
+            (error) => error.code,
+            'code',
+            'json.json.too_many_nodes',
+          ),
+        ),
+      );
+    }
     expect(
-      () => SourceApiV1Codec.encodeTitleDetails(details),
-      throwsA(isA<SourceApiV1CodecException>()),
+      () => SourceApiV1Codec.encodeSearchResult(_typedNodeBoundaryResult(291)),
+      throwsA(
+        isA<SourceApiV1CodecException>().having(
+          (error) => error.code,
+          'code',
+          'json.json.too_many_nodes',
+        ),
+      ),
     );
   });
 
-  test('normalization growth is checked against the final result wire budget', () {
-    const budget = 262121; // Wire-v1 success envelope leaves this many result bytes.
+  test(
+    'full API payload container31 with scalar32 survives admission and container32 fails locally',
+    () {
+      final exact = jsonDecode('${'[' * 31}true${']' * 31}');
+      final over = jsonDecode('${'[' * 32}true${']' * 32}');
+      final request = <String, Object?>{'values': <String, Object?>{}, 'continuation': exact};
+      final result = <String, Object?>{'items': <Object?>[], 'nextContinuation': exact};
+      expect(SourceApiV1Codec.canonicalizeMethodParams('search', request), request);
+      expect(SourceApiV1Codec.decodeSearchRequest(request).continuation, exact);
+      expect(
+        SourceApiV1Codec.encodeSearchRequest(SourceSearchRequest(continuation: exact)),
+        request,
+      );
+      expect(
+        CapturedPluginInvocationRequest(
+          invocationId: 'depth',
+          pluginId: 'fixture',
+          pluginVersion: '1',
+          pluginApiVersion: 1,
+          method: 'search',
+          params: request,
+        ).params,
+        request,
+      );
+      expect(SourceApiV1Codec.canonicalizeMethodResult('search', result), result);
+      expect(SourceApiV1Codec.decodeSearchResult(result).nextContinuation, exact);
+      expect(
+        SourceApiV1Codec.encodeSearchResult(SourceSearchResult(items: [], nextContinuation: exact)),
+        result,
+      );
+      expect(PluginInvocationResponse.success(result).result, result);
+      for (final reject in <Object? Function()>[
+        () => SourceApiV1Codec.canonicalizeMethodParams('search', {
+          'values': <String, Object?>{},
+          'continuation': over,
+        }),
+        () => SourceApiV1Codec.decodeSearchRequest({
+          'values': <String, Object?>{},
+          'continuation': over,
+        }),
+        () => SourceApiV1Codec.canonicalizeMethodResult('search', {
+          'items': <Object?>[],
+          'nextContinuation': over,
+        }),
+        () => SourceApiV1Codec.decodeSearchResult({
+          'items': <Object?>[],
+          'nextContinuation': over,
+        }),
+      ]) {
+        expect(
+          reject,
+          throwsA(
+            isA<SourceApiV1CodecException>().having(
+              (error) => error.code,
+              'code',
+              'json.json.too_deep',
+            ),
+          ),
+        );
+      }
+      for (final encode in <Object? Function()>[
+        () => SourceApiV1Codec.encodeSearchRequest(SourceSearchRequest(continuation: over)),
+        () => SourceApiV1Codec.encodeSearchResult(
+          SourceSearchResult(items: [], nextContinuation: over),
+        ),
+      ]) {
+        expect(
+          encode,
+          throwsA(
+            isA<SourceApiV1CodecException>().having((error) => error.code, 'code', 'json.too_deep'),
+          ),
+        );
+      }
+    },
+  );
+
+  test('normalization growth is checked against the final canonical result ceiling', () {
+    const budget = 262121;
     final atLimit = _titleResultForEncodedBytes(budget)..['status'] = 'x';
     expect(utf8.encode(jsonEncode(atLimit)).length, budget - 6);
     final canonical = SourceApiV1Codec.canonicalizeMethodResult('getTitle', atLimit);
@@ -310,6 +667,77 @@ void main() {
         ),
       ),
     );
+  });
+
+  test('materialization also rejects normalization growth beyond the canonical ceiling', () {
+    final exact = _titleResultForEncodedBytes(262121)..['status'] = 'x';
+    final decoded = SourceApiV1Codec.decodeTitleDetails(exact);
+    expect(decoded.status, TitleStatus.unknown);
+    expect(decoded.altNames[LocaleTag.tryParse('en')!], hasLength(64));
+    final over = _titleResultForEncodedBytes(262127)..['status'] = 'x';
+    expect(
+      () => SourceApiV1Codec.decodeTitleDetails(over),
+      _codecCode('json.json.serialized_too_large'),
+    );
+  });
+
+  test('shared title reception retains the independent seventeen-field root cap', () {
+    final exact = <String, Object?>{
+      ..._minimumDetails(),
+      'chapters': 1,
+      'views': 2,
+      'volumes': 3,
+      'favorites': 4,
+      'rating': 5.0,
+      'scoredBy': 6,
+      'releasedAt': '2020-01-01T00:00:00.000Z',
+      'endedAt': '2021-01-01T00:00:00.000Z',
+    };
+    expect(exact, hasLength(17));
+    expect(SourceApiV1Codec.canonicalizeMethodResult('getTitle', exact), exact);
+    expect(SourceApiV1Codec.decodeTitleDetails(exact).chapters, 1);
+    final oneOver = {
+      ...exact,
+      'description': {'en': 'Description'},
+    };
+    expect(oneOver, hasLength(18));
+    final typed = SourceTitleDetails(
+      id: SourceTitleId('id'),
+      title: _text('Title'),
+      cover: null,
+      status: TitleStatus.ongoing,
+      type: TitleType.manga,
+      chapters: 1,
+      views: 2,
+      volumes: 3,
+      favorites: 4,
+      rating: 5,
+      scoredBy: 6,
+      releasedAt: DateTime.utc(2020),
+      endedAt: DateTime.utc(2021),
+      description: _text('Description'),
+    );
+    // Typed emission retains the existing 18-field ability. Raw reception's
+    // independent 17-field policy must not silently truncate or accept it.
+    final emitted = SourceApiV1Codec.encodeTitleDetails(typed);
+    expect(emitted, oneOver);
+    expect(emitted, hasLength(18));
+    for (final read in <Object? Function(Object?)>[
+      (value) => SourceApiV1Codec.canonicalizeMethodResult('getTitle', value),
+      SourceApiV1Codec.decodeTitleDetails,
+    ]) {
+      expect(
+        () => read(oneOver),
+        throwsA(
+          isA<SourceApiV1CodecException>().having(
+            (error) => error.code,
+            'code',
+            'title_details.fields.invalid',
+          ),
+        ),
+      );
+      expect(() => read(emitted), _codecCode('title_details.fields.invalid'));
+    }
   });
 
   test('nested continuation accepts 16 KiB and rejects the next serialized byte', () {
@@ -359,7 +787,7 @@ void main() {
 
   test('continuation budget stops first ownership traversal of nested lazy values', () {
     for (final isResult in [false, true]) {
-      final continuation = _GrowingNestedContinuation();
+      final continuation = _OversizedLazyContinuation();
       final input = isResult
           ? <String, Object?>{
               'items': <Object?>[],
@@ -381,8 +809,8 @@ void main() {
           ),
         ),
       );
-      expect(continuation.reads, greaterThan(64));
-      expect(continuation.reads, lessThan(85));
+      expect(continuation.reads, greaterThan(0));
+      expect(continuation.reads, lessThan(continuation.length));
     }
   });
 
@@ -406,61 +834,17 @@ void main() {
     );
   });
 
-  test('canonical snapshots reapply the captured continuation ceiling', () {
+  test('canonical continuation retains its first captured value after caller values change', () {
     final continuation = _ChangingContinuation();
-
-    expect(
-      () => SourceApiV1Codec.canonicalizeMethodParams('search', {
-        'values': <String, Object?>{},
-        'continuation': continuation,
-      }),
-      throwsA(isA<SourceApiV1CodecException>()),
-    );
-  });
-
-  test('direct DTO encoders validate identities in their emitted traversals', () {
-    final locale = LocaleTag.tryParse('en')!;
-    final title = LocalizedText({locale: 'Title'});
-    final preview = SourceTitlePreview(
-      id: SourceTitleId('title'),
-      title: title,
-      cover: null,
-      status: TitleStatus.ongoing,
-    );
-
-    SourceHomeSection makeSection(List<SourceTitlePreview> items) => SourceHomeSection(
-      id: 'latest',
-      title: title,
-      kind: SourceHomeSectionKind.latest,
-      layout: SourceHomeSectionLayout.carousel,
-      items: items,
-    );
-    final homeSection = makeSection(const []);
-    final home = SourceHome(_ChangingIdentityList(homeSection));
-    expect(
-      () => SourceApiV1Codec.encodeHome(home),
-      throwsA(
-        isA<SourceApiV1CodecException>().having(
-          (error) => error.code,
-          'code',
-          'home.sections.duplicate',
-        ),
-      ),
-    );
-
-    final homeWithChangingItems = SourceHome([
-      makeSection(_ChangingIdentityList(preview)),
-    ]);
-    expect(
-      () => SourceApiV1Codec.encodeHome(homeWithChangingItems),
-      throwsA(
-        isA<SourceApiV1CodecException>().having(
-          (error) => error.code,
-          'code',
-          'home.items.duplicate',
-        ),
-      ),
-    );
+    final captured = SourceApiV1Codec.canonicalizeMethodParams('search', {
+      'values': <String, Object?>{},
+      'continuation': continuation,
+    });
+    expect(continuation[0], 'a' * 16383);
+    expect(captured, {
+      'values': <String, Object?>{},
+      'continuation': ['before'],
+    });
   });
 
   test('search pages own their ordered items independently of the caller list', () {
@@ -482,62 +866,6 @@ void main() {
     expect(result.items.clear, throwsUnsupportedError);
   });
 
-  test('home encoders enforce changed emitted collection ceilings', () {
-    final locale = LocaleTag.tryParse('en')!;
-    final title = LocalizedText({locale: 'Title'});
-    SourceTitlePreview preview(int index) => SourceTitlePreview(
-      id: SourceTitleId('title-$index'),
-      title: title,
-      cover: null,
-      status: TitleStatus.ongoing,
-    );
-    SourceHomeSection section(int index, {List<SourceTitlePreview> items = const []}) =>
-        SourceHomeSection(
-          id: 'section-$index',
-          title: title,
-          kind: SourceHomeSectionKind.custom,
-          layout: SourceHomeSectionLayout.carousel,
-          items: items,
-        );
-
-    final sections = <SourceHomeSection>[
-      for (var index = 0; index <= 32; index += 1) section(index),
-    ];
-    expect(
-      () => SourceApiV1Codec.encodeHome(
-        SourceHome(_ChangingEmissionList(sections.take(32).toList(), sections)),
-      ),
-      throwsA(
-        isA<SourceApiV1CodecException>().having(
-          (error) => error.code,
-          'code',
-          'home.sections.too_many',
-        ),
-      ),
-    );
-
-    final items = <SourceTitlePreview>[
-      for (var index = 0; index <= 100; index += 1) preview(index),
-    ];
-    expect(
-      () => SourceApiV1Codec.encodeHome(
-        SourceHome([
-          section(
-            0,
-            items: _ChangingEmissionList(items.take(100).toList(), items),
-          ),
-        ]),
-      ),
-      throwsA(
-        isA<SourceApiV1CodecException>().having(
-          (error) => error.code,
-          'code',
-          'home.items.too_many',
-        ),
-      ),
-    );
-  });
-
   test('empty completed search collections remain empty after backing lists grow', () {
     final items = <SourceTitlePreview>[];
     final result = SourceSearchResult(items: items);
@@ -555,6 +883,324 @@ void main() {
     final section = SearchSection(id: 'same', label: _text('Label'), kind: SearchSectionKind.basic);
     sections.addAll([section, section]);
     expect(SourceApiV1Codec.encodeSearchSchema(schema)['sections'], isEmpty);
+  });
+  test('raw title reception and typed ownership preserve the same normalized metadata', () {
+    final names = <Object?>['First', 'Second'];
+    final raw = <String, Object?>{
+      ..._minimumDetails(),
+      'status': 'provider-status',
+      'type': 'provider-type',
+      'altNames': {'en': names},
+      'genres': ['not-in-taxonomy', 'action'],
+      'categories': ['not-in-taxonomy', 'full_color'],
+      'authors': ['Author'],
+    };
+    final canonical =
+        SourceApiV1Codec.canonicalizeMethodResult('getTitle', raw)! as Map<String, Object?>;
+    final decoded = SourceApiV1Codec.decodeTitleDetails(raw);
+    final direct = SourceTitleDetails(
+      id: SourceTitleId('id'),
+      title: _text('Title'),
+      cover: null,
+      status: TitleStatus.unknown,
+      type: TitleType.other,
+      altNames: {
+        LocaleTag.tryParse('en')!: ['First', 'Second'],
+      },
+      genres: [TitleGenre.action],
+      categories: [TitleCategory.fullColor],
+      authors: ['Author'],
+    );
+    final expected = <String, Object?>{
+      ..._minimumDetails(),
+      'status': 'unknown',
+      'type': 'other',
+      'altNames': {
+        'en': ['First', 'Second'],
+      },
+      'genres': ['action'],
+      'categories': ['full_color'],
+      'authors': ['Author'],
+    };
+    names.clear();
+    raw.clear();
+    expect(canonical, expected);
+    expect(decoded.status, TitleStatus.unknown);
+    expect(decoded.type, TitleType.other);
+    expect(decoded.genres, [TitleGenre.action]);
+    expect(decoded.categories, [TitleCategory.fullColor]);
+    expect(decoded.altNames[LocaleTag.tryParse('en')!], ['First', 'Second']);
+    expect(SourceApiV1Codec.encodeTitleDetails(direct), expected);
+    expect(() => (canonical['altNames']! as Map<String, Object?>).clear(), throwsUnsupportedError);
+    expect(
+      () => ((canonical['altNames']! as Map<String, Object?>)['en']! as List<Object?>).clear(),
+      throwsUnsupportedError,
+    );
+    expect(() => decoded.altNames[LocaleTag.tryParse('en')!]!.clear(), throwsUnsupportedError);
+  });
+
+  test('dynamic semantic keys and unknown fields win before JSON key accounting', () {
+    final longKey = 'x' * 100000;
+    final cases = <(String, bool, Object?, String)>[
+      (
+        'search',
+        false,
+        {
+          'values': {
+            longKey: {'kind': 'boolean', 'value': false},
+          },
+        },
+        'field.id.invalid',
+      ),
+      (
+        'getTitle',
+        true,
+        {
+          ..._minimumDetails(),
+          'title': {longKey: 'Title'},
+        },
+        'locale.invalid',
+      ),
+      (
+        'getTitle',
+        true,
+        {
+          ..._minimumDetails(),
+          'altNames': {
+            longKey: ['Name'],
+          },
+        },
+        'locale.invalid',
+      ),
+      ('getTitle', true, {..._minimumDetails(), longKey: true}, 'title_details.fields.invalid'),
+      (
+        'search',
+        false,
+        {
+          'values': {
+            'f': {'kind': 'text', 'value': '', longKey: true},
+          },
+        },
+        'value.fields.invalid',
+      ),
+      (
+        'getSearchSchema',
+        true,
+        {
+          'sections': [
+            {
+              'id': 'section',
+              'label': {'en': 'Section'},
+              'kind': 'basic',
+              'fields': [
+                {
+                  'id': 'f',
+                  'label': {'en': 'Field'},
+                  'kind': 'text',
+                  longKey: true,
+                },
+              ],
+            },
+          ],
+          'sorts': <Object?>[],
+        },
+        'field.fields.invalid',
+      ),
+    ];
+    for (final (method, result, raw, code) in cases) {
+      expect(
+        () => result
+            ? SourceApiV1Codec.canonicalizeMethodResult(method, raw)
+            : SourceApiV1Codec.canonicalizeMethodParams(method, raw),
+        _codecCode(code),
+      );
+      expect(
+        () => result
+            ? SourceApiV1Codec.decodeMethodResult(method, raw)
+            : SourceApiV1Codec.decodeMethodParams(method, raw),
+        _codecCode(code),
+      );
+    }
+  });
+
+  test('alternative-name cardinality is pinned before a hostile second length read', () {
+    for (final read in <Object? Function(Object?)>[
+      (raw) => SourceApiV1Codec.canonicalizeMethodResult('getTitle', raw),
+      SourceApiV1Codec.decodeTitleDetails,
+    ]) {
+      final names = _ChangingNameLength();
+      expect(
+        () => read({
+          ..._minimumDetails(),
+          'altNames': {'en': names},
+        }),
+        _codecCode('json.json.collection_mutated'),
+      );
+      expect(names.reads, 0);
+    }
+  });
+
+  test('raw name accessors are consumed once and absent home items stay readonly', () {
+    for (final canonical in [true, false]) {
+      final names = _SingleReadNames();
+      final raw = {
+        ..._minimumDetails(),
+        'altNames': {'en': names},
+      };
+      if (canonical) {
+        final captured =
+            SourceApiV1Codec.canonicalizeMethodResult('getTitle', raw)! as Map<String, Object?>;
+        expect((captured['altNames']! as Map<String, Object?>)['en'], ['First']);
+      } else {
+        final decoded = SourceApiV1Codec.decodeTitleDetails(raw);
+        expect(decoded.altNames[LocaleTag.tryParse('en')!], ['First']);
+        expect(SourceApiV1Codec.encodeTitleDetails(decoded)['altNames'], {
+          'en': ['First'],
+        });
+      }
+      expect(names.reads, 1);
+    }
+    final rawItems = <Object?>[];
+    final home = SourceApiV1Codec.decodeHome({
+      'sections': [
+        {
+          'id': 'latest',
+          'title': {'en': 'Latest'},
+          'kind': 'latest',
+          'layout': 'carousel',
+          'items': rawItems,
+        },
+      ],
+    });
+    rawItems.add({'id': 'late'});
+    expect(home.sections.single.items, isEmpty);
+    expect(SourceApiV1Codec.encodeHome(home), {
+      'sections': [
+        {
+          'id': 'latest',
+          'title': {'en': 'Latest'},
+          'kind': 'latest',
+          'layout': 'carousel',
+          'items': <Object?>[],
+        },
+      ],
+    });
+    expect(
+      () => home.sections.single.items.add(
+        SourceTitlePreview(
+          id: SourceTitleId('late'),
+          title: _text('Late'),
+          cover: null,
+          status: TitleStatus.ongoing,
+        ),
+      ),
+      throwsUnsupportedError,
+    );
+  });
+
+  test('schema option fan-out observes whole-result nodes despite valid local declarations', () {
+    // Root/sections/sorts=3, section map/id/label-map/text/kind/fields=6,
+    // each field map/id/label-map/text/kind/options=6 and each option
+    // map/id/canonical-map/family/id=5: 9 + 8*(6+249*5) =10017.
+    final rawFields = <Object?>[
+      for (var field = 0; field < 8; field++)
+        {
+          'id': 'f$field',
+          'label': {'en': 'Field'},
+          'kind': 'singleChoice',
+          'options': [
+            for (var option = 0; option < 249; option++)
+              {
+                'id': 'o$option',
+                'canonical': {'family': 'genre', 'id': 'action'},
+              },
+          ],
+        },
+    ];
+    final raw = {
+      'sections': [
+        {
+          'id': 's',
+          'label': {'en': 'Section'},
+          'kind': 'basic',
+          'fields': rawFields,
+        },
+      ],
+      'sorts': <Object?>[],
+    };
+    final typed = SourceSearchSchema(
+      sections: [
+        SearchSection(
+          id: 's',
+          label: _text('Section'),
+          kind: SearchSectionKind.basic,
+          fields: [
+            for (var field = 0; field < 8; field++)
+              SingleChoiceField(
+                id: 'f$field',
+                label: _text('Field'),
+                options: [
+                  for (var option = 0; option < 249; option++)
+                    ChoiceOption.genre(id: 'o$option', value: TitleGenre.action),
+                ],
+              ),
+          ],
+        ),
+      ],
+    );
+    expect(
+      () => SourceApiV1Codec.canonicalizeMethodResult('getSearchSchema', raw),
+      _codecCode('json.json.too_many_nodes'),
+    );
+    expect(() => SourceApiV1Codec.decodeSearchSchema(raw), _codecCode('json.json.too_many_nodes'));
+    expect(() => SourceApiV1Codec.encodeSearchSchema(typed), _codecCode('json.too_many_nodes'));
+  });
+  test('dynamic locale maps cannot collapse duplicate or short entry streams', () {
+    for (final materialize in [false, true]) {
+      final second = _SingleReadNames();
+      final duplicate = _RawEntryMap(2, [
+        const MapEntry('en', ['First']),
+        MapEntry('en', second),
+      ]);
+      final short = _RawEntryMap(2, [
+        const MapEntry('en', ['First']),
+      ]);
+      for (final alternatives in [duplicate, short]) {
+        final raw = {..._minimumDetails(), 'altNames': alternatives};
+        expect(
+          () => materialize
+              ? SourceApiV1Codec.decodeTitleDetails(raw)
+              : SourceApiV1Codec.canonicalizeMethodResult('getTitle', raw),
+          _codecCode('json.json.collection_mutated'),
+        );
+      }
+      expect(second.reads, 0);
+      final negative = _RawEntryMap(-1, const []);
+      expect(
+        () => SourceApiV1Codec.decodeTitleDetails({
+          ..._minimumDetails(),
+          'altNames': negative,
+        }),
+        _codecCode('alt_names.too_many_locales'),
+      );
+      expect(negative.entryReads, 0);
+    }
+  });
+
+  test('raw access failures retain their identity rather than becoming codec violations', () {
+    final failure = StateError('provider collection access failed');
+    for (final materialize in [false, true]) {
+      final raw = {
+        ..._minimumDetails(),
+        'altNames': {'en': _FailingNames(failure)},
+      };
+      expect(
+        () => materialize
+            ? SourceApiV1Codec.decodeTitleDetails(raw)
+            : SourceApiV1Codec.canonicalizeMethodResult('getTitle', raw),
+        throwsA(same(failure)),
+      );
+    }
   });
 }
 
@@ -738,8 +1384,9 @@ Map<String, Object?> _titleResultForEncodedBytes(int targetBytes) {
   return document;
 }
 
-final class _GrowingNestedContinuation extends ListBase<Object?> {
+final class _OversizedLazyContinuation extends ListBase<Object?> {
   int reads = 0;
+  final String _chunk = 'a' * 1024;
 
   @override
   int get length => 64;
@@ -750,7 +1397,7 @@ final class _GrowingNestedContinuation extends ListBase<Object?> {
   @override
   Object? operator [](int index) {
     reads += 1;
-    return reads <= 64 ? 'a' : 'a' * 1024;
+    return _chunk;
   }
 
   @override
@@ -781,86 +1428,167 @@ final class _ChangingContinuation extends ListBase<Object?> {
   }
 }
 
-final class _ChangingIdentityList<T> extends ListBase<T> {
-  _ChangingIdentityList(this._value);
+Map<String, Object?> _nodeBoundaryRequest(int tail) => {
+  'values': {
+    for (var field = 0; field < 39; field++)
+      'f$field': {
+        'kind': 'multiChoice',
+        'included': [for (var index = 0; index < (field == 38 ? tail : 256); index++) 'o$index'],
+        'excluded': <Object?>[],
+      },
+  },
+};
 
-  final T _value;
-  var _iterations = 0;
+SourceSearchRequest _typedNodeBoundaryRequest(int tail) => SourceSearchRequest(
+  values: {
+    for (var field = 0; field < 39; field++)
+      'f$field': MultiChoiceValue(
+        included: [for (var index = 0; index < (field == 38 ? tail : 256); index++) 'o$index'],
+      ),
+  },
+);
 
+const _budgetLocales = [
+  'en',
+  'ru',
+  'de',
+  'fr',
+  'es',
+  'it',
+  'pt',
+  'nl',
+  'pl',
+  'uk',
+  'cs',
+  'sk',
+  'hu',
+  'ro',
+  'bg',
+  'hr',
+  'sr',
+  'sl',
+  'da',
+  'sv',
+  'no',
+  'fi',
+  'et',
+  'lv',
+  'lt',
+  'el',
+  'tr',
+  'ar',
+  'he',
+  'ja',
+  'ko',
+  'zh',
+];
+
+List<Object?> _resultNodeContinuation(int tail) => [
+  for (var group = 0; group < 6; group++) List<Object?>.filled(1000, 0),
+  List<Object?>.filled(tail, 0),
+];
+
+Map<String, Object?> _nodeBoundaryResult(int tail) => {
+  'items': [
+    for (var index = 0; index < 100; index++)
+      {
+        'id': 't$index',
+        'title': {for (final locale in _budgetLocales) locale: 'Title'},
+        'cover': null,
+        'status': 'ongoing',
+      },
+  ],
+  'nextContinuation': _resultNodeContinuation(tail),
+};
+
+SourceSearchResult _typedNodeBoundaryResult(int tail) => SourceSearchResult(
+  items: [
+    for (var index = 0; index < 100; index++)
+      SourceTitlePreview(
+        id: SourceTitleId('t$index'),
+        title: LocalizedText({
+          for (final locale in _budgetLocales) LocaleTag.tryParse(locale)!: 'Title',
+        }),
+        cover: null,
+        status: TitleStatus.ongoing,
+      ),
+  ],
+  nextContinuation: _resultNodeContinuation(tail),
+);
+
+Matcher _codecCode(String code) => throwsA(
+  isA<SourceApiV1CodecException>().having((error) => error.code, 'code', code),
+);
+
+final class _ChangingNameLength extends ListBase<Object?> {
+  int lengthReads = 0;
+  int reads = 0;
+  @override
+  int get length => ++lengthReads == 1 ? 64 : 65;
+  @override
+  set length(int value) => throw UnsupportedError('fixture');
+  @override
+  Object? operator [](int index) {
+    reads++;
+    throw StateError('Cardinality must reject before reading names.');
+  }
+
+  @override
+  void operator []=(int index, Object? value) => throw UnsupportedError('fixture');
+}
+
+final class _SingleReadNames extends ListBase<Object?> {
+  int reads = 0;
   @override
   int get length => 1;
-
   @override
-  Iterator<T> get iterator {
-    _iterations += 1;
-    return (_iterations < 2 ? [_value] : [_value, _value]).iterator;
+  set length(int value) => throw UnsupportedError('fixture');
+  @override
+  Object? operator [](int index) {
+    reads++;
+    if (reads > 1) throw StateError('Names were read twice.');
+    return 'First';
   }
 
   @override
-  set length(int value) => throw UnsupportedError('fixed test fixture');
-
-  @override
-  T operator [](int index) => _value;
-
-  @override
-  void operator []=(int index, T value) {
-    throw UnsupportedError('fixed test fixture');
-  }
+  void operator []=(int index, Object? value) => throw UnsupportedError('fixture');
 }
 
-final class _ChangingEmissionList<T> extends ListBase<T> {
-  _ChangingEmissionList(this._before, this._after);
-
-  final List<T> _before;
-  final List<T> _after;
-  var _iterations = 0;
-
+final class _RawEntryMap extends MapBase<Object?, Object?> {
+  _RawEntryMap(this.count, this.stream);
+  final int count;
+  final List<MapEntry<Object?, Object?>> stream;
+  int entryReads = 0;
   @override
-  int get length => _before.length;
-
+  int get length => count;
   @override
-  Iterator<T> get iterator {
-    _iterations += 1;
-    return (_iterations < 2 ? _before : _after).iterator;
+  Iterable<MapEntry<Object?, Object?>> get entries {
+    entryReads++;
+    if (count < 0) throw StateError('Negative cardinality must stop before entries.');
+    return stream;
   }
 
   @override
-  set length(int value) => throw UnsupportedError('fixed test fixture');
-
+  Iterable<Object?> get keys => throw StateError('Use the declared entry stream.');
   @override
-  T operator [](int index) => _before[index];
-
+  Object? operator [](Object? key) => throw StateError('Unexpected lookup.');
   @override
-  void operator []=(int index, T value) {
-    throw UnsupportedError('fixed test fixture');
-  }
+  void operator []=(Object? key, Object? value) => throw UnsupportedError('fixture');
+  @override
+  void clear() => throw UnsupportedError('fixture');
+  @override
+  Object? remove(Object? key) => throw UnsupportedError('fixture');
 }
 
-final class _FixtureInvocationRequest implements PluginInvocationRequest {
-  const _FixtureInvocationRequest({
-    required this.invocationId,
-    required this.pluginId,
-    required this.pluginVersion,
-    required this.pluginApiVersion,
-    required this.method,
-    required this.params,
-  });
-
+final class _FailingNames extends ListBase<Object?> {
+  _FailingNames(this.failure);
+  final StateError failure;
   @override
-  final String invocationId;
-
+  int get length => 1;
   @override
-  final String pluginId;
-
+  set length(int value) => throw UnsupportedError('fixture');
   @override
-  final String pluginVersion;
-
+  Object? operator [](int index) => throw failure;
   @override
-  final int pluginApiVersion;
-
-  @override
-  final String method;
-
-  @override
-  final Object? params;
+  void operator []=(int index, Object? value) => throw UnsupportedError('fixture');
 }

@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
-import 'dart:isolate';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
 import 'package:plugin_runtime/plugin_runtime_testing.dart';
@@ -55,6 +54,50 @@ final class SourceProvider extends SourceProviderBase {
         },
       ],
     });
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('empty mutable author collections retain their declared model types', () async {
+    const source = '''
+import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
+final class SourceProvider extends SourceProviderBase {
+  Future<SourceSearchSchema> getSearchSchema() async =>
+      SourceSearchSchema(sections: [], sorts: []);
+  Future<SourceSearchResult> search(SourceSearchRequest request) async {
+    final tags = request.values['tags'] as MultiChoiceValue;
+    return SourceSearchResult(items: [], nextContinuation: {
+      'included': tags.included, 'excluded': tags.excluded,
+    });
+  }
+  Future<SourceTitleDetails> getTitle(SourceTitleId id) async =>
+      SourceTitleDetails(id: id, title: LocalizedText({LocaleTag.tryParse('en')!: 'Title'}),
+        cover: null, status: TitleStatus.ongoing, type: TitleType.manga,
+        altNames: {LocaleTag.tryParse('en')!: []}, genres: [], categories: [], authors: []);
+  Future<SourceHome> getHome() async => SourceHome([]);
+}
+''';
+    final schema = await _invoke(source, method: 'getSearchSchema');
+    expect(schema.isSuccess, isTrue, reason: schema.error?.code);
+    expect(schema.result, {'sections': <Object?>[], 'sorts': <Object?>[]});
+    final page = await _invoke(
+      source,
+      method: 'search',
+      params: {
+        'values': {
+          'tags': {'kind': 'multiChoice', 'included': <Object?>[], 'excluded': <Object?>[]},
+        },
+      },
+    );
+    expect(page.isSuccess, isTrue, reason: page.error?.code);
+    expect(page.result, {
+      'items': <Object?>[],
+      'nextContinuation': {'included': <Object?>[], 'excluded': <Object?>[]},
+    });
+    final title = await _invoke(source, method: 'getTitle', params: 'id');
+    expect(title.isSuccess, isTrue, reason: title.error?.code);
+    expect((title.result! as Map<String, Object?>)['altNames'], {'en': <Object?>[]});
+    final home = await _invoke(source, method: 'getHome');
+    expect(home.isSuccess, isTrue, reason: home.error?.code);
+    expect(home.result, {'sections': <Object?>[]});
   }, timeout: const Timeout(Duration(minutes: 2)));
 
   test(
@@ -135,6 +178,11 @@ final class SourceProvider extends SourceProviderBase {
 
   test('optional default and generic author exception remain safe plugin outcomes', () async {
     final unsupported = await _invoke(_baseSource, method: 'getHome');
+    final unsupportedReader = await _invoke(
+      _baseSource,
+      method: 'getInitialReadUrl',
+      params: 'title-id',
+    );
     final generic = await _invoke(
       _throwingSource('StateError'),
       method: 'getTitle',
@@ -143,9 +191,178 @@ final class SourceProvider extends SourceProviderBase {
 
     expect(unsupported.error?.code, 'source.unsupported');
     expect(unsupported.error?.category, PluginErrorCategory.pluginException);
+    expect(unsupportedReader.error?.code, 'source.unsupported');
+    expect(unsupportedReader.error?.category, PluginErrorCategory.pluginException);
     expect(generic.error?.code, 'plugin.exception');
     expect(generic.error?.category, PluginErrorCategory.pluginException);
   }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('invalid author reader output crosses the interpreted protocolViolation subset', () async {
+    final source = _baseSource.replaceFirst(
+      'Future<SourceSearchSchema> getSearchSchema()',
+      "Future<Uri> getInitialReadUrl(SourceTitleId id) async => Uri.parse('https:/reader');\n"
+          '  Future<SourceSearchSchema> getSearchSchema()',
+    );
+    final response = await _invoke(source, method: 'getInitialReadUrl', params: 'title-id');
+    expect(response.error?.category, PluginErrorCategory.protocolViolation);
+    expect(response.error?.code, 'api.result_invalid');
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test(
+    'all five interpreted routes preserve externally specified enums and method results',
+    () async {
+      const cases = <String, ({Object? params, Object? result})>{
+        'getSearchSchema': (
+          params: null,
+          result: {
+            'sections': [
+              {
+                'id': 'basic',
+                'label': {'en': 'Basic'},
+                'kind': 'basic',
+                'fields': [
+                  {
+                    'id': 'any-tags',
+                    'label': {'en': 'Any'},
+                    'kind': 'multiChoice',
+                    'positiveMode': 'any',
+                    'allowExclusion': false,
+                    'options': [
+                      {
+                        'id': 'a',
+                        'label': {'en': 'A'},
+                      },
+                    ],
+                  },
+                ],
+              },
+              {
+                'id': 'advanced',
+                'label': {'en': 'Advanced'},
+                'kind': 'advanced',
+                'fields': [
+                  {
+                    'id': 'all-tags',
+                    'label': {'en': 'All'},
+                    'kind': 'multiChoice',
+                    'positiveMode': 'all',
+                    'allowExclusion': true,
+                    'options': [
+                      {
+                        'id': 'b',
+                        'label': {'en': 'B'},
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+            'sorts': [
+              {
+                'id': 'order',
+                'label': {'en': 'Order'},
+                'directions': ['ascending', 'descending'],
+              },
+            ],
+          },
+        ),
+        'search': (
+          params: {
+            'values': <String, Object?>{},
+            'sort': {'id': 'order', 'direction': 'ascending'},
+          },
+          result: {'items': <Object?>[], 'nextContinuation': 'asc'},
+        ),
+        'getTitle': (
+          params: 'fixture-title',
+          result: {
+            'id': 'fixture-title',
+            'title': {'en': 'Title'},
+            'cover': null,
+            'status': 'ongoing',
+            'type': 'manga',
+            'altNames': <String, Object?>{},
+            'genres': <Object?>[],
+            'categories': <Object?>[],
+            'authors': <Object?>[],
+          },
+        ),
+        'getHome': (
+          params: null,
+          result: {
+            'sections': [
+              {
+                'id': 'recommended',
+                'title': {'en': 'Home'},
+                'kind': 'recommended',
+                'layout': 'carousel',
+                'items': <Object?>[],
+              },
+              {
+                'id': 'latest',
+                'title': {'en': 'Home'},
+                'kind': 'latest',
+                'layout': 'grid',
+                'items': <Object?>[],
+              },
+              {
+                'id': 'popular',
+                'title': {'en': 'Home'},
+                'kind': 'popular',
+                'layout': 'carousel',
+                'items': <Object?>[],
+              },
+              {
+                'id': 'trending',
+                'title': {'en': 'Home'},
+                'kind': 'trending',
+                'layout': 'grid',
+                'items': <Object?>[],
+              },
+              {
+                'id': 'custom',
+                'title': {'en': 'Home'},
+                'kind': 'custom',
+                'layout': 'carousel',
+                'items': <Object?>[],
+              },
+            ],
+          },
+        ),
+        'getInitialReadUrl': (
+          params: 'fixture-title',
+          result: 'https://example.com/read/fixture-title',
+        ),
+      };
+      for (final entry in cases.entries) {
+        final response = await _invoke(_enumSource, method: entry.key, params: entry.value.params);
+        expect(response.isSuccess, isTrue, reason: '${entry.key}: ${response.error?.code}');
+        expect(response.result, entry.value.result, reason: entry.key);
+      }
+      final descending = await _invoke(
+        _enumSource,
+        method: 'search',
+        params: {
+          'values': <String, Object?>{},
+          'sort': {'id': 'order', 'direction': 'descending'},
+        },
+      );
+      expect(descending.result, {'items': <Object?>[], 'nextContinuation': 'desc'});
+      for (final spelling in ['Ascending', 'asc', 'SourceSortDirection.descending', 'future']) {
+        final response = await _invoke(
+          _enumSource,
+          method: 'search',
+          params: {
+            'values': <String, Object?>{},
+            'sort': {'id': 'order', 'direction': spelling},
+          },
+        );
+        expect(response.error?.category, PluginErrorCategory.protocolViolation);
+        expect(response.error?.code, 'api.params_invalid');
+      }
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
 
   test('fresh workers isolate provider instance state across invocations', () async {
     const source = '''
@@ -180,9 +397,9 @@ final class SourceProvider extends SourceProviderBase {
         'values': <String, Object?>{},
         'continuation': continuation,
       },
-      workerSpawner: (spawn) {
+      workerSpawner: (_, launch) {
         spawned = true;
-        return spawn();
+        launch();
       },
     );
 
@@ -306,6 +523,47 @@ final class SourceProvider extends SourceProviderBase {
     expect(response.isSuccess, isTrue, reason: response.error?.code);
     expect(response.result, {'items': <Object?>[], 'nextContinuation': 'from-factory'});
   }, timeout: const Timeout(Duration(minutes: 2)));
+  test('API payload container31 crosses the actual D4rt hop and32 rejects before launch', () async {
+    const source = '''
+import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
+final class SourceProvider extends SourceProviderBase {
+  Future<SourceSearchSchema> getSearchSchema() async => SourceSearchSchema();
+  Future<SourceSearchResult> search(SourceSearchRequest request) async =>
+      SourceSearchResult(items: [], nextContinuation: request.continuation);
+  Future<SourceTitleDetails> getTitle(SourceTitleId id) async => throw const SourceNotFoundException();
+}
+''';
+    // Outer request/result root0, 31 continuation arrays at depths1..31,
+    // and a true scalar at depth32. No self-encoder defines this oracle.
+    final exact = jsonDecode('${'[' * 31}true${']' * 31}');
+    final response = await _invoke(
+      source,
+      method: 'search',
+      params: {'values': <String, Object?>{}, 'continuation': exact},
+    );
+    expect(response.isSuccess, isTrue, reason: response.error?.code);
+    expect(response.result, {'items': <Object?>[], 'nextContinuation': exact});
+    final scheduler = PluginInvocationScheduler();
+    var spawned = false;
+    final rejected = await _invoke(
+      source,
+      method: 'search',
+      scheduler: scheduler,
+      params: {
+        'values': <String, Object?>{},
+        'continuation': jsonDecode('${'[' * 32}true${']' * 32}'),
+      },
+      workerSpawner: (_, launch) {
+        spawned = true;
+        launch();
+      },
+    );
+    expect(rejected.error?.category, PluginErrorCategory.protocolViolation);
+    expect(rejected.error?.code, 'api.params_invalid');
+    expect(spawned, isFalse);
+    expect(scheduler.active, 0);
+    expect(scheduler.queued, 0);
+  }, timeout: const Timeout(Duration(minutes: 2)));
 }
 
 Future<PluginInvocationResponse> _invoke(
@@ -313,18 +571,16 @@ Future<PluginInvocationResponse> _invoke(
   required String method,
   Object? params,
   PluginInvocationScheduler? scheduler,
-  Future<Isolate> Function(Future<Isolate> Function() spawn)? workerSpawner,
+  void Function(Object? message, void Function() launch)? workerSpawner,
 }) async {
-  final wire = PluginWireProtocolRegistry.builtIn();
   final api = PluginApiRegistry(
     adapters: const [D4rtPluginApiV1Profile()],
-    wireProtocols: wire,
   );
   final adapters = PluginRuntimeAdapterRegistry([D4rtPluginAdapter()]);
+  final catalog = PluginProfileCatalog(apiRegistry: api, runtimeAdapters: adapters);
   final inspector = PluginPackageInspector(
     manifestLoader: const PluginManifestLoader(parser: PluginManifestParser()),
-    apiRegistry: api,
-    adapterRegistry: adapters,
+    catalog: catalog,
   );
   final package = MemoryPluginPackageReader(
     files: {
@@ -351,8 +607,7 @@ Future<PluginInvocationResponse> _invoke(
   );
   final artifact = (inspected as ValidPluginPackage).artifact;
   final executor = PluginRuntimeExecutor(
-    apiRegistry: api,
-    adapters: adapters,
+    catalog: catalog,
     scheduler: scheduler ?? PluginInvocationScheduler(),
     currentLocale: () => LocaleTag.tryParse('en')!,
   );
@@ -408,5 +663,70 @@ final class SourceProvider extends SourceProviderBase {
   Future<SourceSearchSchema> getSearchSchema() async { return SourceSearchSchema(); }
   Future<SourceSearchResult> search(SourceSearchRequest request) async => SourceSearchResult(items: const []);
   Future<SourceTitleDetails> getTitle(SourceTitleId id) async => throw const SourceNotFoundException();
+}
+''';
+
+// Author declarations and wire expectations above are maintained independently
+// of descriptors, dispatcher generation, encoders and Dart enum names.
+const _enumSource = '''
+import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
+final class SourceProvider extends SourceProviderBase {
+  LocalizedText _text(String value) => LocalizedText({LocaleTag.tryParse('en')!: value});
+
+  Future<SourceSearchSchema> getSearchSchema() async {
+    if (SearchSectionKind.fromId('basic') != SearchSectionKind.basic ||
+        SearchSectionKind.fromId('advanced') != SearchSectionKind.advanced ||
+        SearchSectionKind.fromId('SearchSectionKind.basic') != null ||
+        PositiveMatchMode.fromId('any') != PositiveMatchMode.any ||
+        PositiveMatchMode.fromId('all') != PositiveMatchMode.all ||
+        PositiveMatchMode.fromId('ALL') != null) throw StateError('enum identity');
+    return SourceSearchSchema(
+      sections: [
+        SearchSection(id: 'basic', label: _text('Basic'), kind: SearchSectionKind.basic, fields: [
+          MultiChoiceField(id: 'any-tags', label: _text('Any'), positiveMode: PositiveMatchMode.any,
+            options: [ChoiceOption.local(id: 'a', label: _text('A'))]),
+        ]),
+        SearchSection(id: 'advanced', label: _text('Advanced'), kind: SearchSectionKind.advanced, fields: [
+          MultiChoiceField(id: 'all-tags', label: _text('All'), positiveMode: PositiveMatchMode.all,
+            allowExclusion: true, options: [ChoiceOption.local(id: 'b', label: _text('B'))]),
+        ]),
+      ],
+      sorts: [SortDefinition(id: 'order', label: _text('Order'),
+        directions: [SourceSortDirection.ascending, SourceSortDirection.descending])],
+    );
+  }
+
+  Future<SourceSearchResult> search(SourceSearchRequest request) async {
+    if (SourceSortDirection.fromId('ascending') != SourceSortDirection.ascending ||
+        SourceSortDirection.fromId('descending') != SourceSortDirection.descending ||
+        SourceSortDirection.fromId('asc') != null) throw StateError('enum identity');
+    return SourceSearchResult(items: const [],
+      nextContinuation: request.sort!.direction == SourceSortDirection.ascending ? 'asc' : 'desc');
+  }
+
+  Future<SourceTitleDetails> getTitle(SourceTitleId id) async => SourceTitleDetails(
+    id: id, title: _text('Title'), cover: null, status: TitleStatus.ongoing, type: TitleType.manga,
+  );
+
+  Future<SourceHome> getHome() async {
+    if (SourceHomeSectionKind.fromId('recommended') != SourceHomeSectionKind.recommended ||
+        SourceHomeSectionKind.fromId('latest') != SourceHomeSectionKind.latest ||
+        SourceHomeSectionKind.fromId('popular') != SourceHomeSectionKind.popular ||
+        SourceHomeSectionKind.fromId('trending') != SourceHomeSectionKind.trending ||
+        SourceHomeSectionKind.fromId('custom') != SourceHomeSectionKind.custom ||
+        SourceHomeSectionKind.fromId('future') != null ||
+        SourceHomeSectionLayout.fromId('carousel') != SourceHomeSectionLayout.carousel ||
+        SourceHomeSectionLayout.fromId('grid') != SourceHomeSectionLayout.grid ||
+        SourceHomeSectionLayout.fromId('Grid') != null) throw StateError('enum identity');
+    return SourceHome([
+      SourceHomeSection(id: 'recommended', title: _text('Home'), kind: SourceHomeSectionKind.recommended, layout: SourceHomeSectionLayout.carousel, items: const []),
+      SourceHomeSection(id: 'latest', title: _text('Home'), kind: SourceHomeSectionKind.latest, layout: SourceHomeSectionLayout.grid, items: const []),
+      SourceHomeSection(id: 'popular', title: _text('Home'), kind: SourceHomeSectionKind.popular, layout: SourceHomeSectionLayout.carousel, items: const []),
+      SourceHomeSection(id: 'trending', title: _text('Home'), kind: SourceHomeSectionKind.trending, layout: SourceHomeSectionLayout.grid, items: const []),
+      SourceHomeSection(id: 'custom', title: _text('Home'), kind: SourceHomeSectionKind.custom, layout: SourceHomeSectionLayout.carousel, items: const []),
+    ]);
+  }
+
+  Future<Uri> getInitialReadUrl(SourceTitleId id) async => Uri.parse('https://example.com/read/' + id.value);
 }
 ''';

@@ -7,8 +7,9 @@ import 'package:plugin_runtime/src/package/signing/plugin_signing_service.dart';
 import 'package:plugin_runtime/src/package/signing/signature_encoding.dart';
 import 'package:plugin_runtime/src/package/signing/signature_format_registry.dart';
 
-/// Frozen signature.json v1 schema and v1 content digest. Never change this
-/// implementation to introduce another version; register a new format beside it.
+/// Owns the frozen signature.json v1 schema and content digest.
+///
+/// Register a new format rather than changing this version's framing.
 final class SignatureFormatV1 implements SignatureFormat {
   /// The exact signature format version owned by this codec.
   @override
@@ -22,19 +23,22 @@ final class SignatureFormatV1 implements SignatureFormat {
     String entryPath,
     List<int> entryBytes,
   ) async {
+    // Capture the seed before digest completion suspends this operation. Content
+    // is fed synchronously to the hash sink and is not retained across awaits.
+    final seed = Uint8List.fromList(privateKeySeed);
     final digest = await contentDigest(manifestBytes, entryPath, entryBytes);
-    final pair = await Ed25519().newKeyPairFromSeed(Uint8List.fromList(privateKeySeed));
+    final pair = await Ed25519().newKeyPairFromSeed(seed);
     final signature = await Ed25519().sign(digest, keyPair: pair);
     return _SignatureDataV1(
-      publicKey: encodeSignatureBinary((await pair.extractPublicKey()).bytes),
-      digest: encodeSignatureBinary(digest),
-      signature: encodeSignatureBinary(signature.bytes),
+      publicKey: Uint8List.fromList((await pair.extractPublicKey()).bytes),
+      digest: Uint8List.fromList(digest),
+      signature: Uint8List.fromList(signature.bytes),
     );
   }
 
   /// Accepts the five v1 fields with exact types and canonical base64url values.
   @override
-  ({List<int> publicKey, List<int> digest, List<int> signature})? parse(
+  PluginSignatureData? parse(
     Map<String, dynamic> decoded,
   ) {
     if (decoded.length != 5 ||
@@ -50,7 +54,7 @@ final class SignatureFormatV1 implements SignatureFormat {
     final digest = decodeSignatureBinary(decoded['digest'] as String, 32);
     final signature = decodeSignatureBinary(decoded['signature'] as String, 64);
     if (publicKey == null || digest == null || signature == null) return null;
-    return (publicKey: publicKey, digest: digest, signature: signature);
+    return _SignatureDataV1(publicKey: publicKey, digest: digest, signature: signature);
   }
 
   /// Hashes exactly the frozen v1 framed bytes, without copying the contents.
@@ -69,24 +73,34 @@ final class SignatureFormatV1 implements SignatureFormat {
 }
 
 final class _SignatureDataV1 implements PluginSignatureData {
-  const _SignatureDataV1({required this.publicKey, required this.digest, required this.signature});
+  _SignatureDataV1({
+    required Uint8List publicKey,
+    required Uint8List digest,
+    required Uint8List signature,
+  }) : publicKey = publicKey.asUnmodifiableView(),
+       digest = digest.asUnmodifiableView(),
+       signature = signature.asUnmodifiableView() {
+    if (publicKey.length != 32 || digest.length != 32 || signature.length != 64) {
+      throw ArgumentError('Invalid Ed25519 signature data');
+    }
+  }
 
   @override
   int get signatureVersion => 1;
 
   @override
-  final String publicKey;
+  final Uint8List publicKey;
 
   @override
-  final String digest;
+  final Uint8List digest;
 
   @override
-  final String signature;
+  final Uint8List signature;
 
   @override
-  String get keyFingerprint => Sha256()
+  late final String keyFingerprint = Sha256()
       .toSync()
-      .hashSync(decodeSignatureBinary(publicKey, 32)!)
+      .hashSync(publicKey)
       .bytes
       .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
       .join();
@@ -95,9 +109,9 @@ final class _SignatureDataV1 implements PluginSignatureData {
   Map<String, Object> toJson() => {
     'signatureVersion': 1,
     'algorithm': 'Ed25519',
-    'publicKey': publicKey,
-    'digest': digest,
-    'signature': signature,
+    'publicKey': encodeSignatureBinary(publicKey),
+    'digest': encodeSignatureBinary(digest),
+    'signature': encodeSignatureBinary(signature),
   };
 
   @override

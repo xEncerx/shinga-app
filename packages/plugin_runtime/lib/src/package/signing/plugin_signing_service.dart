@@ -1,8 +1,9 @@
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
+import 'package:plugin_runtime/src/package/loading/manifest_load_result.dart';
+import 'package:plugin_runtime/src/package/loading/plugin_manifest_loader.dart';
 import 'package:plugin_runtime/src/package/signing/signature_encoding.dart';
 import 'package:plugin_runtime/src/package/signing/signature_format_registry.dart';
 import 'package:plugin_runtime/src/package/signing/signature_format_v1.dart';
@@ -27,14 +28,14 @@ abstract interface class PluginSignatureData {
   /// The exact compiled signature format used to create these bytes.
   int get signatureVersion;
 
-  /// Canonical unpadded base64url signing public key.
-  String get publicKey;
+  /// Owned immutable decoded Ed25519 public key bytes.
+  Uint8List get publicKey;
 
-  /// Canonical unpadded base64url signed content digest.
-  String get digest;
+  /// Owned immutable decoded content digest bytes.
+  Uint8List get digest;
 
-  /// Canonical unpadded base64url signature.
-  String get signature;
+  /// Owned immutable decoded Ed25519 signature bytes.
+  Uint8List get signature;
 
   /// SHA-256 fingerprint of the signing public key.
   String get keyFingerprint;
@@ -65,35 +66,59 @@ enum PluginSignatureDiagnostic {
 }
 
 /// Verification and publisher classification for exact source bytes.
-final class PluginSignatureVerification {
-  const PluginSignatureVerification._(
-    this.status, {
-    this.diagnostic,
-    this.publicKey,
-    this.keyFingerprint,
-    this.digest,
-  });
+sealed class PluginSignatureVerification {
+  const PluginSignatureVerification._();
 
   factory PluginSignatureVerification._invalid(PluginSignatureDiagnostic reason) =>
-      PluginSignatureVerification._(PluginSignerStatus.invalid, diagnostic: reason);
+      PluginInvalidSignature._(reason);
 
   /// Authentication outcome; trusted categories require verified signatures.
-  final PluginSignerStatus status;
+  PluginSignerStatus get status;
+}
 
-  /// The diagnostic for an invalid result; null otherwise.
-  final PluginSignatureDiagnostic? diagnostic;
+/// No signature file was supplied.
+final class PluginUnsignedSignature extends PluginSignatureVerification {
+  const PluginUnsignedSignature._() : super._();
 
-  /// Only populated after successful cryptographic verification.
-  final String? publicKey;
+  @override
+  PluginSignerStatus get status => PluginSignerStatus.unsigned;
+}
 
-  /// SHA-256 hex fingerprint of the verified public key, or null.
-  final String? keyFingerprint;
+/// Present signature data failed authentication for a safe reported reason.
+final class PluginInvalidSignature extends PluginSignatureVerification {
+  const PluginInvalidSignature._(this.diagnostic) : super._();
 
-  /// Base64url digest of verified content, or null.
-  final String? digest;
+  /// The failed authentication boundary, without key material or file contents.
+  final PluginSignatureDiagnostic diagnostic;
 
-  /// No signature file was provided.
-  static const unsigned = PluginSignatureVerification._(PluginSignerStatus.unsigned);
+  @override
+  PluginSignerStatus get status => PluginSignerStatus.invalid;
+}
+
+/// Authenticated content whose publisher classification was resolved afterward.
+final class PluginAuthenticatedSignature extends PluginSignatureVerification {
+  PluginAuthenticatedSignature._(PluginSignatureData data, TrustedPluginKeys trustedKeys)
+    : publicKey = encodeSignatureBinary(data.publicKey),
+      keyFingerprint = data.keyFingerprint,
+      digest = encodeSignatureBinary(data.digest),
+      super._() {
+    signer = trustedKeys._classify(publicKey);
+  }
+
+  /// Classification permitted only for cryptographically authenticated content.
+  late final PluginAuthenticatedSigner signer;
+
+  /// Canonical unpadded base64url of the authenticated public key.
+  final String publicKey;
+
+  /// SHA-256 hex fingerprint of the authenticated public key.
+  final String keyFingerprint;
+
+  /// Canonical unpadded base64url of the authenticated content digest.
+  final String digest;
+
+  @override
+  PluginSignerStatus get status => signer.status;
 }
 
 /// Signs and verifies exact manifest/entry bytes without file or key storage.
@@ -164,7 +189,7 @@ final class PluginSigningService {
     required List<int>? signatureBytes,
     required TrustedPluginKeys trustedKeys,
   }) async {
-    if (signatureBytes == null) return PluginSignatureVerification.unsigned;
+    if (signatureBytes == null) return const PluginUnsignedSignature._();
     final metadata = parseSignatureMetadata(signatureBytes);
     if (metadata == null) {
       return PluginSignatureVerification._invalid(PluginSignatureDiagnostic.malformedSignature);
@@ -195,13 +220,7 @@ final class PluginSigningService {
     if (!verified) {
       return PluginSignatureVerification._invalid(PluginSignatureDiagnostic.signatureMismatch);
     }
-    final publicKey = encodeSignatureBinary(data.publicKey);
-    return PluginSignatureVerification._(
-      trustedKeys._classify(publicKey),
-      publicKey: publicKey,
-      keyFingerprint: _fingerprint(data.publicKey),
-      digest: encodeSignatureBinary(digest),
-    );
+    return PluginAuthenticatedSignature._(data, trustedKeys);
   }
 }
 
@@ -209,17 +228,9 @@ PluginSignatureDiagnostic? _validateManifestAndPath(List<int> manifestBytes, Str
   if (PluginEntryPath.tryParse(entryPath) == null) {
     return PluginSignatureDiagnostic.invalidEntryPath;
   }
-  final String source;
-  try {
-    source = utf8.decode(manifestBytes, allowMalformed: false);
-  } on FormatException {
-    return PluginSignatureDiagnostic.invalidManifest;
-  }
-  final parsed = const PluginManifestParser().parse(
-    source.startsWith('\uFEFF') ? source.substring(1) : source,
-  );
-  if (!parsed.isSuccess) return PluginSignatureDiagnostic.invalidManifest;
-  return parsed.manifest!.entry.value == entryPath
+  final parsed = const PluginManifestLoader(parser: PluginManifestParser()).decode(manifestBytes);
+  if (parsed is! ManifestLoadSuccess) return PluginSignatureDiagnostic.invalidManifest;
+  return parsed.manifest.entry.value == entryPath
       ? null
       : PluginSignatureDiagnostic.invalidEntryPath;
 }
@@ -232,10 +243,3 @@ bool _sameBytes(List<int> a, List<int> b) {
   }
   return difference == 0;
 }
-
-String _fingerprint(List<int> publicKey) => Sha256()
-    .toSync()
-    .hashSync(publicKey)
-    .bytes
-    .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
-    .join();

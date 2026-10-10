@@ -83,6 +83,7 @@ void main() {
         'continuation': cursor,
       });
       expect(changedFlow.error?.code, 'source.invalid_request');
+      await runtime.waitForPhysicalExit();
       expect(runtime.scheduler.active, 0);
       expect(runtime.scheduler.queued, 0);
       expect(runtime.scheduler.quarantined, 0);
@@ -199,6 +200,7 @@ void main() {
       }),
       ['untagged-title'],
     );
+    await runtime.waitForPhysicalExit();
     expect(runtime.scheduler.active, 0);
     expect(runtime.scheduler.quarantined, 0);
   }, timeout: const Timeout(Duration(minutes: 4)));
@@ -287,6 +289,7 @@ void main() {
       ).queryParameters,
       {'q': 'minimal'},
     );
+    await runtime.waitForPhysicalExit();
     expect(runtime.scheduler.active, 0);
     expect(runtime.scheduler.queued, 0);
     expect(runtime.scheduler.quarantined, 0);
@@ -300,6 +303,7 @@ void main() {
     final response = await runtime.invoke('getSearchSchema', null);
     expect(response.error?.code, 'plugin.exception');
     expect(response.error?.category, PluginErrorCategory.pluginException);
+    await runtime.waitForPhysicalExit();
     expect(runtime.scheduler.active, 0);
   }, timeout: const Timeout(Duration(minutes: 2)));
 
@@ -360,14 +364,13 @@ List<Object?> _ids(Map<String, Object?> page) => [
 Future<_ExampleRuntime> _openExample({String? source}) async {
   final api = PluginApiRegistry(
     adapters: const [D4rtPluginApiV1Profile()],
-    wireProtocols: PluginWireProtocolRegistry.builtIn(),
   );
   final adapters = PluginRuntimeAdapterRegistry([D4rtPluginAdapter()]);
+  final catalog = PluginProfileCatalog(apiRegistry: api, runtimeAdapters: adapters);
   final inspection =
       await PluginPackageInspector(
         manifestLoader: const PluginManifestLoader(parser: PluginManifestParser()),
-        apiRegistry: api,
-        adapterRegistry: adapters,
+        catalog: catalog,
       ).inspect(
         source == null
             ? DirectoryPluginPackageReader(Directory('../../examples/plugins/minimal_source'))
@@ -390,8 +393,7 @@ Future<_ExampleRuntime> _openExample({String? source}) async {
     (inspection as ValidPluginPackage).artifact,
     scheduler,
     PluginRuntimeExecutor(
-      apiRegistry: api,
-      adapters: adapters,
+      catalog: catalog,
       scheduler: scheduler,
       currentLocale: () => LocaleTag.tryParse('en')!,
     ),
@@ -404,6 +406,26 @@ final class _ExampleRuntime {
   final PluginInvocationScheduler scheduler;
   final PluginRuntimeExecutor executor;
   int invocation = 0;
+  Future<void> waitForPhysicalExit() async {
+    final cancellation = PluginCancellationController();
+    final held = <PluginSchedulerLease>[];
+    try {
+      // Hold all slots together, with bounded cleanup even on failed admission.
+      for (var index = 0; index < scheduler.maxConcurrent; index++) {
+        final decision = await scheduler
+            .schedule('physical-exit-proof', cancellationToken: cancellation.token)
+            .timeout(const Duration(seconds: 5));
+        expect(decision.lease, isNotNull);
+        held.add(decision.lease!);
+      }
+    } finally {
+      cancellation.cancel();
+      for (final lease in held) {
+        lease.releaseConfirmed();
+      }
+    }
+  }
+
   Future<PluginInvocationResponse> invoke(String method, Object? params) => executor.invoke(
     artifact: artifact,
     invocationId: 'search-proof-${++invocation}',

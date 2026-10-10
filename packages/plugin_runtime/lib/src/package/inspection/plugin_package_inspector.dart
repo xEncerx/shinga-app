@@ -5,29 +5,25 @@ final class PluginPackageInspector {
   /// Creates the sole artifact-producing inspection authority.
   const PluginPackageInspector({
     required this.manifestLoader,
-    required this.apiRegistry,
-    required this.adapterRegistry,
+    required this.catalog,
   });
 
   /// The bounded manifest loading stage.
   final PluginManifestLoader manifestLoader;
 
-  /// The coherent Plugin API and wire registry.
-  final PluginApiRegistry apiRegistry;
-
-  /// The registered compiled runtime adapters.
-  final PluginRuntimeAdapterRegistry adapterRegistry;
+  /// The composition-linked API and runtime profile authority.
+  final PluginProfileCatalog catalog;
 
   /// Inspects [package] without executing plugin code.
   Future<PluginPackageInspection> inspect(PluginPackageReader package) async {
     final loaded = await manifestLoader.load(package);
     final diagnostics = <PluginDiagnostic>[...loaded.diagnostics];
-    final manifest = loaded.manifest;
-    if (manifest == null || loaded.hasErrors) {
+    if (loaded is! ManifestLoadSuccess) {
       return InvalidPluginPackage(diagnostics: diagnostics);
     }
+    final manifest = loaded.manifest;
 
-    final apiAdapter = apiRegistry.adapterForVersion(manifest.pluginApiVersion.value);
+    final apiAdapter = catalog.apiRegistry.adapterForVersion(manifest.pluginApiVersion.value);
     if (apiAdapter == null) {
       diagnostics.add(
         PackageDiagnostic.error(
@@ -38,18 +34,7 @@ final class PluginPackageInspector {
       );
       return InvalidPluginPackage(diagnostics: diagnostics);
     }
-    final wire = apiRegistry.wireProtocols.protocolForVersion(apiAdapter.wireProtocolVersion);
-    if (wire == null) {
-      diagnostics.add(
-        PackageDiagnostic.error(
-          code: 'plugin.api.wire_unavailable',
-          message: 'The compiled wire profile is unavailable.',
-          manifestPath: const JsonPath.root().field('pluginApiVersion'),
-        ),
-      );
-      return InvalidPluginPackage(diagnostics: diagnostics);
-    }
-    final adapter = adapterRegistry.adapterForEntry(manifest.entry);
+    final adapter = catalog.runtimeAdapters.adapterForEntry(manifest.entry);
     if (adapter == null) {
       diagnostics.add(
         PackageDiagnostic.error(
@@ -61,15 +46,8 @@ final class PluginPackageInspector {
       );
       return InvalidPluginPackage(diagnostics: diagnostics);
     }
-    final runtimeBridge = apiAdapter.bridgeForRuntime(adapter.id);
-    final bridge = runtimeBridge == null ? null : adapter.bridgeFor(runtimeBridge);
-    if (runtimeBridge == null ||
-        runtimeBridge.pluginApiVersion != apiAdapter.pluginApiVersion ||
-        runtimeBridge.runtimeAdapterId != adapter.id ||
-        bridge == null ||
-        bridge.identity.pluginApiVersion != runtimeBridge.pluginApiVersion ||
-        bridge.identity.runtimeAdapterId != runtimeBridge.runtimeAdapterId ||
-        bridge.identity.runtimeProfileId != runtimeBridge.runtimeProfileId) {
+    final profile = catalog.resolve(manifest.pluginApiVersion.value, manifest.entry);
+    if (profile == null) {
       diagnostics.add(
         PackageDiagnostic.error(
           code: 'plugin.api.bridge_unavailable',
@@ -86,7 +64,7 @@ final class PluginPackageInspector {
       return InvalidPluginPackage(diagnostics: diagnostics);
     }
 
-    final built = await bridge.inspect(package, manifest, apiAdapter);
+    final built = await profile.runtimeBridge.inspect(package, manifest, profile.apiAdapter);
     diagnostics.addAll(built.diagnostics);
     final entryBytes = built.entryBytes;
     if (diagnostics.hasErrors || entryBytes == null) {
@@ -94,8 +72,7 @@ final class PluginPackageInspector {
     }
     final artifact = _mintPluginExecutableArtifact(
       manifest: manifest,
-      apiAdapter: apiAdapter,
-      runtimeBridge: runtimeBridge,
+      profile: profile,
       entryBytes: entryBytes,
     );
     return ValidPluginPackage._(
@@ -130,7 +107,9 @@ final class PluginPackageInspector {
                 ? 'plugin.package.link_forbidden'
                 : 'plugin.package.entry_kind_forbidden',
             message: 'Plugin packages may contain only regular files.',
-            relativePath: entry.relativePath,
+            relativePath: isPortablePluginPackagePath(entry.relativePath)
+                ? entry.relativePath
+                : '.',
           ),
         );
       }

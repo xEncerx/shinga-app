@@ -2,10 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:drift/drift.dart';
+import 'package:drift/drift.dart' hide isNull;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plugin_host_persistence/plugin_host_persistence.dart';
+import 'package:plugin_host_persistence/src/plugin_database.dart';
 import 'package:plugin_host_persistence/src/plugin_log_store.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
@@ -69,6 +70,14 @@ void main() {
     await directory.delete(recursive: true);
   });
 
+  test('unconfirmed recovery fails asynchronously without touching key or durable state', () async {
+    final pending = host.recoverLostKey(confirmed: false);
+    await expectLater(pending, throwsArgumentError);
+    expect(secure.reads, 0);
+    expect(secure.value, isNull);
+    expect(await directory.list().toList(), isEmpty);
+  });
+
   test(
     'partial settings revision, secret ciphertext, and lost-key recovery preserve ordinary state',
     () async {
@@ -88,13 +97,10 @@ void main() {
       expect(
         await host.storage(
           first,
-          const PluginStorageCommand(PluginHostOperation.storageSet, {
-            'key': 'counter',
-            'value': {'n': 1},
-          }),
+          PluginStorageCommand.set('counter', {'n': 1}),
           null,
         ),
-        {'value': null},
+        _success(null),
       );
       await host.patchSettings(
         first,
@@ -130,12 +136,10 @@ void main() {
       expect(
         await host.storage(
           first,
-          const PluginStorageCommand(PluginHostOperation.storageGet, {'key': 'counter'}),
+          PluginStorageCommand.get('counter'),
           null,
         ),
-        {
-          'value': {'n': 1},
-        },
+        _success({'n': 1}),
       );
       secure.value = null;
       await expectLater(
@@ -157,12 +161,10 @@ void main() {
       expect(
         await host.storage(
           first,
-          const PluginStorageCommand(PluginHostOperation.storageGet, {'key': 'counter'}),
+          PluginStorageCommand.get('counter'),
           null,
         ),
-        {
-          'value': {'n': 1},
-        },
+        _success({'n': 1}),
       );
     },
   );
@@ -178,6 +180,15 @@ void main() {
         ReplacePluginSecret('token', 'original-secret'),
       ],
     );
+    final inspectionDb = PluginDatabase(File('${directory.path}/plugin_$first.sqlite'));
+    late List<int> originalCiphertext;
+    try {
+      originalCiphertext = List<int>.of(
+        (await inspectionDb.select(inspectionDb.pluginSecrets).getSingle()).sealed,
+      );
+    } finally {
+      await inspectionDb.close();
+    }
     Future<bool> contend(String name) async {
       try {
         await host.patchSettings(
@@ -210,6 +221,16 @@ void main() {
       throwsA(isA<PluginSettingsInvalid>()),
     );
     await host.dispose();
+    final reopenedDb = PluginDatabase(File('${directory.path}/plugin_$first.sqlite'));
+    try {
+      expect(
+        (await reopenedDb.select(reopenedDb.pluginSecrets).getSingle()).sealed,
+        orderedEquals(originalCiphertext),
+        reason: 'An invalid mixed patch must retain the original secret, not just its ID.',
+      );
+    } finally {
+      await reopenedDb.close();
+    }
     host = PluginHostPersistence(
       directory: directory,
       secureStorage: secure,
@@ -519,12 +540,10 @@ void main() {
       expect(
         await host.storage(
           id,
-          PluginStorageCommand(PluginHostOperation.storageSet, {'key': 'durable', 'value': id}),
+          PluginStorageCommand.set('durable', id),
           null,
         ),
-        {
-          'value': null,
-        },
+        _success(null),
       );
     }
     await expectLater(host.recoverLostKey(confirmed: true), throwsA(isA<PluginKeyUnavailable>()));
@@ -554,10 +573,10 @@ void main() {
         expect(
           await host.storage(
             id,
-            const PluginStorageCommand(PluginHostOperation.storageGet, {'key': 'durable'}),
+            PluginStorageCommand.get('durable'),
             null,
           ),
-          {'value': id},
+          _success(id),
         );
         await host.patchSettings(
           id,
@@ -574,50 +593,47 @@ void main() {
     expect(
       await host.storage(
         first,
-        const PluginStorageCommand(PluginHostOperation.storageGet, {'key': 'absent'}),
+        PluginStorageCommand.get('absent'),
         null,
       ),
-      {'value': null},
+      _success(null),
     );
     expect(
       await host.storage(
         first,
-        const PluginStorageCommand(PluginHostOperation.storageHas, {'key': 'absent'}),
+        PluginStorageCommand.has('absent'),
         null,
       ),
-      {'value': false},
+      _success(false),
     );
     expect(
       await host.storage(
         first,
-        const PluginStorageCommand(PluginHostOperation.storageRemove, {'key': 'absent'}),
+        PluginStorageCommand.remove('absent'),
         null,
       ),
-      {'value': false},
+      _success(false),
     );
     expect(
       await host.storage(
         first,
-        const PluginStorageCommand(PluginHostOperation.storageSet, {
-          'key': 'nested',
-          'value': {'null': null},
-        }),
+        PluginStorageCommand.set('nested', {'null': null}),
         null,
       ),
-      {'value': null},
+      _success(null),
     );
     expect(
       await host.storage(
         second,
-        const PluginStorageCommand(PluginHostOperation.storageGet, {'key': 'nested'}),
+        PluginStorageCommand.get('nested'),
         null,
       ),
-      {'value': null},
+      _success(null),
     );
     expect(
       await host.storage(
         first,
-        PluginStorageCommand(PluginHostOperation.storageBatch, {
+        PluginStorageCommand.fromNative(PluginHostOperation.storageBatch, {
           'operations': [
             {'method': 'set', 'key': 'nested', 'value': 7},
             {'method': 'set', 'key': 'big', 'value': 'x' * 32768},
@@ -625,78 +641,65 @@ void main() {
         }),
         null,
       ),
-      {'code': 'storage.invalid_value'},
+      _failure(PluginStorageFailureCode.invalidValue),
     );
     expect(
       await host.storage(
         first,
-        const PluginStorageCommand(PluginHostOperation.storageGet, {'key': 'nested'}),
+        PluginStorageCommand.get('nested'),
         null,
       ),
-      {
-        'value': {'null': null},
-      },
+      _success({'null': null}),
     );
     expect(
       await host.storage(
         first,
-        const PluginStorageCommand(PluginHostOperation.storageBatch, {
-          'operations': [
-            {'method': 'set', 'key': 'nested', 'value': 7},
-            {'method': 'remove', 'key': 'nested'},
-            {'method': 'set', 'key': 'nested', 'value': false},
-          ],
-        }),
+        PluginStorageCommand.batch([
+          PluginStorageMutation.put('nested', 7),
+          PluginStorageMutation.remove('nested'),
+          PluginStorageMutation.put('nested', false),
+        ]),
         null,
       ),
-      {'value': null},
+      _success(null),
     );
     expect(
       await host.storage(
         first,
-        const PluginStorageCommand(PluginHostOperation.storageGet, {'key': 'nested'}),
+        PluginStorageCommand.get('nested'),
         null,
       ),
-      {'value': false},
+      _success(false),
     );
   });
   test('a forged plugin identity never selects another installation storage', () async {
     await host.storage(
       second,
-      const PluginStorageCommand(PluginHostOperation.storageSet, {
-        'key': 'private',
-        'value': 'second-only',
-      }),
+      PluginStorageCommand.set('private', 'second-only'),
       null,
     );
-    await expectLater(
-      host.storage(
-        first,
-        PluginStorageCommand(PluginHostOperation.storageGet, {
-          'key': 'private',
-          'pluginId': second,
-        }),
-        null,
-      ),
+    expect(
+      () => PluginStorageCommand.fromNative(PluginHostOperation.storageGet, {
+        'key': 'private',
+        'pluginId': second,
+      }),
       throwsA(isA<PluginProtocolException>()),
     );
     expect(
       await host.storage(
         first,
-        const PluginStorageCommand(PluginHostOperation.storageGet, {'key': 'private'}),
+        PluginStorageCommand.get('private'),
         null,
       ),
-      {'value': null},
+      _success(null),
     );
     expect(
       await host.storage(
         second,
-        const PluginStorageCommand(PluginHostOperation.storageGet, {'key': 'private'}),
+        PluginStorageCommand.get('private'),
         null,
       ),
-      {
-        'value': 'second-only',
-      },
+      _success('second-only'),
     );
   });
 
@@ -706,72 +709,86 @@ void main() {
       expect(
         await host.storage(
           first,
-          PluginStorageCommand(PluginHostOperation.storageSet, {'key': 'k$index', 'value': large}),
+          PluginStorageCommand.set('k$index', large),
           null,
         ),
-        {'value': null},
+        _success(null),
       );
     }
     expect(
       await host.storage(
         first,
-        PluginStorageCommand(PluginHostOperation.storageSet, {'key': 'k31', 'value': large}),
+        PluginStorageCommand.set('k31', large),
         null,
       ),
-      {'code': 'storage.quota_exceeded'},
+      _failure(PluginStorageFailureCode.quotaExceeded),
     );
     expect(
       await host.storage(
         first,
-        const PluginStorageCommand(PluginHostOperation.storageGet, {'key': 'k31'}),
+        PluginStorageCommand.get('k31'),
         null,
       ),
-      {'value': null},
+      _success(null),
     );
     for (var start = 0; start < 1024; start += 64) {
       final operations = [
         for (var index = start; index < start + 64; index++)
-          {'method': 'set', 'key': 'k$index', 'value': false},
+          PluginStorageMutation.put('k$index', false),
       ];
       expect(
         await host.storage(
           second,
-          PluginStorageCommand(PluginHostOperation.storageBatch, {'operations': operations}),
+          PluginStorageCommand.batch(operations),
           null,
         ),
-        {'value': null},
+        _success(null),
       );
     }
     expect(
       await host.storage(
         second,
-        const PluginStorageCommand(PluginHostOperation.storageSet, {
-          'key': 'k1024',
-          'value': false,
-        }),
+        PluginStorageCommand.set('k1024', false),
         null,
       ),
-      {'code': 'storage.quota_exceeded'},
+      _failure(PluginStorageFailureCode.quotaExceeded),
     );
     expect(
       await host.storage(
         second,
-        PluginStorageCommand(PluginHostOperation.storageBatch, {
+        PluginStorageCommand.fromNative(PluginHostOperation.storageBatch, {
           'operations': [
             for (var index = 0; index < 65; index++) {'method': 'remove', 'key': 'k$index'},
           ],
         }),
         null,
       ),
-      {'code': 'storage.invalid_value'},
+      _failure(PluginStorageFailureCode.invalidValue),
     );
     expect(
       await host.storage(
         second,
-        const PluginStorageCommand(PluginHostOperation.storageGet, {'key': 'k0'}),
+        PluginStorageCommand.get('k0'),
         null,
       ),
-      {'value': false},
+      _success(false),
+    );
+    // A transient 1025th key is allowed when the ordered batch ends at 1024.
+    expect(
+      await host.storage(
+        second,
+        PluginStorageCommand.batch([
+          PluginStorageMutation.put('replacement', {'ready': true}),
+          PluginStorageMutation.remove('k0'),
+        ]),
+        null,
+      ),
+      _success(null),
+    );
+    expect(await host.storage(second, PluginStorageCommand.get('k0'), null), _success(null));
+    expect(
+      await host.storage(second, PluginStorageCommand.get('replacement'), null),
+      _success({'ready': true}),
     );
   });
 
@@ -789,10 +806,10 @@ void main() {
         expect(
           await host.storage(
             id,
-            PluginStorageCommand(PluginHostOperation.storageSet, {'key': 'retained', 'value': id}),
+            PluginStorageCommand.set('retained', id),
             null,
           ),
-          {'value': null},
+          _success(null),
         );
       }
       await host.dispose();
@@ -810,10 +827,10 @@ void main() {
       expect(
         await host.storage(
           first,
-          const PluginStorageCommand(PluginHostOperation.storageGet, {'key': 'retained'}),
+          PluginStorageCommand.get('retained'),
           null,
         ),
-        {'value': first},
+        _success(first),
       );
       await host.dispose();
       await secondFile.writeAsBytes(savedSecond, flush: true);
@@ -831,12 +848,10 @@ void main() {
         expect(
           await host.storage(
             id,
-            const PluginStorageCommand(PluginHostOperation.storageGet, {'key': 'retained'}),
+            PluginStorageCommand.get('retained'),
             null,
           ),
-          {
-            'value': id,
-          },
+          _success(id),
         );
       }
     },
@@ -848,56 +863,56 @@ void main() {
       final cancellation = PluginCancellationController();
       final pending = host.storage(
         first,
-        const PluginStorageCommand(PluginHostOperation.storageSet, {
-          'key': 'cancelled',
-          'value': 4,
-        }),
+        PluginStorageCommand.set('cancelled', 4),
         cancellation.token,
       );
       cancellation.cancel();
-      expect(await pending, {'code': 'capability.denied'});
+      expect(await pending, _failure(PluginStorageFailureCode.capabilityDenied));
       expect(
         await host.storage(
           first,
-          const PluginStorageCommand(PluginHostOperation.storageGet, {'key': 'cancelled'}),
+          PluginStorageCommand.get('cancelled'),
           null,
         ),
-        {'value': null},
+        _success(null),
       );
       expect(
         await host.storage(
           first,
-          const PluginStorageCommand(PluginHostOperation.storageSet, {
+          PluginStorageCommand.fromNative(PluginHostOperation.storageSet, {
             'key': 'missing',
             'value': null,
           }),
           null,
         ),
-        {'code': 'storage.invalid_value'},
+        _failure(PluginStorageFailureCode.invalidValue),
       );
       expect(
         await host.storage(
           first,
-          PluginStorageCommand(PluginHostOperation.storageSet, {'key': 'é' * 64, 'value': false}),
+          PluginStorageCommand.set('é' * 64, false),
           null,
         ),
-        {'value': null},
+        _success(null),
       );
       expect(
         await host.storage(
           first,
-          PluginStorageCommand(PluginHostOperation.storageSet, {'key': 'é' * 65, 'value': true}),
+          PluginStorageCommand.fromNative(PluginHostOperation.storageSet, {
+            'key': 'é' * 65,
+            'value': true,
+          }),
           null,
         ),
-        {'code': 'storage.invalid_key'},
+        _failure(PluginStorageFailureCode.invalidKey),
       );
       expect(
         await host.storage(
           first,
-          PluginStorageCommand(PluginHostOperation.storageGet, {'key': 'é' * 64}),
+          PluginStorageCommand.get('é' * 64),
           null,
         ),
-        {'value': false},
+        _success(false),
       );
       await host.dispose();
       host = PluginHostPersistence(
@@ -908,10 +923,10 @@ void main() {
       expect(
         await host.storage(
           first,
-          PluginStorageCommand(PluginHostOperation.storageGet, {'key': 'é' * 64}),
+          PluginStorageCommand.get('é' * 64),
           null,
         ),
-        {'value': false},
+        _success(false),
       );
     },
   );
@@ -920,46 +935,37 @@ void main() {
     () async {
       final firstWrite = host.storage(
         first,
-        PluginStorageCommand(PluginHostOperation.storageBatch, {
-          'operations': [
-            for (var index = 0; index < 64; index++)
-              {'method': 'set', 'key': 'earlier-$index', 'value': index},
-          ],
-        }),
+        PluginStorageCommand.batch([
+          for (var index = 0; index < 64; index++)
+            PluginStorageMutation.put('earlier-$index', index),
+        ]),
         null,
       );
       final cancellation = PluginCancellationController();
       final queued = host.storage(
         first,
-        const PluginStorageCommand(PluginHostOperation.storageSet, {
-          'key': 'cancelled-after-queue',
-          'value': true,
-        }),
+        PluginStorageCommand.set('cancelled-after-queue', true),
         cancellation.token,
       );
       cancellation.cancel();
 
-      expect(await firstWrite, {'value': null});
-      expect(await queued, {'code': 'capability.denied'});
+      expect(await firstWrite, _success(null));
+      expect(await queued, _failure(PluginStorageFailureCode.capabilityDenied));
       expect(
         await host.storage(
           first,
-          const PluginStorageCommand(PluginHostOperation.storageGet, {'key': 'earlier-63'}),
+          PluginStorageCommand.get('earlier-63'),
           null,
         ),
-        {'value': 63},
+        _success(63),
       );
       expect(
         await host.storage(
           first,
-          const PluginStorageCommand(PluginHostOperation.storageGet, {
-            'key': 'cancelled-after-queue',
-          }),
+          PluginStorageCommand.get('cancelled-after-queue'),
           null,
         ),
-        {
-          'value': null,
-        },
+        _success(null),
       );
     },
   );
@@ -971,26 +977,19 @@ void main() {
         expect(
           await host.storage(
             first,
-            const PluginStorageCommand(PluginHostOperation.storageSet, {
-              'key': 'existing',
-              'value': 7,
-            }),
+            PluginStorageCommand.set('existing', 7),
             null,
           ),
-          {
-            'value': null,
-          },
+          _success(null),
         );
         gate.pauseFirstWrite = true;
         final cancellation = PluginCancellationController();
         final pending = host.storage(
           first,
-          const PluginStorageCommand(PluginHostOperation.storageBatch, {
-            'operations': [
-              {'method': 'set', 'key': 'existing', 'value': 8},
-              {'method': 'set', 'key': 'interrupted', 'value': 9},
-            ],
-          }),
+          PluginStorageCommand.batch([
+            PluginStorageMutation.put('existing', 8),
+            PluginStorageMutation.put('interrupted', 9),
+          ]),
           cancellation.token,
         );
         try {
@@ -999,30 +998,70 @@ void main() {
         } finally {
           gate.release();
         }
-        expect(await pending, {'code': 'capability.denied'});
+        expect(await pending, _failure(PluginStorageFailureCode.capabilityDenied));
         expect(gate.storageCommits, 1); // Only the initial baseline write committed.
         expect(
           await host.storage(
             first,
-            const PluginStorageCommand(PluginHostOperation.storageGet, {'key': 'existing'}),
+            PluginStorageCommand.get('existing'),
             null,
           ),
-          {'value': 7},
+          _success(7),
         );
         expect(
           await host.storage(
             first,
-            const PluginStorageCommand(PluginHostOperation.storageGet, {'key': 'interrupted'}),
+            PluginStorageCommand.get('interrupted'),
             null,
           ),
-          {
-            'value': null,
-          },
+          _success(null),
         );
       },
       zoneValues: {#pluginHostStorageTransaction: gate},
     );
   });
+
+  test(
+    'prepared storage values and batch order survive caller mutations and database reopen',
+    () async {
+      final nested = <Object?>[
+        'é\n',
+        {'ready': true},
+      ];
+      final value = <String, Object?>{'nested': nested};
+      final mutations = <PluginStorageMutation>[
+        PluginStorageMutation.put('q"', value),
+        PluginStorageMutation.put('ordered', 'first'),
+        PluginStorageMutation.remove('ordered'),
+        PluginStorageMutation.put('ordered', 'last'),
+      ];
+      final command = PluginStorageCommand.batch(mutations);
+      final pending = host.storage(first, command, null);
+      nested.clear();
+      value.clear();
+      mutations.clear();
+      expect(await pending, _success(null));
+      await host.dispose();
+      host = PluginHostPersistence(
+        directory: directory,
+        secureStorage: secure,
+        currentLocale: () => LocaleTag.tryParse('en')!,
+      );
+      expect(
+        await host.storage(first, PluginStorageCommand.get('q"'), null),
+        _success({
+          'nested': [
+            'é\n',
+            {'ready': true},
+          ],
+        }),
+      );
+      expect(
+        await host.storage(first, PluginStorageCommand.get('ordered'), null),
+        _success('last'),
+      );
+    },
+  );
 
   test('cancellation after Drift starts commit leaves the result durable across reopen', () async {
     final gate = _StorageTransactionGate();
@@ -1033,20 +1072,25 @@ void main() {
         final cancellation = PluginCancellationController();
         final pending = host.storage(
           first,
-          const PluginStorageCommand(PluginHostOperation.storageSet, {
-            'key': 'committed',
-            'value': {'ready': true},
-          }),
+          PluginStorageCommand.set('committed', {'ready': true}),
           cancellation.token,
         );
+        var completed = false;
+        unawaited(pending.then((_) => completed = true));
         try {
           await gate.commitStarted.future.timeout(const Duration(seconds: 5));
           expect(gate.commitFinished, isFalse);
           cancellation.cancel();
+          await Future<void>.delayed(Duration.zero);
+          expect(
+            completed,
+            isFalse,
+            reason: 'Cancellation cannot detach an already-started commit',
+          );
         } finally {
           gate.release();
         }
-        expect(await pending, {'value': null});
+        expect(await pending, _success(null));
         await host.dispose();
         host = PluginHostPersistence(
           directory: directory,
@@ -1056,12 +1100,10 @@ void main() {
         expect(
           await host.storage(
             first,
-            const PluginStorageCommand(PluginHostOperation.storageGet, {'key': 'committed'}),
+            PluginStorageCommand.get('committed'),
             null,
           ),
-          {
-            'value': {'ready': true},
-          },
+          _success({'ready': true}),
         );
       },
       zoneValues: {#pluginHostStorageTransaction: gate},
@@ -1077,11 +1119,13 @@ void main() {
           manifest.id.value,
           manifest.version.value,
           'invocation',
-          'warn',
-          'entry-$index credential',
-          {
-            'nested': ['credential'],
-          },
+          PluginHostLog.tryCreate(
+            level: PluginHostLogLevel.warn,
+            message: 'entry-$index credential',
+            details: {
+              'nested': ['credential'],
+            },
+          )!,
           callId: index + 1,
         ),
         isTrue,
@@ -1094,7 +1138,12 @@ void main() {
     expect(view.entries.last.details, {
       'nested': ['[REDACTED]'],
     });
-    expect(logs.add(first, 'plugin', '1', 'invocation', 'debug', 'é' * 1025, null), isFalse);
+    final entry = PluginHostLog.tryCreate(
+      level: PluginHostLogLevel.debug,
+      message: 'credential' * 200,
+    )!;
+    expect(logs.add(first, 'plugin', '1', 'invocation', entry), isTrue);
+    logs.drop(first, 1);
     expect(logs.read(first).droppedCount, 1);
     logs.clear(first);
     expect(logs.read(first).entries, isEmpty);
@@ -1109,9 +1158,11 @@ void main() {
         'dev.shinga.long-log',
         '1.0.0',
         'invocation',
-        'warn',
-        'large',
-        {'payload': 'x' * 8100},
+        PluginHostLog.tryCreate(
+          level: PluginHostLogLevel.warn,
+          message: 'large',
+          details: {'payload': 'x' * 8100},
+        )!,
       ),
       isFalse,
     );
@@ -1122,7 +1173,17 @@ void main() {
     for (final id in ids) {
       for (var index = 0; index < 256; index++) {
         expect(
-          logs.add(id, 'dev.shinga.log-$id', '1.0.0', 'invocation', 'info', '$index', payload),
+          logs.add(
+            id,
+            'dev.shinga.log-$id',
+            '1.0.0',
+            'invocation',
+            PluginHostLog.tryCreate(
+              level: PluginHostLogLevel.info,
+              message: '$index',
+              details: payload,
+            )!,
+          ),
           isTrue,
         );
       }
@@ -1132,11 +1193,51 @@ void main() {
     if (oldest.isNotEmpty) expect(int.parse(oldest.first.message), greaterThan(0));
     expect(logs.read(ids.last).entries.last.message, '255');
   });
+
+  test('typed journal admission owns details and rejects redaction growth exactly once', () {
+    final logs = PluginLogStore()..retainSecrets(first, ['x']);
+    final details = <String, Object?>{
+      'nested': <Object?>['safe'],
+    };
+    final admitted = PluginHostLog.tryCreate(
+      level: PluginHostLogLevel.info,
+      message: 'safe',
+      details: details,
+    )!;
+    (details['nested']! as List<Object?>).add('late');
+    expect(
+      logs.add(first, manifest.id.value, manifest.version.value, 'invocation', admitted, callId: 7),
+      isTrue,
+    );
+    final saved = logs.read(first).entries.single;
+    expect(saved.pluginId, manifest.id.value);
+    expect(saved.version, manifest.version.value);
+    expect(saved.invocationId, 'invocation');
+    expect(saved.callId, 7);
+    expect(saved.details, {
+      'nested': ['safe'],
+    });
+    expect(() => (saved.details! as Map<String, Object?>)['late'] = true, throwsUnsupportedError);
+    final grows = PluginHostLog.tryCreate(
+      level: PluginHostLogLevel.warn,
+      message: 'safe',
+      details: {'nested': 'x' * 1000},
+    )!;
+    expect(logs.add(first, 'plugin', '1', 'invocation', grows), isFalse);
+    expect(logs.read(first).entries, hasLength(1));
+    expect(logs.read(first).droppedCount, 1);
+    logs.dispose();
+    expect(logs.add(first, 'plugin', '1', 'late', admitted), isFalse);
+    logs.drop(first, 1);
+    expect(logs.read(first).entries, isEmpty);
+    expect(logs.read(first).droppedCount, 0);
+  });
 }
 
 final class _TestKeyStore extends FlutterSecureStorage {
   String? value;
   bool unavailable = false;
+  int reads = 0;
 
   @override
   Future<String?> read({
@@ -1148,6 +1249,7 @@ final class _TestKeyStore extends FlutterSecureStorage {
     AppleOptions? mOptions,
     WindowsOptions? wOptions,
   }) async {
+    reads++;
     if (unavailable) throw StateError('OS key service unavailable');
     return value;
   }
@@ -1216,3 +1318,9 @@ final class _StorageTransactionGate extends QueryInterceptor {
     return _released.future.then((_) => committing);
   }
 }
+
+Matcher _success(Object? value) =>
+    isA<PluginStorageSuccess>().having((outcome) => outcome.value, 'value', value);
+
+Matcher _failure(PluginStorageFailureCode code) =>
+    isA<PluginStorageFailure>().having((outcome) => outcome.error, 'error', code);

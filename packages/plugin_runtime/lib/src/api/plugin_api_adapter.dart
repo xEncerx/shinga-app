@@ -35,13 +35,10 @@ final class PluginRuntimeBridgeIdentity {
   final String runtimeProfileId;
 }
 
-/// Selects one exact public Plugin API and its internal transport.
+/// Selects one exact public Plugin API and its compiled runtime bridges.
 abstract interface class PluginApiAdapter {
   /// The exact positive Plugin API version implemented by this adapter.
   int get pluginApiVersion;
-
-  /// The exact internal wire protocol selected for this Plugin API.
-  int get wireProtocolVersion;
 
   /// The trusted SDK package URI author source must import.
   String get trustedSdkUri;

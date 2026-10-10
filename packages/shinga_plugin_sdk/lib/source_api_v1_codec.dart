@@ -1,10 +1,11 @@
-import 'dart:collection';
-
 import 'package:plugin_protocol/plugin_limits.dart';
 import 'package:plugin_protocol/plugin_values.dart';
+import 'package:shinga_plugin_sdk/src/generated/source_provider_contract.dart';
 import 'package:shinga_plugin_sdk/src/source_api_v1_limits.dart';
 import 'package:shinga_plugin_sdk/src/source_models.dart';
 import 'package:shinga_plugin_sdk/src/taxonomy.dart';
+
+export 'package:shinga_plugin_sdk/src/generated/source_provider_contract.dart';
 
 /// Reports a safe exact Plugin API-v1 value violation.
 final class SourceApiV1CodecException extends FormatException {
@@ -16,120 +17,44 @@ final class SourceApiV1CodecException extends FormatException {
 }
 
 /// Frozen method, DTO, enum, and aggregate JSON authority for Plugin API v1.
+///
+/// Full request/result payloads share the invocation's 10000-node and
+/// container-depth 31 ceilings; opaque child values retain their own JSON limits.
 abstract final class SourceApiV1Codec {
   /// Exact API-v1 method names in contract order.
-  static const List<String> methodNames = [
-    'getSearchSchema',
-    'search',
-    'getTitle',
-    'getHome',
-    'getInitialReadUrl',
-  ];
+  static final List<String> methodNames = List.unmodifiable(
+    SourceProviderMethod.values.map((method) => method.id),
+  );
 
-  /// Maximum canonical params bytes after the worst-case wire-v1 metadata.
-  ///
-  /// The 1,268-byte reserve covers every field except `params`, including
-  /// maximally escaped bounded identifiers and a 16-digit API version.
-  static const int maxRequestBytes = PluginProtocolLimits.maxInputBytes - 1268;
+  /// The retained canonical API input ceiling, independent of private framing.
+  static const int maxRequestBytes = 260876;
 
-  /// Maximum canonical result bytes after the exact wire-v1 success metadata.
-  ///
-  /// The 23-byte reserve is `{"version":1,"result":}` without the result.
-  static const int maxResultBytes = PluginProtocolLimits.maxOutputBytes - 23;
+  /// The retained canonical API output ceiling, independent of private framing.
+  static const int maxResultBytes = 262121;
 
   /// Captures one immutable canonical graph for worker admission.
-  static Object? canonicalizeMethodParams(String method, Object? value) {
-    _validateCanonicalMethodParams(method, value);
-    final canonical = _captureCanonicalJson(
-      method,
-      value,
-      maxRequestBytes,
-      isResult: false,
-    );
-    _validateCanonicalMethodParams(method, canonical);
-    _validatedJson(canonical, maxRequestBytes);
-    return _freezeCanonicalJson(canonical);
-  }
+  static Object? canonicalizeMethodParams(String method, Object? value) =>
+      _SourceValueReader(maxRequestBytes).read(_method(method).parameterKind, value);
 
   /// Validates and canonicalizes an exact method result.
-  static Object? canonicalizeMethodResult(String method, Object? value) {
-    _validateCanonicalMethodResult(method, value);
-    final canonical = _captureCanonicalJson(
-      method,
-      value,
-      maxResultBytes,
-      isResult: true,
-    );
-    _validateCanonicalMethodResult(method, canonical);
-    _normalizeCanonicalMethodResult(method, canonical);
-    _validatedJson(canonical, maxResultBytes);
-    return _freezeCanonicalJson(canonical);
-  }
+  static Object? canonicalizeMethodResult(String method, Object? value) =>
+      _SourceValueReader(maxResultBytes).read(_method(method).resultKind, value);
 
   /// Decodes exact method parameters to author-facing values.
-  static Object? decodeMethodParams(String method, Object? value) {
-    return switch (method) {
-      'getSearchSchema' || 'getHome' => _expectNull(value),
-      'search' => decodeSearchRequest(value),
-      'getTitle' || 'getInitialReadUrl' => decodeTitleId(value),
-      _ => throw const SourceApiV1CodecException('method.unknown'),
-    };
-  }
+  static Object? decodeMethodParams(String method, Object? value) =>
+      _decodeContractValue(_method(method).parameterKind, value);
 
   /// Encodes author-facing exact method parameters.
-  static Object? encodeMethodParams(String method, Object? value) {
-    return switch (method) {
-      'getSearchSchema' || 'getHome' => _expectNull(value),
-      'search' =>
-        value is SourceSearchRequest
-            ? encodeSearchRequest(value)
-            : throw const SourceApiV1CodecException('method.params.type'),
-      'getTitle' || 'getInitialReadUrl' =>
-        value is SourceTitleId
-            ? encodeTitleId(value)
-            : throw const SourceApiV1CodecException('method.params.type'),
-      _ => throw const SourceApiV1CodecException('method.unknown'),
-    };
-  }
+  static Object? encodeMethodParams(String method, Object? value) =>
+      _encodeContractValue(_method(method).parameterKind, value, 'method.params.type');
 
   /// Decodes an exact method result to author-facing values.
-  static Object? decodeMethodResult(String method, Object? value) {
-    return switch (method) {
-      'getSearchSchema' => decodeSearchSchema(value),
-      'search' => decodeSearchResult(value),
-      'getTitle' => decodeTitleDetails(value),
-      'getHome' => decodeHome(value),
-      'getInitialReadUrl' => _decodeUri(value, 'result'),
-      _ => throw const SourceApiV1CodecException('method.unknown'),
-    };
-  }
+  static Object? decodeMethodResult(String method, Object? value) =>
+      _decodeContractValue(_method(method).resultKind, value);
 
   /// Encodes an author-facing exact method result.
-  static Object? encodeMethodResult(String method, Object? value) {
-    return switch (method) {
-      'getSearchSchema' =>
-        value is SourceSearchSchema
-            ? encodeSearchSchema(value)
-            : throw const SourceApiV1CodecException('method.result.type'),
-      'search' =>
-        value is SourceSearchResult
-            ? encodeSearchResult(value)
-            : throw const SourceApiV1CodecException('method.result.type'),
-      'getTitle' =>
-        value is SourceTitleDetails
-            ? encodeTitleDetails(value)
-            : throw const SourceApiV1CodecException('method.result.type'),
-      'getHome' =>
-        value is SourceHome
-            ? encodeHome(value)
-            : throw const SourceApiV1CodecException('method.result.type'),
-      'getInitialReadUrl' =>
-        value is Uri
-            ? _encodeUri(value, 'result')
-            : throw const SourceApiV1CodecException('method.result.type'),
-      _ => throw const SourceApiV1CodecException('method.unknown'),
-    };
-  }
+  static Object? encodeMethodResult(String method, Object? value) =>
+      _encodeContractValue(_method(method).resultKind, value, 'method.result.type');
 
   /// Encodes a provider-local title identifier.
   static String encodeTitleId(SourceTitleId value) => _id(value.value, 'title.id');
@@ -141,23 +66,13 @@ abstract final class SourceApiV1Codec {
 
   /// Encodes explicit typed selections without applying local defaults.
   static Map<String, Object?> encodeSearchRequest(SourceSearchRequest value) {
-    _validateSearchRequestDto(value);
     final result = _ApiV1JsonOutput(maxRequestBytes).object();
     if (value.query != null) {
-      result.addScalar(
-        'query',
-        _boundedString(value.query!, SourceApiV1Limits.maxSearchTextBytes, 'query'),
-      );
+      result.addScalar('query', value.query);
     }
     final values = result.addObject('values');
-    var count = 0;
-    final fieldIds = <String>{};
     for (final entry in value.values.entries) {
-      if (++count > SourceApiV1Limits.maxSelectedValues) {
-        throw const SourceApiV1CodecException('values.too_many');
-      }
-      if (!fieldIds.add(entry.key)) throw const SourceApiV1CodecException('values.duplicate');
-      _writeSearchValue(values.addObject(_id(entry.key, 'field.id')), entry.value);
+      _writeSearchValue(values.addObject(entry.key), entry.value);
     }
     if (value.sort != null) _writeSort(result, 'sort', value.sort!);
     if (value.continuation != null) {
@@ -172,12 +87,15 @@ abstract final class SourceApiV1Codec {
 
   /// Decodes the closed typed search request; obsolete filter shapes fail.
   static SourceSearchRequest decodeSearchRequest(Object? value) {
-    _validateSearchRequestJson(value);
-    _validatedJson(value, maxRequestBytes);
-    final map = _object(value, 'search_request');
-    final values = _object(map['values'], 'values', maxLength: SourceApiV1Limits.maxSelectedValues);
+    final map =
+        _SourceValueReader(maxRequestBytes).read(
+              SourceProviderValueKind.searchRequest,
+              value,
+            )!
+            as Map<String, Object?>;
+    final values = map['values']! as Map<String, Object?>;
     return SourceSearchRequest(
-      query: _optionalString(map['query'], SourceApiV1Limits.maxSearchTextBytes, 'query'),
+      query: map['query'] as String?,
       values: {for (final entry in values.entries) entry.key: _decodeSearchValue(entry.value)},
       sort: map['sort'] == null ? null : _decodeSort(map['sort']),
       continuation: map['continuation'],
@@ -186,19 +104,10 @@ abstract final class SourceApiV1Codec {
 
   /// Encodes one search page.
   static Map<String, Object?> encodeSearchResult(SourceSearchResult value) {
-    _validateSearchResultDto(value);
     final output = _ApiV1JsonOutput(maxResultBytes);
     final result = output.object();
     final items = result.addList('items');
-    final itemIds = <String>{};
-    var itemCount = 0;
     for (final item in value.items) {
-      if (itemCount >= _maxSearchItems) {
-        throw const SourceApiV1CodecException('search.items.too_many');
-      }
-      final id = _id(item.id.value, 'title.id');
-      if (!itemIds.add(id)) throw const SourceApiV1CodecException('search.items.duplicate');
-      itemCount += 1;
       _writePreview(items.addObject(), item);
     }
     if (value.nextContinuation != null) {
@@ -213,40 +122,26 @@ abstract final class SourceApiV1Codec {
 
   /// Decodes one search page.
   static SourceSearchResult decodeSearchResult(Object? value) {
-    final map = _closed(
-      value,
-      const {'items', 'nextContinuation'},
-      const {'items'},
-      'search_result',
-    );
-    final items = _list(map['items'], 'search.items', _maxSearchItems);
+    final map =
+        _SourceValueReader(maxResultBytes).read(
+              SourceProviderValueKind.searchResult,
+              value,
+            )!
+            as Map<String, Object?>;
+    final items = map['items']! as List<Object?>;
     final decodedItems = <SourceTitlePreview>[];
-    final itemIds = <String>{};
     for (final item in items) {
       final preview = _decodePreview(item);
-      if (!itemIds.add(preview.id.value)) {
-        throw const SourceApiV1CodecException('search.item.duplicate');
-      }
       decodedItems.add(preview);
     }
-    try {
-      return SourceSearchResult(
-        items: decodedItems,
-        nextContinuation: map['nextContinuation'],
-      );
-      // Public DTO constructors report release-mode invariant failures as ArgumentError.
-      // ignore: avoid_catching_errors
-    } on ArgumentError {
-      throw const SourceApiV1CodecException('search_result.invalid');
-    }
+    return SourceSearchResult(
+      items: decodedItems,
+      nextContinuation: map['nextContinuation'],
+    );
   }
 
   /// Encodes complete source title details.
   static Map<String, Object?> encodeTitleDetails(SourceTitleDetails value) {
-    _validateTitleDetailsDto(value);
-    if (value.altNames.length > _maxLocales) {
-      throw const SourceApiV1CodecException('alt_names.too_many_locales');
-    }
     final output = _ApiV1JsonOutput(maxResultBytes);
     final result = output.object();
     // The field order is part of the frozen wire representation.
@@ -258,23 +153,12 @@ abstract final class SourceApiV1Codec {
       ..addScalar('status', _encodeStatus(value.status))
       ..addScalar('type', _encodeType(value.type));
     final altNames = result.addObject('altNames');
-    final altLocales = <LocaleTag>{};
-    var localeCount = 0;
     for (final entry in value.altNames.entries) {
-      if (localeCount >= _maxLocales) {
-        throw const SourceApiV1CodecException('alt_names.too_many_locales');
-      }
-      if (!altLocales.add(entry.key)) {
-        throw const SourceApiV1CodecException('locale.duplicate');
-      }
-      localeCount += 1;
       final names = altNames.addList(entry.key.value);
       _writeStrings(
         names,
         entry.value,
-        maxLength: _maxAlternativeNames,
         code: 'alt_names',
-        unique: true,
         maxBytes: _maxLocalizedValueBytes,
       );
     }
@@ -301,23 +185,17 @@ abstract final class SourceApiV1Codec {
     _writeStrings(
       result.addList('genres'),
       value.genres.map((item) => item.id),
-      maxLength: PluginProtocolLimits.maxCollectionLength,
       code: 'genres',
-      unique: true,
     );
     _writeStrings(
       result.addList('categories'),
       value.categories.map((item) => item.id),
-      maxLength: PluginProtocolLimits.maxCollectionLength,
       code: 'categories',
-      unique: true,
     );
     _writeStrings(
       result.addList('authors'),
       value.authors,
-      maxLength: _maxAuthors,
       code: 'authors',
-      unique: true,
       maxBytes: 4096,
     );
     if (value.description != null) {
@@ -333,102 +211,46 @@ abstract final class SourceApiV1Codec {
 
   /// Decodes complete source title details.
   static SourceTitleDetails decodeTitleDetails(Object? value) {
-    final map = _closed(
-      value,
-      const {
-        'id',
-        'title',
-        'cover',
-        'status',
-        'type',
-        'altNames',
-        'chapters',
-        'views',
-        'volumes',
-        'favorites',
-        'rating',
-        'scoredBy',
-        'releasedAt',
-        'endedAt',
-        'genres',
-        'categories',
-        'authors',
-        'description',
-      },
-      const {
-        'id',
-        'title',
-        'cover',
-        'status',
-        'type',
-        'altNames',
-        'genres',
-        'categories',
-        'authors',
-      },
-      'title_details',
-    );
-    final altSource = _object(
-      map['altNames'],
-      'alt_names',
-      maxLength: _maxLocales,
-      tooManyCode: 'alt_names.too_many_locales',
-    );
+    final map =
+        _SourceValueReader(maxResultBytes).read(
+              SourceProviderValueKind.titleDetails,
+              value,
+            )!
+            as Map<String, Object?>;
+    final altSource = map['altNames']! as Map<String, Object?>;
     final altNames = <LocaleTag, List<String>>{};
     for (final entry in altSource.entries) {
-      final locale = LocaleTag.tryParse(entry.key);
-      if (locale == null) throw const SourceApiV1CodecException('locale.invalid');
-      if (altNames.containsKey(locale)) {
-        throw const SourceApiV1CodecException('locale.duplicate');
-      }
-      altNames[locale] = _decodeStrings(
-        entry.value,
-        _maxAlternativeNames,
-        _maxLocalizedValueBytes,
-        'alt_names',
-      );
+      final locale = LocaleTag.tryParse(entry.key)!;
+      altNames[locale] = _decodeStrings(entry.value);
     }
     return SourceTitleDetails(
-      id: decodeTitleId(map['id']),
+      id: SourceTitleId(map['id']! as String),
       title: _decodeLocalizedText(map['title']),
       cover: _decodeCover(map['cover']),
       status: _decodeStatus(map['status']),
       type: _decodeType(map['type']),
       altNames: altNames,
-      chapters: _optionalNonnegativeInt(map['chapters'], 'chapters'),
-      views: _optionalNonnegativeInt(map['views'], 'views'),
-      volumes: _optionalNonnegativeInt(map['volumes'], 'volumes'),
-      favorites: _optionalNonnegativeInt(map['favorites'], 'favorites'),
-      rating: _optionalFiniteDouble(map['rating'], 'rating'),
-      scoredBy: _optionalNonnegativeInt(map['scoredBy'], 'scoredBy'),
-      releasedAt: _optionalDateTime(map['releasedAt'], 'releasedAt'),
-      endedAt: _optionalDateTime(map['endedAt'], 'endedAt'),
-      genres: _decodeTaxonomyList(map['genres'], TitleGenre.fromId, 'genres'),
-      categories: _decodeTaxonomyList(map['categories'], TitleCategory.fromId, 'categories'),
-      authors: _decodeStrings(map['authors'], _maxAuthors, 4096, 'authors'),
-      description: map['description'] == null
-          ? null
-          : _decodeLocalizedText(map['description'], valueBytes: _maxDescriptionBytes),
+      chapters: map['chapters'] as int?,
+      views: map['views'] as int?,
+      volumes: map['volumes'] as int?,
+      favorites: map['favorites'] as int?,
+      rating: (map['rating'] as num?)?.toDouble(),
+      scoredBy: map['scoredBy'] as int?,
+      releasedAt: map['releasedAt'] == null ? null : DateTime.parse(map['releasedAt']! as String),
+      endedAt: map['endedAt'] == null ? null : DateTime.parse(map['endedAt']! as String),
+      genres: _decodeTaxonomyList(map['genres'], TitleGenre.fromId),
+      categories: _decodeTaxonomyList(map['categories'], TitleCategory.fromId),
+      authors: _decodeStrings(map['authors']),
+      description: map['description'] == null ? null : _decodeLocalizedText(map['description']),
     );
   }
 
   /// Encodes provider home content.
   static Map<String, Object?> encodeHome(SourceHome value) {
-    _validateHomeDto(value);
     final output = _ApiV1JsonOutput(maxResultBytes);
     final result = output.object();
     final sections = result.addList('sections');
-    final sectionIds = <String>{};
-    var sectionCount = 0;
     for (final section in value.sections) {
-      if (sectionCount >= _maxHomeSections) {
-        throw const SourceApiV1CodecException('home.sections.too_many');
-      }
-      final id = _id(section.id, 'home.section.id');
-      if (!sectionIds.add(id)) {
-        throw const SourceApiV1CodecException('home.sections.duplicate');
-      }
-      sectionCount += 1;
       _writeHomeSection(sections.addObject(), section);
     }
     return result.value;
@@ -436,15 +258,16 @@ abstract final class SourceApiV1Codec {
 
   /// Decodes provider home content.
   static SourceHome decodeHome(Object? value) {
-    final map = _closed(value, const {'sections'}, const {'sections'}, 'home');
-    final sections = _list(map['sections'], 'home.sections', _maxHomeSections);
+    final map =
+        _SourceValueReader(maxResultBytes).read(
+              SourceProviderValueKind.home,
+              value,
+            )!
+            as Map<String, Object?>;
+    final sections = map['sections']! as List<Object?>;
     final decodedSections = <SourceHomeSection>[];
-    final sectionIds = <String>{};
     for (final section in sections) {
       final decoded = _decodeHomeSection(section);
-      if (!sectionIds.add(decoded.id)) {
-        throw const SourceApiV1CodecException('home.section.duplicate');
-      }
       decodedSections.add(decoded);
     }
     return SourceHome(decodedSections);
@@ -454,167 +277,80 @@ abstract final class SourceApiV1Codec {
   static Map<String, Object?> encodeSearchSchema(SourceSearchSchema value) {
     final result = _ApiV1JsonOutput(maxResultBytes).object();
     final sections = result.addList('sections');
-    final sectionIds = <String>{};
-    final fieldIds = <String>{};
     for (final section in value.sections) {
-      if (sectionIds.length >= SourceApiV1Limits.maxSearchSections || !sectionIds.add(section.id)) {
-        throw const SourceApiV1CodecException('sections.invalid');
-      }
-      final encoded = sections.addObject()..addScalar('id', _id(section.id, 'section.id'));
+      final encoded = sections.addObject()..addScalar('id', section.id);
       _writeLocalizedText(encoded, 'label', section.label);
-      encoded.addScalar('kind', section.kind.name);
+      encoded.addScalar('kind', section.kind.id);
       final fields = encoded.addList('fields');
       for (final field in section.fields) {
-        if (fieldIds.length >= SourceApiV1Limits.maxSearchFields || !fieldIds.add(field.id)) {
-          throw const SourceApiV1CodecException('fields.invalid');
-        }
         _writeSearchField(fields.addObject(), field);
       }
     }
     final sorts = result.addList('sorts');
-    final sortIds = <String>{};
     for (final sort in value.sorts) {
-      if (sortIds.length >= SourceApiV1Limits.maxSearchSorts || !sortIds.add(sort.id)) {
-        throw const SourceApiV1CodecException('sorts.invalid');
-      }
-      final encoded = sorts.addObject()..addScalar('id', _id(sort.id, 'sort.id'));
+      final encoded = sorts.addObject()..addScalar('id', sort.id);
       _writeLocalizedText(encoded, 'label', sort.label);
       final directions = encoded.addList('directions');
       _writeStrings(
         directions,
         sort.directions.map(_encodeSortDirection),
-        maxLength: 2,
         code: 'sort.directions',
-        unique: true,
       );
-      if (directions.value.isEmpty) throw const SourceApiV1CodecException('directions.empty');
     }
     return result.value;
   }
 
   /// Decodes exact ordered declarations and validates all typed defaults.
   static SourceSearchSchema decodeSearchSchema(Object? value) {
-    _validateSearchSchemaJson(value);
-    _validatedJson(value, maxResultBytes);
-    final map = _object(value, 'search_schema');
+    final map =
+        _SourceValueReader(maxResultBytes).read(
+              SourceProviderValueKind.searchSchema,
+              value,
+            )!
+            as Map<String, Object?>;
     return SourceSearchSchema(
       sections: [
-        for (final item in _list(map['sections'], 'sections', SourceApiV1Limits.maxSearchSections))
-          _decodeSearchSection(item),
+        for (final item in map['sections']! as List<Object?>) _decodeSearchSection(item),
       ],
       sorts: [
-        for (final item in _list(map['sorts'], 'sorts', SourceApiV1Limits.maxSearchSorts))
-          _decodeSortDefinition(item),
+        for (final item in map['sorts']! as List<Object?>) _decodeSortDefinition(item),
       ],
     );
   }
 }
 
-void _validateCanonicalMethodParams(String method, Object? value) {
-  if (!SourceApiV1Codec.methodNames.contains(method)) {
-    throw const SourceApiV1CodecException('method.unknown');
-  }
-  switch (method) {
-    case 'getSearchSchema' || 'getHome':
-      _expectNull(value);
-    case 'search':
-      _validateSearchRequestJson(value);
-    case 'getTitle' || 'getInitialReadUrl':
-      _id(_string(value, 'title.id'), 'title.id');
-  }
-}
+SourceProviderMethod _method(String method) =>
+    SourceProviderMethod.fromId(method) ??
+    (throw const SourceApiV1CodecException('method.unknown'));
 
-void _validateCanonicalMethodResult(String method, Object? value) {
-  if (!SourceApiV1Codec.methodNames.contains(method)) {
-    throw const SourceApiV1CodecException('method.unknown');
-  }
-  switch (method) {
-    case 'getSearchSchema':
-      _validateSearchSchemaJson(value);
-    case 'search':
-      _validateSearchResultJson(value);
-    case 'getTitle':
-      _validateTitleDetailsJson(value);
-    case 'getHome':
-      _validateHomeJson(value);
-    case 'getInitialReadUrl':
-      _decodeUri(value, 'result');
-  }
-}
+Object? _decodeContractValue(SourceProviderValueKind kind, Object? value) => switch (kind) {
+  SourceProviderValueKind.none => _expectNull(value),
+  SourceProviderValueKind.titleId => SourceApiV1Codec.decodeTitleId(value),
+  SourceProviderValueKind.searchRequest => SourceApiV1Codec.decodeSearchRequest(value),
+  SourceProviderValueKind.searchSchema => SourceApiV1Codec.decodeSearchSchema(value),
+  SourceProviderValueKind.searchResult => SourceApiV1Codec.decodeSearchResult(value),
+  SourceProviderValueKind.titleDetails => SourceApiV1Codec.decodeTitleDetails(value),
+  SourceProviderValueKind.home => SourceApiV1Codec.decodeHome(value),
+  SourceProviderValueKind.uri => _decodeUri(value, 'result'),
+};
 
-void _validateSearchRequestDto(SourceSearchRequest value) {
-  if (value.query != null) {
-    _boundedString(value.query!, SourceApiV1Limits.maxSearchTextBytes, 'query');
-  }
-  if (value.values.length > SourceApiV1Limits.maxSelectedValues) {
-    throw const SourceApiV1CodecException('values.too_many');
-  }
-  if (value.continuation != null) _validatedJson(value.continuation, _maxContinuationBytes);
-}
-
-void _validateSearchResultDto(SourceSearchResult value) {
-  _validatePreviewItemsDto(value.items, _maxSearchItems, 'search.items');
-  if (value.nextContinuation != null) {
-    _validatedJson(value.nextContinuation, _maxContinuationBytes);
-  }
-}
-
-void _validateTitleDetailsDto(SourceTitleDetails value) {
-  if (value.altNames.length > _maxLocales) {
-    throw const SourceApiV1CodecException('alt_names.too_many_locales');
-  }
-  for (final entry in value.altNames.entries) {
-    _validateUniqueDto(entry.value, _maxAlternativeNames, 'alt_names');
-    for (final name in entry.value) {
-      _boundedString(name, _maxLocalizedValueBytes, 'alt_name');
-    }
-  }
-  _validateUniqueDto(value.genres, PluginProtocolLimits.maxCollectionLength, 'genres');
-  _validateUniqueDto(value.categories, PluginProtocolLimits.maxCollectionLength, 'categories');
-  _validateUniqueDto(value.authors, _maxAuthors, 'authors');
-  for (final author in value.authors) {
-    _boundedString(author, 4096, 'authors');
-  }
-}
-
-void _validateHomeDto(SourceHome value) {
-  if (value.sections.length > _maxHomeSections) {
-    throw const SourceApiV1CodecException('home.sections.too_many');
-  }
-  final sectionIds = <String>{};
-  for (final section in value.sections) {
-    final id = _id(section.id, 'home.section.id');
-    if (!sectionIds.add(id)) {
-      throw const SourceApiV1CodecException('home.sections.duplicate');
-    }
-    _validatePreviewItemsDto(section.items, _maxHomeSectionItems, 'home.items');
-  }
-}
-
-void _validatePreviewItemsDto(
-  List<SourceTitlePreview> values,
-  int maxLength,
-  String code,
-) {
-  if (values.length > maxLength) {
-    throw SourceApiV1CodecException('$code.too_many');
-  }
-  final ids = <String>{};
-  for (final value in values) {
-    final id = _id(value.id.value, 'title.id');
-    if (!ids.add(id)) throw SourceApiV1CodecException('$code.duplicate');
-  }
-}
-
-void _validateUniqueDto<T>(List<T> values, int maxLength, String code) {
-  if (values.length > maxLength) {
-    throw SourceApiV1CodecException('$code.too_many');
-  }
-  final seen = <T>{};
-  for (final value in values) {
-    if (!seen.add(value)) throw SourceApiV1CodecException('$code.duplicate');
-  }
-}
+Object? _encodeContractValue(SourceProviderValueKind kind, Object? value, String code) =>
+    switch ((kind, value)) {
+      (SourceProviderValueKind.none, _) => _expectNull(value),
+      (SourceProviderValueKind.titleId, final SourceTitleId value) =>
+        SourceApiV1Codec.encodeTitleId(value),
+      (SourceProviderValueKind.searchRequest, final SourceSearchRequest value) =>
+        SourceApiV1Codec.encodeSearchRequest(value),
+      (SourceProviderValueKind.searchSchema, final SourceSearchSchema value) =>
+        SourceApiV1Codec.encodeSearchSchema(value),
+      (SourceProviderValueKind.searchResult, final SourceSearchResult value) =>
+        SourceApiV1Codec.encodeSearchResult(value),
+      (SourceProviderValueKind.titleDetails, final SourceTitleDetails value) =>
+        SourceApiV1Codec.encodeTitleDetails(value),
+      (SourceProviderValueKind.home, final SourceHome value) => SourceApiV1Codec.encodeHome(value),
+      (SourceProviderValueKind.uri, final Uri value) => _encodeUri(value, 'result'),
+      _ => throw SourceApiV1CodecException(code),
+    };
 
 const int _maxUrlBytes = SourceApiV1Limits.maxUrlBytes;
 const int _maxLocales = SourceApiV1Limits.maxLocales;
@@ -632,551 +368,15 @@ Object? _expectNull(Object? value) {
   return null;
 }
 
-Object? _validatedJson(Object? value, int bytes) {
-  try {
-    BoundedJsonCodec(maxBytes: bytes, hardMaxBytes: bytes).serializedBytes(value);
-    return value;
-  } on PluginProtocolException catch (error) {
-    throw SourceApiV1CodecException('json.${error.code}');
-  }
-}
-
-Object? _captureCanonicalJson(
-  String method,
-  Object? value,
-  int maxBytes, {
-  required bool isResult,
-}) {
-  var capturedFields = 0;
-  final capturedChoices = <String, int>{};
-  try {
-    return BoundedJsonCodec(
-      maxBytes: maxBytes,
-      hardMaxBytes: maxBytes,
-    ).validateAndCopyMutable(
-      value,
-      validateContainer: (List<Object?> path, int length) {
-        final limit = _canonicalCollectionLimit(method, path, isResult: isResult);
-        if (limit != null && length > limit.$1) throw SourceApiV1CodecException(limit.$2);
-        if (method == 'getSearchSchema' &&
-            path.length == 3 &&
-            path[0] == 'sections' &&
-            path[2] == 'fields') {
-          capturedFields += length;
-          if (capturedFields > SourceApiV1Limits.maxSearchFields) {
-            throw const SourceApiV1CodecException('fields.too_many');
-          }
-        }
-        if (_isChoiceSetPath(method, path, isResult: isResult)) {
-          final parent = path.take(path.length - 1).join('/');
-          final combined = (capturedChoices[parent] ?? 0) + length;
-          if (combined > SourceApiV1Limits.maxChoiceSelections) {
-            throw const SourceApiV1CodecException('choices.too_many');
-          }
-          capturedChoices[parent] = combined;
-        }
-      },
-      subtreeByteLimit: (path) =>
-          path.length == 1 && (path.single == 'continuation' || path.single == 'nextContinuation')
-          ? _maxContinuationBytes
-          : null,
-    );
-  } on PluginProtocolException catch (error) {
-    throw SourceApiV1CodecException('json.${error.code}');
-  }
-}
-
 /// Matches structural positions only: local IDs never acquire transport meaning.
-bool _pathMatches(List<Object?> path, List<Object?> shape) {
-  if (path.length != shape.length) return false;
-  for (var index = 0; index < shape.length; index++) {
-    final expected = shape[index];
-    if (expected == null) {
-      if (path[index] is! String) return false;
-    } else if (expected is int) {
-      if (path[index] is! int) return false;
-    } else if (path[index] != expected) {
-      return false;
-    }
-  }
-  return true;
-}
-
-bool _isChoiceSetPath(String method, List<Object?> path, {required bool isResult}) =>
-    method == 'search' &&
-        !isResult &&
-        (_pathMatches(path, const ['values', null, 'included']) ||
-            _pathMatches(path, const ['values', null, 'excluded'])) ||
-    method == 'getSearchSchema' &&
-        isResult &&
-        (_pathMatches(path, const ['sections', 0, 'fields', 0, 'defaultValue', 'included']) ||
-            _pathMatches(path, const ['sections', 0, 'fields', 0, 'defaultValue', 'excluded']));
 
 /// Supplies preallocation ceilings only at exact method/direction wire paths.
-(int, String)? _canonicalCollectionLimit(
-  String method,
-  List<Object?> path, {
-  required bool isResult,
-}) {
-  if (path.isEmpty) {
-    return switch (method) {
-      'search' => (isResult ? 2 : 4, 'search.fields.invalid'),
-      'getSearchSchema' => (2, 'search_schema.fields.invalid'),
-      'getTitle' => (17, 'title_details.fields.invalid'),
-      'getHome' => (1, 'home.fields.invalid'),
-      _ => null,
-    };
-  }
-  if (method == 'search' && !isResult) {
-    if (_pathMatches(path, const ['values'])) {
-      return (SourceApiV1Limits.maxSelectedValues, 'values.too_many');
-    }
-    if (_pathMatches(path, const ['values', null])) return (3, 'value.fields.invalid');
-    if (_pathMatches(path, const ['sort'])) return (2, 'object.fields.invalid');
-  }
-  if (_isChoiceSetPath(method, path, isResult: isResult)) {
-    return (SourceApiV1Limits.maxChoiceSelections, 'choices.too_many');
-  }
-  if (!isResult) return null;
-  if (method == 'getSearchSchema') {
-    if (_pathMatches(path, const ['sections'])) {
-      return (SourceApiV1Limits.maxSearchSections, 'sections.too_many');
-    }
-    if (_pathMatches(path, const ['sections', 0])) return (4, 'section.fields.invalid');
-    if (_pathMatches(path, const ['sections', 0, 'label'])) {
-      return (_maxLocales, 'localized_text.size.invalid');
-    }
-    if (_pathMatches(path, const ['sections', 0, 'fields'])) {
-      return (SourceApiV1Limits.maxSearchFields, 'fields.too_many');
-    }
-    if (_pathMatches(path, const ['sections', 0, 'fields', 0])) return (9, 'field.fields.invalid');
-    if (_pathMatches(path, const ['sections', 0, 'fields', 0, 'label'])) {
-      return (_maxLocales, 'localized_text.size.invalid');
-    }
-    if (_pathMatches(path, const ['sections', 0, 'fields', 0, 'options'])) {
-      return (SourceApiV1Limits.maxChoiceOptions, 'options.too_many');
-    }
-    if (_pathMatches(path, const ['sections', 0, 'fields', 0, 'options', 0])) {
-      return (2, 'option.fields.invalid');
-    }
-    if (_pathMatches(path, const ['sections', 0, 'fields', 0, 'options', 0, 'label'])) {
-      return (_maxLocales, 'localized_text.size.invalid');
-    }
-    if (_pathMatches(path, const ['sections', 0, 'fields', 0, 'options', 0, 'canonical'])) {
-      return (2, 'object.fields.invalid');
-    }
-    if (_pathMatches(path, const ['sections', 0, 'fields', 0, 'defaultValue'])) {
-      return (3, 'value.fields.invalid');
-    }
-    if (_pathMatches(path, const ['sorts'])) {
-      return (SourceApiV1Limits.maxSearchSorts, 'sorts.too_many');
-    }
-    if (_pathMatches(path, const ['sorts', 0])) return (3, 'sort.fields.invalid');
-    if (_pathMatches(path, const ['sorts', 0, 'label'])) {
-      return (_maxLocales, 'localized_text.size.invalid');
-    }
-    if (_pathMatches(path, const ['sorts', 0, 'directions'])) return (2, 'directions.too_many');
-  }
-  if (method == 'search') {
-    if (_pathMatches(path, const ['items'])) return (_maxSearchItems, 'items.too_many');
-    if (_pathMatches(path, const ['items', 0])) return (4, 'preview.fields.invalid');
-    if (_pathMatches(path, const ['items', 0, 'title'])) {
-      return (_maxLocales, 'localized_text.size.invalid');
-    }
-    if (_pathMatches(path, const ['items', 0, 'cover'])) return (2, 'object.fields.invalid');
-  }
-  if (method == 'getHome') {
-    if (_pathMatches(path, const ['sections'])) return (_maxHomeSections, 'sections.too_many');
-    if (_pathMatches(path, const ['sections', 0])) return (5, 'section.fields.invalid');
-    if (_pathMatches(path, const ['sections', 0, 'title'])) {
-      return (_maxLocales, 'localized_text.size.invalid');
-    }
-    if (_pathMatches(path, const ['sections', 0, 'items'])) {
-      return (_maxHomeSectionItems, 'items.too_many');
-    }
-    if (_pathMatches(path, const ['sections', 0, 'items', 0])) return (4, 'preview.fields.invalid');
-    if (_pathMatches(path, const ['sections', 0, 'items', 0, 'title'])) {
-      return (_maxLocales, 'localized_text.size.invalid');
-    }
-    if (_pathMatches(path, const ['sections', 0, 'items', 0, 'cover'])) {
-      return (2, 'object.fields.invalid');
-    }
-  }
-  if (method == 'getTitle') {
-    if (_pathMatches(path, const ['altNames'])) return (_maxLocales, 'alt_names.too_many_locales');
-    if (_pathMatches(path, const ['altNames', null])) {
-      return (_maxAlternativeNames, 'alt_names.too_many');
-    }
-    if (_pathMatches(path, const ['authors'])) return (_maxAuthors, 'authors.too_many');
-    if (_pathMatches(path, const ['title']) || _pathMatches(path, const ['description'])) {
-      return (_maxLocales, 'localized_text.size.invalid');
-    }
-    if (_pathMatches(path, const ['cover'])) return (2, 'object.fields.invalid');
-  }
-  return null;
-}
-
-void _normalizeCanonicalMethodResult(String method, Object? value) {
-  switch (method) {
-    case 'search':
-      final result = value! as Map<String, Object?>;
-      (result['items']! as List<Object?>).forEach(_normalizePreview);
-    case 'getTitle':
-      final details = value! as Map<String, Object?>;
-      details['status'] = _resolveStatus(details['status']! as String).id;
-      details['type'] = _resolveType(details['type']! as String).id;
-      _normalizeTaxonomyList(details['genres'], (id) => TitleGenre.fromId(id)?.id);
-      _normalizeTaxonomyList(details['categories'], (id) => TitleCategory.fromId(id)?.id);
-    case 'getHome':
-      final home = value! as Map<String, Object?>;
-      for (final section in home['sections']! as List<Object?>) {
-        final sectionMap = section! as Map<String, Object?>;
-        (sectionMap['items']! as List<Object?>).forEach(_normalizePreview);
-      }
-    case 'getInitialReadUrl':
-      break;
-  }
-}
-
-void _normalizePreview(Object? value) {
-  final preview = value! as Map<String, Object?>;
-  preview['status'] = _resolveStatus(preview['status']! as String).id;
-}
-
-void _normalizeTaxonomyList(
-  Object? value,
-  String? Function(String) resolveId,
-) {
-  final values = value! as List<Object?>;
-  var retained = 0;
-  for (final item in values) {
-    final resolved = resolveId(item! as String);
-    if (resolved != null) values[retained++] = resolved;
-  }
-  if (retained != values.length) values.length = retained;
-}
-
-Object? _freezeCanonicalJson(Object? value) {
-  if (value is List<Object?>) {
-    for (var index = 0; index < value.length; index += 1) {
-      value[index] = _freezeCanonicalJson(value[index]);
-    }
-    return UnmodifiableListView(value);
-  }
-  if (value is Map<String, Object?>) {
-    for (final entry in value.entries) {
-      value[entry.key] = _freezeCanonicalJson(entry.value);
-    }
-    return UnmodifiableMapView(value);
-  }
-  return value;
-}
-
-void _validateSearchRequestJson(Object? value) {
-  final map = _closed(
-    value,
-    const {'query', 'values', 'sort', 'continuation'},
-    const {'values'},
-    'search_request',
-  );
-  _optionalString(map['query'], SourceApiV1Limits.maxSearchTextBytes, 'query');
-  final values = _object(map['values'], 'values', maxLength: SourceApiV1Limits.maxSelectedValues);
-  var count = 0;
-  for (final entry in values.entries) {
-    if (++count > SourceApiV1Limits.maxSelectedValues) {
-      throw const SourceApiV1CodecException('values.too_many');
-    }
-    _id(entry.key, 'field.id');
-    _validateSearchValueJson(entry.value);
-  }
-  if (map['sort'] != null) _validateSortJson(map['sort']);
-  if (map['continuation'] != null) _validatedJson(map['continuation'], _maxContinuationBytes);
-}
-
-void _validateSearchResultJson(Object? value) {
-  final map = _closed(
-    value,
-    const {'items', 'nextContinuation'},
-    const {'items'},
-    'search_result',
-  );
-  final itemIds = <String>{};
-  for (final item in _list(map['items'], 'search.items', _maxSearchItems)) {
-    final id = _validatePreviewJson(item);
-    if (!itemIds.add(id)) {
-      throw const SourceApiV1CodecException('search.item.duplicate');
-    }
-  }
-  if (map['nextContinuation'] case final continuation?) {
-    _validatedJson(continuation, _maxContinuationBytes);
-  }
-}
-
-void _validateTitleDetailsJson(Object? value) {
-  final map = _closed(
-    value,
-    const {
-      'id',
-      'title',
-      'cover',
-      'status',
-      'type',
-      'altNames',
-      'chapters',
-      'views',
-      'volumes',
-      'favorites',
-      'rating',
-      'scoredBy',
-      'releasedAt',
-      'endedAt',
-      'genres',
-      'categories',
-      'authors',
-      'description',
-    },
-    const {
-      'id',
-      'title',
-      'cover',
-      'status',
-      'type',
-      'altNames',
-      'genres',
-      'categories',
-      'authors',
-    },
-    'title_details',
-  );
-  _id(_string(map['id'], 'title.id'), 'title.id');
-  _validateLocalizedTextJson(map['title']);
-  _validateCoverJson(map['cover']);
-  _decodeStatus(map['status']);
-  _decodeType(map['type']);
-  final altNames = _object(
-    map['altNames'],
-    'alt_names',
-    maxLength: _maxLocales,
-    tooManyCode: 'alt_names.too_many_locales',
-  );
-  final altLocales = <LocaleTag>{};
-  for (final entry in altNames.entries) {
-    final locale = LocaleTag.tryParse(entry.key);
-    if (locale == null) {
-      throw const SourceApiV1CodecException('locale.invalid');
-    }
-    if (!altLocales.add(locale)) {
-      throw const SourceApiV1CodecException('locale.duplicate');
-    }
-    _validateStrings(
-      entry.value,
-      _maxAlternativeNames,
-      _maxLocalizedValueBytes,
-      'alt_names',
-      unique: true,
-    );
-  }
-  _optionalNonnegativeInt(map['chapters'], 'chapters');
-  _optionalNonnegativeInt(map['views'], 'views');
-  _optionalNonnegativeInt(map['volumes'], 'volumes');
-  _optionalNonnegativeInt(map['favorites'], 'favorites');
-  _optionalFiniteDouble(map['rating'], 'rating');
-  _optionalNonnegativeInt(map['scoredBy'], 'scoredBy');
-  _optionalDateTime(map['releasedAt'], 'releasedAt');
-  _optionalDateTime(map['endedAt'], 'endedAt');
-  _validateTaxonomyList(map['genres'], TitleGenre.fromId, 'genres');
-  _validateTaxonomyList(map['categories'], TitleCategory.fromId, 'categories');
-  _validateStrings(map['authors'], _maxAuthors, 4096, 'authors', unique: true);
-  if (map['description'] case final description?) {
-    _validateLocalizedTextJson(description, valueBytes: _maxDescriptionBytes);
-  }
-}
-
-void _validateHomeJson(Object? value) {
-  final map = _closed(value, const {'sections'}, const {'sections'}, 'home');
-  final sectionIds = <String>{};
-  for (final section in _list(map['sections'], 'home.sections', _maxHomeSections)) {
-    final sectionMap = _closed(
-      section,
-      const {'id', 'title', 'kind', 'layout', 'items'},
-      const {'id', 'title', 'kind', 'layout', 'items'},
-      'home.section',
-    );
-    final id = _id(_string(sectionMap['id'], 'home.section.id'), 'home.section.id');
-    if (!sectionIds.add(id)) {
-      throw const SourceApiV1CodecException('home.section.duplicate');
-    }
-    _validateLocalizedTextJson(sectionMap['title']);
-    _decodeHomeKind(sectionMap['kind']);
-    _decodeHomeLayout(sectionMap['layout']);
-    final itemIds = <String>{};
-    for (final item in _list(sectionMap['items'], 'home.items', _maxHomeSectionItems)) {
-      final itemId = _validatePreviewJson(item);
-      if (!itemIds.add(itemId)) {
-        throw const SourceApiV1CodecException('home.item.duplicate');
-      }
-    }
-  }
-}
-
-void _validateSearchSchemaJson(Object? value) {
-  final map = _closed(
-    value,
-    const {'sections', 'sorts'},
-    const {'sections', 'sorts'},
-    'search_schema',
-  );
-  final sectionIds = <String>{};
-  final fieldIds = <String>{};
-  for (final item in _list(map['sections'], 'sections', SourceApiV1Limits.maxSearchSections)) {
-    final section = _closed(
-      item,
-      const {'id', 'label', 'kind', 'fields'},
-      const {'id', 'label', 'kind', 'fields'},
-      'section',
-    );
-    final id = _id(_string(section['id'], 'section.id'), 'section.id');
-    if (sectionIds.length >= SourceApiV1Limits.maxSearchSections || !sectionIds.add(id)) {
-      throw const SourceApiV1CodecException('sections.invalid');
-    }
-    _validateLocalizedTextJson(section['label']);
-    _decodeSectionKind(section['kind']);
-    for (final field in _list(section['fields'], 'fields', SourceApiV1Limits.maxSearchFields)) {
-      if (fieldIds.length >= SourceApiV1Limits.maxSearchFields) {
-        throw const SourceApiV1CodecException('fields.too_many');
-      }
-      final fieldId = _validateSearchFieldJson(field);
-      if (!fieldIds.add(fieldId)) throw const SourceApiV1CodecException('fields.duplicate');
-    }
-  }
-  final sortIds = <String>{};
-  for (final item in _list(map['sorts'], 'sorts', SourceApiV1Limits.maxSearchSorts)) {
-    final sort = _closed(
-      item,
-      const {'id', 'label', 'directions'},
-      const {'id', 'label', 'directions'},
-      'sort_definition',
-    );
-    final id = _id(_string(sort['id'], 'sort.id'), 'sort.id');
-    if (sortIds.length >= SourceApiV1Limits.maxSearchSorts || !sortIds.add(id)) {
-      throw const SourceApiV1CodecException('sorts.invalid');
-    }
-    _validateLocalizedTextJson(sort['label']);
-    final directions = _list(sort['directions'], 'directions', 2);
-    if (directions.isEmpty) throw const SourceApiV1CodecException('directions.empty');
-    _validateEnumList(directions, _decodeSortDirection, 'directions');
-  }
-}
-
-String _validatePreviewJson(Object? value) {
-  final map = _closed(
-    value,
-    const {'id', 'title', 'cover', 'status'},
-    const {'id', 'title', 'cover', 'status'},
-    'preview',
-  );
-  final id = _id(_string(map['id'], 'title.id'), 'title.id');
-  _validateLocalizedTextJson(map['title']);
-  _validateCoverJson(map['cover']);
-  _decodeStatus(map['status']);
-  return id;
-}
-
-void _validateCoverJson(Object? value) {
-  if (value == null) return;
-  final map = _closed(value, const {'originalUrl', 'thumbnailUrl'}, const {}, 'cover');
-  if (map['originalUrl'] case final url?) _decodeUri(url, 'cover.original');
-  if (map['thumbnailUrl'] case final url?) _decodeUri(url, 'cover.thumbnail');
-}
-
-void _validateLocalizedTextJson(Object? value, {int valueBytes = _maxLocalizedValueBytes}) {
-  final map = _object(
-    value,
-    'localized_text',
-    maxLength: _maxLocales,
-    tooManyCode: 'localized_text.size.invalid',
-  );
-  if (map.isEmpty) {
-    throw const SourceApiV1CodecException('localized_text.size.invalid');
-  }
-  final locales = <LocaleTag>{};
-  for (final entry in map.entries) {
-    final locale = LocaleTag.tryParse(entry.key);
-    if (locale == null) {
-      throw const SourceApiV1CodecException('locale.invalid');
-    }
-    if (!locales.add(locale)) {
-      throw const SourceApiV1CodecException('locale.duplicate');
-    }
-    _boundedString(
-      _string(entry.value, 'localized_text.value'),
-      valueBytes,
-      'localized_text.value',
-    );
-  }
-}
-
-void _validateSortJson(Object? value) {
-  final map = _closed(value, const {'id', 'direction'}, const {'id', 'direction'}, 'sort');
-  _id(_string(map['id'], 'sort.id'), 'sort.id');
-  _decodeSortDirection(map['direction']);
-}
 
 num _searchNumericJson(Object? value, String code) {
   if (value is! num || !SourceApiV1Validation.isSearchNumber(value)) {
     throw SourceApiV1CodecException(value is int ? '$code.invalid' : code);
   }
   return value;
-}
-
-String _validateSearchValueJson(Object? value) {
-  final raw = _object(value, 'value', maxLength: 3);
-  final kind = _string(raw['kind'], 'value.kind');
-  final keys = switch (kind) {
-    'text' || 'number' || 'boolean' => const {'kind', 'value'},
-    'singleChoice' => const {'kind', 'optionId'},
-    'multiChoice' => const {'kind', 'included', 'excluded'},
-    'range' => const {'kind', 'min', 'max'},
-    _ => throw const SourceApiV1CodecException('value.kind.unknown'),
-  };
-  final map = _closed(value, keys, keys, 'value');
-  switch (kind) {
-    case 'text':
-      final text = _string(map['value'], 'value.text');
-      if (!SourceApiV1Validation.isBoundedText(text, SourceApiV1Limits.maxSearchTextBytes)) {
-        throw const SourceApiV1CodecException('value.text.too_large');
-      }
-    case 'number':
-      _searchNumericJson(map['value'], 'value.number');
-    case 'boolean':
-      if (map['value'] is! bool) throw const SourceApiV1CodecException('value.boolean');
-    case 'singleChoice':
-      _id(_string(map['optionId'], 'option.id'), 'option.id');
-    case 'multiChoice':
-      final included = _list(map['included'], 'included', SourceApiV1Limits.maxChoiceSelections);
-      final excluded = _list(map['excluded'], 'excluded', SourceApiV1Limits.maxChoiceSelections);
-      if (included.length + excluded.length > SourceApiV1Limits.maxChoiceSelections) {
-        throw const SourceApiV1CodecException('choices.too_many');
-      }
-      final ids = <String>{};
-      for (final collection in [included, excluded]) {
-        for (final item in collection) {
-          if (ids.length >= SourceApiV1Limits.maxChoiceSelections) {
-            throw const SourceApiV1CodecException('choices.too_many');
-          }
-          if (!ids.add(_id(_string(item, 'option.id'), 'option.id'))) {
-            throw const SourceApiV1CodecException('choices.duplicate_or_intersecting');
-          }
-        }
-      }
-    case 'range':
-      final min = _searchNumericJson(map['min'], 'range.min');
-      final max = _searchNumericJson(map['max'], 'range.max');
-      if (!SourceApiV1Validation.areOrderedBounds(min, max)) {
-        throw const SourceApiV1CodecException('range.order.invalid');
-      }
-  }
-  return kind;
 }
 
 String _canonicalFamily(CanonicalOptionReference value) => switch (value) {
@@ -1193,107 +393,6 @@ String _canonicalId(CanonicalOptionReference value) => switch (value) {
   TypeOptionReference() => value.value.id,
 };
 
-void _validateCanonicalReferenceJson(Object? value) {
-  final map = _closed(value, const {'family', 'id'}, const {'family', 'id'}, 'canonical');
-  final id = _id(_string(map['id'], 'canonical.id'), 'canonical.id');
-  final known = switch (_string(map['family'], 'canonical.family')) {
-    'genre' => TitleGenre.fromId(id) != null,
-    'category' => TitleCategory.fromId(id) != null,
-    'status' => TitleStatus.fromId(id) != null,
-    'type' => TitleType.fromId(id) != null,
-    _ => false,
-  };
-  if (!known) throw const SourceApiV1CodecException('canonical.unknown');
-}
-
-String _validateSearchFieldJson(Object? value) {
-  final raw = _object(value, 'field', maxLength: 9);
-  final kind = _string(raw['kind'], 'field.kind');
-  final allowed = switch (kind) {
-    'text' || 'boolean' => const {'id', 'label', 'kind', 'defaultValue'},
-    'number' || 'range' => const {'id', 'label', 'kind', 'min', 'max', 'defaultValue'},
-    'singleChoice' => const {'id', 'label', 'kind', 'options', 'defaultValue'},
-    'multiChoice' => const {
-      'id',
-      'label',
-      'kind',
-      'options',
-      'positiveMode',
-      'allowExclusion',
-      'defaultValue',
-    },
-    _ => throw const SourceApiV1CodecException('field.kind.unknown'),
-  };
-  final requiredKeys = switch (kind) {
-    'singleChoice' => const {'id', 'label', 'kind', 'options'},
-    'multiChoice' => const {'id', 'label', 'kind', 'options', 'positiveMode'},
-    _ => const {'id', 'label', 'kind'},
-  };
-  final map = _closed(value, allowed, requiredKeys, 'field');
-  final id = _id(_string(map['id'], 'field.id'), 'field.id');
-  _validateLocalizedTextJson(map['label']);
-  final min = map['min'] == null ? null : _searchNumericJson(map['min'], 'field.min');
-  final max = map['max'] == null ? null : _searchNumericJson(map['max'], 'field.max');
-  if (!SourceApiV1Validation.areOrderedBounds(min, max)) {
-    throw const SourceApiV1CodecException('field.bounds.invalid');
-  }
-  final optionIds = <String>{};
-  if (kind == 'singleChoice' || kind == 'multiChoice') {
-    final options = _list(map['options'], 'options', SourceApiV1Limits.maxChoiceOptions);
-    if (options.isEmpty) throw const SourceApiV1CodecException('options.empty');
-    for (final item in options) {
-      if (optionIds.length >= SourceApiV1Limits.maxChoiceOptions) {
-        throw const SourceApiV1CodecException('options.too_many');
-      }
-      final option = _closed(item, const {'id', 'label', 'canonical'}, const {'id'}, 'option');
-      final optionId = _id(_string(option['id'], 'option.id'), 'option.id');
-      if (!optionIds.add(optionId)) throw const SourceApiV1CodecException('options.duplicate');
-      if (option.containsKey('label') == option.containsKey('canonical')) {
-        throw const SourceApiV1CodecException('option.label_owner.invalid');
-      }
-      if (option.containsKey('label')) {
-        _validateLocalizedTextJson(option['label']);
-      } else {
-        _validateCanonicalReferenceJson(option['canonical']);
-      }
-    }
-  }
-  if (kind == 'multiChoice') {
-    _decodePositiveMode(map['positiveMode']);
-    if (map.containsKey('allowExclusion') && map['allowExclusion'] is! bool) {
-      throw const SourceApiV1CodecException('field.exclusion.invalid');
-    }
-  }
-  if (map.containsKey('defaultValue')) {
-    final defaultKind = _validateSearchValueJson(map['defaultValue']);
-    if (defaultKind != kind) throw const SourceApiV1CodecException('default.type.invalid');
-    final selected = _object(map['defaultValue'], 'default');
-    if (kind == 'number') _checkJsonBounds(selected['value'], min, max);
-    if (kind == 'range') {
-      _checkJsonBounds(selected['min'], min, max);
-      _checkJsonBounds(selected['max'], min, max);
-    }
-    if (kind == 'singleChoice' && !optionIds.contains(selected['optionId'])) {
-      throw const SourceApiV1CodecException('default.option.unknown');
-    }
-    if (kind == 'multiChoice') {
-      final included = selected['included']! as List<Object?>;
-      final excluded = selected['excluded']! as List<Object?>;
-      if (map['allowExclusion'] != true && excluded.isNotEmpty) {
-        throw const SourceApiV1CodecException('default.exclusion.disabled');
-      }
-      for (final collection in [included, excluded]) {
-        for (final optionId in collection) {
-          if (!optionIds.contains(optionId)) {
-            throw const SourceApiV1CodecException('default.option.unknown');
-          }
-        }
-      }
-    }
-  }
-  return id;
-}
-
 void _checkJsonBounds(Object? value, num? min, num? max) {
   final number = _searchNumericJson(value, 'number.invalid');
   if (!SourceApiV1Validation.isWithinBounds(number, min, max)) {
@@ -1301,21 +400,17 @@ void _checkJsonBounds(Object? value, num? min, num? max) {
   }
 }
 
-SearchSectionKind _decodeSectionKind(Object? value) => switch (_string(value, 'section.kind')) {
-  'basic' => SearchSectionKind.basic,
-  'advanced' => SearchSectionKind.advanced,
-  _ => throw const SourceApiV1CodecException('section.kind.unknown'),
-};
+SearchSectionKind _decodeSectionKind(Object? value) =>
+    SearchSectionKind.fromId(_string(value, 'section.kind')) ??
+    (throw const SourceApiV1CodecException('section.kind.unknown'));
 
-PositiveMatchMode _decodePositiveMode(Object? value) => switch (_string(value, 'positiveMode')) {
-  'any' => PositiveMatchMode.any,
-  'all' => PositiveMatchMode.all,
-  _ => throw const SourceApiV1CodecException('positiveMode.unknown'),
-};
+PositiveMatchMode _decodePositiveMode(Object? value) =>
+    PositiveMatchMode.fromId(_string(value, 'positiveMode')) ??
+    (throw const SourceApiV1CodecException('positiveMode.unknown'));
 
 SearchValue _decodeSearchValue(Object? value) {
-  final kind = _validateSearchValueJson(value);
-  final map = _object(value, 'value');
+  final map = value! as Map<String, Object?>;
+  final kind = map['kind']! as String;
   return switch (kind) {
     'text' => TextValue(map['value']! as String),
     'number' => NumberValue(map['value']! as num),
@@ -1330,19 +425,18 @@ SearchValue _decodeSearchValue(Object? value) {
   };
 }
 
+// Only completed request selections and declaration defaults enter this writer.
+// Their owners enforce local semantics; the output still accounts the whole tree.
 void _writeSearchValue(_JsonObjectOutput result, SearchValue value) {
   switch (value) {
     case TextValue():
-      if (!SourceApiV1Validation.isBoundedText(value.value, SourceApiV1Limits.maxSearchTextBytes)) {
-        throw const SourceApiV1CodecException('value.text.too_large');
-      }
       result
         ..addScalar('kind', 'text')
         ..addScalar('value', value.value);
     case NumberValue():
       result
         ..addScalar('kind', 'number')
-        ..addScalar('value', _searchNumericJson(value.value, 'value.number'));
+        ..addScalar('value', value.value);
     case BooleanValue():
       result
         ..addScalar('kind', 'boolean')
@@ -1350,36 +444,19 @@ void _writeSearchValue(_JsonObjectOutput result, SearchValue value) {
     case SingleChoiceValue():
       result
         ..addScalar('kind', 'singleChoice')
-        ..addScalar('optionId', _id(value.optionId, 'option.id'));
+        ..addScalar('optionId', value.optionId);
     case MultiChoiceValue():
       result.addScalar('kind', 'multiChoice');
-      if (value.included.length + value.excluded.length > SourceApiV1Limits.maxChoiceSelections) {
-        throw const SourceApiV1CodecException('choices.too_many');
-      }
       final included = result.addList('included');
       final excluded = result.addList('excluded');
-      final ids = <String>{};
       for (final pair in [(value.included, included), (value.excluded, excluded)]) {
-        for (final id in pair.$1) {
-          if (ids.length >= SourceApiV1Limits.maxChoiceSelections) {
-            throw const SourceApiV1CodecException('choices.too_many');
-          }
-          if (!ids.add(_id(id, 'option.id'))) {
-            throw const SourceApiV1CodecException('choices.duplicate_or_intersecting');
-          }
-          pair.$2.addScalar(id);
-        }
+        pair.$1.forEach(pair.$2.addScalar);
       }
     case RangeValue():
-      final min = _searchNumericJson(value.min, 'range.min');
-      final max = _searchNumericJson(value.max, 'range.max');
-      if (!SourceApiV1Validation.areOrderedBounds(min, max)) {
-        throw const SourceApiV1CodecException('range.order.invalid');
-      }
       result
         ..addScalar('kind', 'range')
-        ..addScalar('min', min)
-        ..addScalar('max', max);
+        ..addScalar('min', value.min)
+        ..addScalar('max', value.max);
   }
 }
 
@@ -1393,7 +470,7 @@ String _fieldKind(SearchField field) => switch (field) {
 };
 
 void _writeSearchField(_JsonObjectOutput result, SearchField field) {
-  result.addScalar('id', _id(field.id, 'field.id'));
+  result.addScalar('id', field.id);
   _writeLocalizedText(result, 'label', field.label);
   result.addScalar('kind', _fieldKind(field));
   num? min;
@@ -1411,24 +488,16 @@ void _writeSearchField(_JsonObjectOutput result, SearchField field) {
     case MultiChoiceField():
       options = field.options;
       result
-        ..addScalar('positiveMode', field.positiveMode.name)
+        ..addScalar('positiveMode', field.positiveMode.id)
         ..addScalar('allowExclusion', field.allowExclusion);
     case TextField() || BooleanField():
       break;
   }
-  if (min != null) result.addScalar('min', _searchNumericJson(min, 'field.min'));
-  if (max != null) result.addScalar('max', _searchNumericJson(max, 'field.max'));
+  if (min != null) result.addScalar('min', min);
+  if (max != null) result.addScalar('max', max);
   if (options != null) {
-    if (options.isEmpty) throw const SourceApiV1CodecException('options.empty');
     final encoded = result.addList('options');
-    final ids = <String>{};
     for (final option in options) {
-      if (ids.length >= SourceApiV1Limits.maxChoiceOptions) {
-        throw const SourceApiV1CodecException('options.too_many');
-      }
-      if (!ids.add(_id(option.id, 'option.id'))) {
-        throw const SourceApiV1CodecException('options.duplicate');
-      }
       final item = encoded.addObject()..addScalar('id', option.id);
       if (option.label != null) {
         _writeLocalizedText(item, 'label', option.label!);
@@ -1439,7 +508,6 @@ void _writeSearchField(_JsonObjectOutput result, SearchField field) {
           ..addScalar('id', _canonicalId(reference));
       }
     }
-    if (ids.isEmpty) throw const SourceApiV1CodecException('options.empty');
   }
   if (field.defaultValue != null) {
     _writeSearchValue(result.addObject('defaultValue'), field.defaultValue!);
@@ -1447,12 +515,12 @@ void _writeSearchField(_JsonObjectOutput result, SearchField field) {
 }
 
 ChoiceOption _decodeChoiceOption(Object? value) {
-  final map = _object(value, 'option');
+  final map = value! as Map<String, Object?>;
   final id = map['id']! as String;
   if (map.containsKey('label')) {
     return ChoiceOption.local(id: id, label: _decodeLocalizedText(map['label']));
   }
-  final reference = _object(map['canonical'], 'canonical');
+  final reference = map['canonical']! as Map<String, Object?>;
   final canonicalId = reference['id']! as String;
   return switch (reference['family']) {
     'genre' => ChoiceOption.genre(id: id, value: TitleGenre.fromId(canonicalId)!),
@@ -1464,8 +532,7 @@ ChoiceOption _decodeChoiceOption(Object? value) {
 }
 
 SearchField _decodeSearchField(Object? value) {
-  _validateSearchFieldJson(value);
-  final map = _object(value, 'field');
+  final map = value! as Map<String, Object?>;
   final id = map['id']! as String;
   final label = _decodeLocalizedText(map['label']);
   final defaultValue = map['defaultValue'] == null ? null : _decodeSearchValue(map['defaultValue']);
@@ -1505,7 +572,7 @@ SearchField _decodeSearchField(Object? value) {
 }
 
 SearchSection _decodeSearchSection(Object? value) {
-  final map = _object(value, 'section');
+  final map = value! as Map<String, Object?>;
   return SearchSection(
     id: map['id']! as String,
     label: _decodeLocalizedText(map['label']),
@@ -1515,7 +582,7 @@ SearchSection _decodeSearchSection(Object? value) {
 }
 
 SortDefinition _decodeSortDefinition(Object? value) {
-  final map = _object(value, 'sort_definition');
+  final map = value! as Map<String, Object?>;
   return SortDefinition(
     id: map['id']! as String,
     label: _decodeLocalizedText(map['label']),
@@ -1523,92 +590,6 @@ SortDefinition _decodeSortDefinition(Object? value) {
       for (final direction in map['directions']! as List<Object?>) _decodeSortDirection(direction),
     ],
   );
-}
-
-void _validateStrings(
-  Object? value,
-  int max,
-  int bytes,
-  String code, {
-  required bool unique,
-}) {
-  final seen = unique ? <String>{} : null;
-  for (final item in _list(value, code, max)) {
-    final text = _boundedString(_string(item, code), bytes, code);
-    if (seen != null && !seen.add(text)) {
-      throw SourceApiV1CodecException('$code.duplicate');
-    }
-  }
-}
-
-void _validateTaxonomyList<T>(
-  Object? value,
-  T? Function(String) resolve,
-  String code,
-) {
-  final seen = <T>{};
-  for (final item in _list(value, code, 1000)) {
-    final resolved = resolve(_string(item, code));
-    if (resolved == null) continue;
-    if (!seen.add(resolved)) throw SourceApiV1CodecException('$code.duplicate');
-  }
-}
-
-void _validateEnumList<T>(
-  Object? value,
-  T Function(Object?) resolve,
-  String code,
-) {
-  final seen = <T>{};
-  for (final item in _list(value, code, 1000)) {
-    final resolved = resolve(item);
-    if (!seen.add(resolved)) throw SourceApiV1CodecException('$code.duplicate');
-  }
-}
-
-Map<String, Object?> _closed(
-  Object? value,
-  Set<String> allowed,
-  Set<String> required,
-  String code,
-) {
-  final map = _object(
-    value,
-    code,
-    maxLength: allowed.length,
-    tooManyCode: '$code.fields.invalid',
-  );
-  for (final key in map.keys) {
-    if (!allowed.contains(key)) throw SourceApiV1CodecException('$code.fields.invalid');
-  }
-  for (final key in required) {
-    if (!map.containsKey(key)) throw SourceApiV1CodecException('$code.fields.invalid');
-  }
-  return map;
-}
-
-Map<String, Object?> _object(
-  Object? value,
-  String code, {
-  int maxLength = PluginProtocolLimits.maxCollectionLength,
-  String? tooManyCode,
-}) {
-  if (value is! Map<Object?, Object?>) {
-    throw SourceApiV1CodecException('$code.not_object');
-  }
-  if (value.length > maxLength) {
-    throw SourceApiV1CodecException(tooManyCode ?? '$code.too_many');
-  }
-  if (!value.keys.every((key) => key is String)) {
-    throw SourceApiV1CodecException('$code.key.invalid');
-  }
-  return value is Map<String, Object?> ? value : value.cast<String, Object?>();
-}
-
-List<Object?> _list(Object? value, String code, int maxLength) {
-  if (value is! List<Object?>) throw SourceApiV1CodecException('$code.not_list');
-  if (value.length > maxLength) throw SourceApiV1CodecException('$code.too_many');
-  return value;
 }
 
 String _string(Object? value, String code) {
@@ -1687,14 +668,10 @@ void _writeLocalizedText(
   int valueBytes = _maxLocalizedValueBytes,
 }) {
   final result = parent.addObject(key);
-  final locales = <LocaleTag>{};
   var count = 0;
   for (final entry in value.values.entries) {
     if (count >= _maxLocales) {
       throw const SourceApiV1CodecException('localized_text.too_many_locales');
-    }
-    if (!locales.add(entry.key)) {
-      throw const SourceApiV1CodecException('locale.duplicate');
     }
     count += 1;
     result.addScalar(
@@ -1704,31 +681,10 @@ void _writeLocalizedText(
   }
 }
 
-LocalizedText _decodeLocalizedText(Object? value, {int valueBytes = _maxLocalizedValueBytes}) {
-  final map = _object(
-    value,
-    'localized_text',
-    maxLength: _maxLocales,
-    tooManyCode: 'localized_text.size.invalid',
-  );
-  if (map.isEmpty) {
-    throw const SourceApiV1CodecException('localized_text.size.invalid');
-  }
-  final result = <LocaleTag, String>{};
-  for (final entry in map.entries) {
-    final locale = LocaleTag.tryParse(entry.key);
-    if (locale == null) throw const SourceApiV1CodecException('locale.invalid');
-    if (result.containsKey(locale)) {
-      throw const SourceApiV1CodecException('locale.duplicate');
-    }
-    result[locale] = _boundedString(
-      _string(entry.value, 'localized_text.value'),
-      valueBytes,
-      'localized_text.value',
-    );
-  }
-  return LocalizedText(result);
-}
+LocalizedText _decodeLocalizedText(Object? value) => LocalizedText({
+  for (final entry in (value! as Map<String, Object?>).entries)
+    LocaleTag.tryParse(entry.key)!: entry.value! as String,
+});
 
 void _writeCover(_JsonObjectOutput parent, String key, SourceCover? value) {
   if (value == null) {
@@ -1746,14 +702,10 @@ void _writeCover(_JsonObjectOutput parent, String key, SourceCover? value) {
 
 SourceCover? _decodeCover(Object? value) {
   if (value == null) return null;
-  final map = _closed(value, const {'originalUrl', 'thumbnailUrl'}, const {}, 'cover');
+  final map = value as Map<String, Object?>;
   return SourceCover(
-    originalUrl: map['originalUrl'] == null
-        ? null
-        : _decodeUri(map['originalUrl'], 'cover.original'),
-    thumbnailUrl: map['thumbnailUrl'] == null
-        ? null
-        : _decodeUri(map['thumbnailUrl'], 'cover.thumbnail'),
+    originalUrl: map['originalUrl'] == null ? null : Uri.parse(map['originalUrl']! as String),
+    thumbnailUrl: map['thumbnailUrl'] == null ? null : Uri.parse(map['thumbnailUrl']! as String),
   );
 }
 
@@ -1765,14 +717,9 @@ void _writePreview(_JsonObjectOutput result, SourceTitlePreview value) {
 }
 
 SourceTitlePreview _decodePreview(Object? value) {
-  final map = _closed(
-    value,
-    const {'id', 'title', 'cover', 'status'},
-    const {'id', 'title', 'cover', 'status'},
-    'preview',
-  );
+  final map = value! as Map<String, Object?>;
   return SourceTitlePreview(
-    id: SourceApiV1Codec.decodeTitleId(map['id']),
+    id: SourceTitleId(map['id']! as String),
     title: _decodeLocalizedText(map['title']),
     cover: _decodeCover(map['cover']),
     status: _decodeStatus(map['status']),
@@ -1786,39 +733,20 @@ void _writeHomeSection(_JsonObjectOutput result, SourceHomeSection value) {
     ..addScalar('kind', _encodeHomeKind(value.kind))
     ..addScalar('layout', _encodeHomeLayout(value.layout));
   final items = result.addList('items');
-  final itemIds = <String>{};
-  var itemCount = 0;
   for (final item in value.items) {
-    if (itemCount >= _maxHomeSectionItems) {
-      throw const SourceApiV1CodecException('home.items.too_many');
-    }
-    final id = _id(item.id.value, 'title.id');
-    if (!itemIds.add(id)) {
-      throw const SourceApiV1CodecException('home.items.duplicate');
-    }
-    itemCount += 1;
     _writePreview(items.addObject(), item);
   }
 }
 
 SourceHomeSection _decodeHomeSection(Object? value) {
-  final map = _closed(
-    value,
-    const {'id', 'title', 'kind', 'layout', 'items'},
-    const {'id', 'title', 'kind', 'layout', 'items'},
-    'home.section',
-  );
+  final map = value! as Map<String, Object?>;
   final items = <SourceTitlePreview>[];
-  final itemIds = <String>{};
-  for (final item in _list(map['items'], 'home.items', _maxHomeSectionItems)) {
+  for (final item in map['items']! as List<Object?>) {
     final preview = _decodePreview(item);
-    if (!itemIds.add(preview.id.value)) {
-      throw const SourceApiV1CodecException('home.item.duplicate');
-    }
     items.add(preview);
   }
   return SourceHomeSection(
-    id: _id(_string(map['id'], 'home.section.id'), 'home.section.id'),
+    id: map['id']! as String,
     title: _decodeLocalizedText(map['title']),
     kind: _decodeHomeKind(map['kind']),
     layout: _decodeHomeLayout(map['layout']),
@@ -1828,13 +756,12 @@ SourceHomeSection _decodeHomeSection(Object? value) {
 
 void _writeSort(_JsonObjectOutput parent, String key, SourceSortSelection value) {
   parent.addObject(key)
-    ..addScalar('id', _id(value.id, 'sort.id'))
+    ..addScalar('id', value.id)
     ..addScalar('direction', _encodeSortDirection(value.direction));
 }
 
 SourceSortSelection _decodeSort(Object? value) {
-  _validateSortJson(value);
-  final map = _object(value, 'sort');
+  final map = value! as Map<String, Object?>;
   return SourceSortSelection(
     id: map['id']! as String,
     direction: _decodeSortDirection(map['direction']),
@@ -1844,47 +771,22 @@ SourceSortSelection _decodeSort(Object? value) {
 void _writeStrings(
   _JsonListOutput output,
   Iterable<String> values, {
-  required int maxLength,
   required String code,
-  required bool unique,
   int? maxBytes,
 }) {
-  final seen = unique ? <String>{} : null;
-  var count = 0;
   // Explicit iteration is supported by the embedded interpreter profile.
   for (final value in values) {
-    if (count >= maxLength) throw SourceApiV1CodecException('$code.too_many');
-    if (seen != null && !seen.add(value)) {
-      throw SourceApiV1CodecException('$code.duplicate');
-    }
-    count += 1;
     output.addScalar(
       maxBytes == null ? value : _boundedString(value, maxBytes, code),
     );
   }
 }
 
-List<String> _decodeStrings(Object? value, int max, int bytes, String code) {
-  return [
-    for (final item in _list(value, code, max)) _boundedString(_string(item, code), bytes, code),
-  ];
-}
+List<String> _decodeStrings(Object? value) => (value! as List<Object?>).cast<String>();
 
-List<T> _decodeTaxonomyList<T>(
-  Object? value,
-  T? Function(String) resolve,
-  String code,
-) {
-  final result = <T>[];
-  final seen = <T>{};
-  for (final item in _list(value, code, 1000)) {
-    final resolved = resolve(_string(item, code));
-    if (resolved == null) continue;
-    if (!seen.add(resolved)) throw SourceApiV1CodecException('$code.duplicate');
-    result.add(resolved);
-  }
-  return result;
-}
+List<T> _decodeTaxonomyList<T>(Object? value, T? Function(String) resolve) => [
+  for (final item in value! as List<Object?>) resolve(item! as String)!,
+];
 
 String _encodeStatus(TitleStatus value) => value.id;
 
@@ -1898,123 +800,40 @@ TitleType _decodeType(Object? value) => _resolveType(_string(value, 'type'));
 
 TitleType _resolveType(String value) => TitleType.fromId(value) ?? TitleType.other;
 
-String _encodeHomeKind(SourceHomeSectionKind value) => switch (value) {
-  SourceHomeSectionKind.recommended => 'recommended',
-  SourceHomeSectionKind.latest => 'latest',
-  SourceHomeSectionKind.popular => 'popular',
-  SourceHomeSectionKind.trending => 'trending',
-  SourceHomeSectionKind.custom => 'custom',
-};
+String _encodeHomeKind(SourceHomeSectionKind value) => value.id;
 
-SourceHomeSectionKind _decodeHomeKind(Object? value) => switch (_string(value, 'home.kind')) {
-  'recommended' => SourceHomeSectionKind.recommended,
-  'latest' => SourceHomeSectionKind.latest,
-  'popular' => SourceHomeSectionKind.popular,
-  'trending' => SourceHomeSectionKind.trending,
-  'custom' => SourceHomeSectionKind.custom,
-  _ => throw const SourceApiV1CodecException('home.kind.unknown'),
-};
+SourceHomeSectionKind _decodeHomeKind(Object? value) =>
+    SourceHomeSectionKind.fromId(_string(value, 'home.kind')) ??
+    (throw const SourceApiV1CodecException('home.kind.unknown'));
 
-String _encodeHomeLayout(SourceHomeSectionLayout value) => switch (value) {
-  SourceHomeSectionLayout.carousel => 'carousel',
-  SourceHomeSectionLayout.grid => 'grid',
-};
+String _encodeHomeLayout(SourceHomeSectionLayout value) => value.id;
 
-SourceHomeSectionLayout _decodeHomeLayout(Object? value) => switch (_string(value, 'home.layout')) {
-  'carousel' => SourceHomeSectionLayout.carousel,
-  'grid' => SourceHomeSectionLayout.grid,
-  _ => throw const SourceApiV1CodecException('home.layout.unknown'),
-};
+SourceHomeSectionLayout _decodeHomeLayout(Object? value) =>
+    SourceHomeSectionLayout.fromId(_string(value, 'home.layout')) ??
+    (throw const SourceApiV1CodecException('home.layout.unknown'));
 
-String _encodeSortDirection(SourceSortDirection value) => switch (value) {
-  SourceSortDirection.ascending => 'ascending',
-  SourceSortDirection.descending => 'descending',
-};
+String _encodeSortDirection(SourceSortDirection value) => value.id;
 
 SourceSortDirection _decodeSortDirection(Object? value) =>
-    switch (_string(value, 'sort.direction')) {
-      'ascending' => SourceSortDirection.ascending,
-      'descending' => SourceSortDirection.descending,
-      _ => throw const SourceApiV1CodecException('sort.direction.unknown'),
-    };
+    SourceSortDirection.fromId(_string(value, 'sort.direction')) ??
+    (throw const SourceApiV1CodecException('sort.direction.unknown'));
 
 final class _ApiV1JsonOutput {
   _ApiV1JsonOutput(this.maxBytes);
-
   final int maxBytes;
-  var _bytes = 0;
-  var _nodes = 0;
-
-  _JsonObjectOutput object() => _newObject(depth: 0, prefixBytes: 0);
-
-  _JsonObjectOutput _newObject({required int depth, required int prefixBytes}) {
-    _reserveContainer(depth: depth, prefixBytes: prefixBytes);
-    return _JsonObjectOutput._(this, depth);
-  }
-
-  _JsonListOutput _newList({required int depth, required int prefixBytes}) {
-    _reserveContainer(depth: depth, prefixBytes: prefixBytes);
-    return _JsonListOutput._(this, depth);
-  }
-
-  void _reserveContainer({required int depth, required int prefixBytes}) {
-    if (depth > PluginProtocolLimits.maxJsonDepth) {
-      throw const SourceApiV1CodecException('json.too_deep');
+  _JsonObjectOutput object() {
+    try {
+      return _JsonObjectOutput._(
+        BoundedJsonCodec(
+          maxBytes: maxBytes,
+          hardMaxBytes: maxBytes,
+          maxContainerDepth: PluginProtocolLimits.maxInvocationPayloadDepth,
+        ).objectBuilder(),
+        0,
+      );
+    } on PluginProtocolException catch (error) {
+      throw SourceApiV1CodecException(error.code);
     }
-    _reserve(bytes: prefixBytes + 2, nodes: 1);
-  }
-
-  void _reserveScalar({
-    required Object? value,
-    required int depth,
-    required int prefixBytes,
-  }) {
-    final remaining = maxBytes - _bytes - prefixBytes;
-    if (remaining <= 0) {
-      throw const SourceApiV1CodecException('json.serialized_too_large');
-    }
-    final bytes = _serializedBytes(value, remaining);
-    // Scalars have no container: the capture metric's maxContainerDepth is -1.
-    if (depth - 1 > PluginProtocolLimits.maxJsonDepth) {
-      throw const SourceApiV1CodecException('json.too_deep');
-    }
-    _reserve(bytes: prefixBytes + bytes, nodes: 1);
-  }
-
-  Object? _captureExisting({
-    required Object? value,
-    required int depth,
-    required int prefixBytes,
-    int? maxChildBytes,
-  }) {
-    final remaining = maxBytes - _bytes - prefixBytes;
-    if (remaining <= 0) {
-      throw const SourceApiV1CodecException('json.serialized_too_large');
-    }
-    final captured = _copyJson(
-      value,
-      maxChildBytes == null || remaining < maxChildBytes ? remaining : maxChildBytes,
-    );
-    final metrics = _measureJson(captured, remaining);
-    if (depth + metrics.maxContainerDepth > PluginProtocolLimits.maxJsonDepth) {
-      throw const SourceApiV1CodecException('json.too_deep');
-    }
-    _reserve(bytes: prefixBytes + metrics.serializedBytes, nodes: metrics.nodes);
-    return captured;
-  }
-
-  int _fieldPrefix(int currentLength, String key) {
-    if (currentLength >= PluginProtocolLimits.maxCollectionLength) {
-      throw const SourceApiV1CodecException('json.collection_too_large');
-    }
-    return (currentLength == 0 ? 0 : 1) + _serializedBytes(key, maxBytes) + 1;
-  }
-
-  int _listPrefix(int currentLength) {
-    if (currentLength >= PluginProtocolLimits.maxCollectionLength) {
-      throw const SourceApiV1CodecException('json.collection_too_large');
-    }
-    return currentLength == 0 ? 0 : 1;
   }
 
   int _serializedBytes(Object? value, int limit) {
@@ -2024,118 +843,893 @@ final class _ApiV1JsonOutput {
       throw SourceApiV1CodecException('json.${error.code}');
     }
   }
-
-  Object? _copyJson(Object? value, int limit) {
-    try {
-      return BoundedJsonCodec(maxBytes: limit, hardMaxBytes: limit).validateAndCopy(value);
-    } on PluginProtocolException catch (error) {
-      throw SourceApiV1CodecException('json.${error.code}');
-    }
-  }
-
-  ({int serializedBytes, int nodes, int maxContainerDepth}) _measureJson(
-    Object? value,
-    int limit,
-  ) {
-    try {
-      return BoundedJsonCodec(maxBytes: limit, hardMaxBytes: limit).measure(value);
-    } on PluginProtocolException catch (error) {
-      throw SourceApiV1CodecException('json.${error.code}');
-    }
-  }
-
-  void _reserve({required int bytes, required int nodes}) {
-    if (_bytes + bytes > maxBytes) {
-      throw const SourceApiV1CodecException('json.serialized_too_large');
-    }
-    if (_nodes + nodes > PluginProtocolLimits.maxJsonNodes) {
-      throw const SourceApiV1CodecException('json.too_many_nodes');
-    }
-    _bytes += bytes;
-    _nodes += nodes;
-  }
 }
 
 final class _JsonObjectOutput {
-  _JsonObjectOutput._(this._output, this._depth);
-
-  final _ApiV1JsonOutput _output;
+  _JsonObjectOutput._(this._builder, this._depth);
+  final BoundedJsonObjectBuilder _builder;
   final int _depth;
-  final Map<String, Object?> value = <String, Object?>{};
+  Map<String, Object?> get value => _builder.finish();
 
-  void addScalar(String key, Object? value) {
-    if (value is List<Object?> || value is Map<Object?, Object?>) {
-      throw StateError('Container values require an explicit output boundary.');
+  int addScalar(String key, Object? value) {
+    try {
+      return _builder.addScalar(key, value);
+    } on PluginProtocolException catch (error) {
+      throw _outputFailure(error);
     }
-    _output._reserveScalar(
-      value: value,
-      depth: _depth + 1,
-      prefixBytes: _output._fieldPrefix(this.value.length, key),
-    );
-    this.value[key] = value;
   }
 
-  void addExistingJson(
-    String key,
-    Object? child, {
-    void Function(Object? captured)? validate,
-    int? maxChildBytes,
-  }) {
-    final prefix = _output._fieldPrefix(value.length, key);
-    final captured = _output._captureExisting(
-      value: child,
-      depth: _depth + 1,
-      prefixBytes: prefix,
-      maxChildBytes: maxChildBytes,
-    );
-    validate?.call(captured);
-    value[key] = captured;
+  void addExistingJson(String key, Object? child, {int? maxChildBytes}) {
+    try {
+      _builder.addJson(key, child, maxChildBytes: maxChildBytes);
+    } on PluginProtocolException catch (error) {
+      throw SourceApiV1CodecException(
+        error.code == 'json.too_deep' ? error.code : 'json.${error.code}',
+      );
+    }
   }
 
   _JsonObjectOutput addObject(String key) {
-    final child = _output._newObject(
-      depth: _depth + 1,
-      prefixBytes: _output._fieldPrefix(value.length, key),
-    );
-    value[key] = child.value;
-    return child;
+    try {
+      return _JsonObjectOutput._(_builder.addObject(key), _depth + 1);
+    } on PluginProtocolException catch (error) {
+      throw SourceApiV1CodecException(error.code);
+    }
   }
 
   _JsonListOutput addList(String key) {
-    final child = _output._newList(
-      depth: _depth + 1,
-      prefixBytes: _output._fieldPrefix(value.length, key),
-    );
-    value[key] = child.value;
-    return child;
+    try {
+      return _JsonListOutput._(_builder.addList(key), _depth + 1);
+    } on PluginProtocolException catch (error) {
+      throw SourceApiV1CodecException(error.code);
+    }
   }
 }
 
 final class _JsonListOutput {
-  _JsonListOutput._(this._output, this._depth);
-
-  final _ApiV1JsonOutput _output;
+  _JsonListOutput._(this._builder, this._depth);
+  final BoundedJsonListBuilder _builder;
   final int _depth;
-  final List<Object?> value = <Object?>[];
-
-  void addScalar(Object? child) {
-    if (child is List<Object?> || child is Map<Object?, Object?>) {
-      throw StateError('Container values require an explicit output boundary.');
+  List<Object?> get value => _builder.finish();
+  int addScalar(Object? value) {
+    try {
+      return _builder.addScalar(value);
+    } on PluginProtocolException catch (error) {
+      throw _outputFailure(error);
     }
-    _output._reserveScalar(
-      value: child,
-      depth: _depth + 1,
-      prefixBytes: _output._listPrefix(value.length),
-    );
-    value.add(child);
   }
 
   _JsonObjectOutput addObject() {
-    final child = _output._newObject(
-      depth: _depth + 1,
-      prefixBytes: _output._listPrefix(value.length),
+    try {
+      return _JsonObjectOutput._(_builder.addObject(), _depth + 1);
+    } on PluginProtocolException catch (error) {
+      throw SourceApiV1CodecException(error.code);
+    }
+  }
+}
+
+SourceApiV1CodecException _outputFailure(PluginProtocolException error) =>
+    SourceApiV1CodecException(switch (error.code) {
+      'json.serialized_too_large' ||
+      'json.too_many_nodes' ||
+      'json.too_deep' ||
+      'json.collection_too_large' => error.code,
+      _ => 'json.${error.code}',
+    });
+
+// Structural reception owns normalization and capture. Typed materialization
+// consumes its completed graph; it never reparses the caller's containers.
+final class _SourceValueReader {
+  _SourceValueReader(this.maxBytes) : _output = _ApiV1JsonOutput(maxBytes);
+
+  final int maxBytes;
+  final _ApiV1JsonOutput _output;
+  var _rawBytes = 0;
+  var _rawNodes = 0;
+
+  Object? read(SourceProviderValueKind kind, Object? value) {
+    try {
+      switch (kind) {
+        case SourceProviderValueKind.none:
+          _expectNull(value);
+          _rawScalar(value);
+          return null;
+        case SourceProviderValueKind.titleId:
+          final id = _id(_string(value, 'title.id'), 'title.id');
+          _rawScalar(value);
+          return id;
+        case SourceProviderValueKind.uri:
+          _decodeUri(value, 'result');
+          _rawScalar(value);
+          return value;
+        case SourceProviderValueKind.searchRequest:
+          final out = _output.object();
+          _request(out, value);
+          return out.value;
+        case SourceProviderValueKind.searchResult:
+          final out = _output.object();
+          _page(out, value);
+          return out.value;
+        case SourceProviderValueKind.searchSchema:
+          final out = _output.object();
+          _schema(out, value);
+          return out.value;
+        case SourceProviderValueKind.titleDetails:
+          final out = _output.object();
+          _title(out, value);
+          return out.value;
+        case SourceProviderValueKind.home:
+          final out = _output.object();
+          _home(out, value);
+          return out.value;
+      }
+    } on SourceApiV1CodecException catch (error) {
+      if (error.code.startsWith('json.') && !error.code.startsWith('json.json.')) {
+        throw SourceApiV1CodecException('json.${error.code}');
+      }
+      rethrow;
+    }
+  }
+
+  void _rawReserve(int bytes, int nodes) {
+    _rawBytes += bytes;
+    _rawNodes += nodes;
+    if (_rawBytes > maxBytes) throw const SourceApiV1CodecException('json.serialized_too_large');
+    if (_rawNodes > PluginProtocolLimits.maxJsonNodes) {
+      throw const SourceApiV1CodecException('json.too_many_nodes');
+    }
+  }
+
+  int _rawScalar(Object? value) {
+    final bytes = _output._serializedBytes(value, maxBytes);
+    _rawReserve(bytes, 1);
+    return bytes;
+  }
+
+  void _scalar(_JsonObjectOutput out, String key, Object? raw, Object? canonical) {
+    if (identical(raw, canonical)) {
+      _rawReserve(out.addScalar(key, canonical), 1);
+    } else {
+      _rawScalar(raw);
+      out.addScalar(key, canonical);
+    }
+  }
+
+  void _item(_JsonListOutput out, Object? raw, Object? canonical) {
+    if (identical(raw, canonical)) {
+      _rawReserve(out.addScalar(canonical), 1);
+    } else {
+      _rawScalar(raw);
+      out.addScalar(canonical);
+    }
+  }
+
+  Map<String, Object?> _map(
+    Object? value,
+    Set<String> allowed,
+    Set<String> required,
+    String code,
+    int depth, {
+    int? maxLength,
+  }) {
+    final map = _dynamicMap(value, maxLength ?? allowed.length, code, '$code.fields.invalid');
+    for (final key in map.keys) {
+      if (!allowed.contains(key)) throw SourceApiV1CodecException('$code.fields.invalid');
+    }
+    for (final key in required) {
+      if (!map.containsKey(key)) throw SourceApiV1CodecException('$code.fields.invalid');
+    }
+    _countMap(map, depth);
+    return map;
+  }
+
+  Map<String, Object?> _dynamicMap(Object? value, int max, String code, [String? sizeCode]) {
+    if (value is! Map<Object?, Object?>) throw SourceApiV1CodecException('$code.not_object');
+    final length = value.length;
+    if (length < 0 || length > max) throw SourceApiV1CodecException(sizeCode ?? '$code.too_many');
+    // A bounded shallow snapshot pins field references before any descendant
+    // can invoke a custom container. Only the completed output is retained.
+    final fields = <String, Object?>{};
+    var count = 0;
+    for (final entry in value.entries) {
+      _length(value.length, length);
+      if (count++ >= length) throw const SourceApiV1CodecException('json.collection_mutated');
+      final key = entry.key;
+      if (key is! String) throw SourceApiV1CodecException('$code.key.invalid');
+      if (fields.containsKey(key)) throw const SourceApiV1CodecException('json.collection_mutated');
+      fields[key] = entry.value;
+    }
+    _length(value.length, length);
+    if (count != length) throw const SourceApiV1CodecException('json.collection_mutated');
+    return fields;
+  }
+
+  void _rawKey(String key) => _rawReserve(_output._serializedBytes(key, maxBytes) + 1, 0);
+
+  void _countMap(Map<String, Object?> fields, int depth) {
+    _container(depth, fields.length);
+    fields.keys.forEach(_rawKey);
+  }
+
+  (List<Object?>, int) _array(Object? value, int max, String code, int depth) {
+    if (value is! List<Object?>) throw SourceApiV1CodecException('$code.not_list');
+    final length = value.length;
+    if (length < 0 || length > max) throw SourceApiV1CodecException('$code.too_many');
+    _container(depth, length);
+    return (value, length);
+  }
+
+  void _container(int depth, int length) {
+    if (depth > PluginProtocolLimits.maxInvocationPayloadDepth) {
+      throw const SourceApiV1CodecException('json.too_deep');
+    }
+    _rawReserve(2 + (length == 0 ? 0 : length - 1), 1);
+  }
+
+  void _length(int current, int expected) {
+    if (current != expected) throw const SourceApiV1CodecException('json.collection_mutated');
+  }
+
+  void _finishMap(Object? raw, Map<String, Object?> fields) =>
+      _length((raw! as Map<Object?, Object?>).length, fields.length);
+
+  void _localized(
+    _JsonObjectOutput parent,
+    String key,
+    Object? raw, [
+    int valueBytes = _maxLocalizedValueBytes,
+  ]) {
+    final values = _dynamicMap(raw, _maxLocales, 'localized_text', 'localized_text.size.invalid');
+    if (values.isEmpty) throw const SourceApiV1CodecException('localized_text.size.invalid');
+    _container(parent._depth + 1, values.length);
+    final locales = <LocaleTag>{};
+    final out = parent.addObject(key);
+    for (final entry in values.entries) {
+      final locale = LocaleTag.tryParse(entry.key);
+      if (locale == null) throw const SourceApiV1CodecException('locale.invalid');
+      if (!locales.add(locale)) throw const SourceApiV1CodecException('locale.duplicate');
+      final text = _boundedString(
+        _string(entry.value, 'localized_text.value'),
+        valueBytes,
+        'localized_text.value',
+      );
+      _rawKey(entry.key);
+      _scalar(out, entry.key, entry.value, text);
+    }
+    _finishMap(raw, values);
+  }
+
+  void _cover(_JsonObjectOutput parent, Object? raw) {
+    if (raw == null) {
+      _scalar(parent, 'cover', null, null);
+      return;
+    }
+    final map = _map(
+      raw,
+      const {'originalUrl', 'thumbnailUrl'},
+      const {},
+      'cover',
+      parent._depth + 1,
     );
-    value.add(child.value);
-    return child;
+    final out = parent.addObject('cover');
+    for (final key in const ['originalUrl', 'thumbnailUrl']) {
+      if (map.containsKey(key)) {
+        final value = map[key];
+        if (value != null) {
+          _decodeUri(value, key == 'originalUrl' ? 'cover.original' : 'cover.thumbnail');
+        }
+        _scalar(out, key, value, value);
+      }
+    }
+    _finishMap(raw, map);
+  }
+
+  String _preview(_JsonObjectOutput out, Object? raw) {
+    final map = _map(
+      raw,
+      const {'id', 'title', 'cover', 'status'},
+      const {'id', 'title', 'cover', 'status'},
+      'preview',
+      out._depth,
+    );
+    final id = _id(_string(map['id'], 'title.id'), 'title.id');
+    _scalar(out, 'id', map['id'], id);
+    _localized(out, 'title', map['title']);
+    _cover(out, map['cover']);
+    _scalar(out, 'status', map['status'], _decodeStatus(map['status']).id);
+    _finishMap(raw, map);
+    return id;
+  }
+
+  void _previews(
+    _JsonListOutput out,
+    Object? raw,
+    int max,
+    String code, {
+    required String duplicateCode,
+  }) {
+    final (values, length) = _array(raw, max, code, out._depth);
+    final ids = <String>{};
+    for (var index = 0; index < length; index++) {
+      _length(values.length, length);
+      final id = _preview(out.addObject(), values[index]);
+      if (!ids.add(id)) throw SourceApiV1CodecException(duplicateCode);
+    }
+    _length(values.length, length);
+  }
+
+  void _opaque(_JsonObjectOutput out, String key, Object? raw) {
+    final remaining = maxBytes - _rawBytes;
+    if (remaining <= 0) throw const SourceApiV1CodecException('json.serialized_too_large');
+    try {
+      final capture = BoundedJsonCodec(
+        maxBytes: remaining < _maxContinuationBytes ? remaining : _maxContinuationBytes,
+        hardMaxBytes: maxBytes,
+      ).capture(raw);
+      if (capture.maxContainerDepth >= 0 &&
+          out._depth + 1 + capture.maxContainerDepth >
+              PluginProtocolLimits.maxInvocationPayloadDepth) {
+        throw const SourceApiV1CodecException('json.too_deep');
+      }
+      _rawReserve(capture.serializedBytes, capture.nodes);
+      out.addExistingJson(key, capture.value, maxChildBytes: _maxContinuationBytes);
+    } on PluginProtocolException catch (error) {
+      throw SourceApiV1CodecException('json.${error.code}');
+    }
+  }
+
+  void _request(_JsonObjectOutput out, Object? raw) {
+    final map = _map(
+      raw,
+      const {'query', 'values', 'sort', 'continuation'},
+      const {'values'},
+      'search_request',
+      out._depth,
+    );
+    if (map.containsKey('query')) {
+      final value = _optionalString(map['query'], SourceApiV1Limits.maxSearchTextBytes, 'query');
+      _scalar(out, 'query', map['query'], value);
+    }
+    final values = _dynamicMap(map['values'], SourceApiV1Limits.maxSelectedValues, 'values');
+    _container(out._depth + 1, values.length);
+    final selected = out.addObject('values');
+    for (final entry in values.entries) {
+      _id(entry.key, 'field.id');
+      _rawKey(entry.key);
+      _selection(selected.addObject(entry.key), entry.value);
+    }
+    _finishMap(map['values'], values);
+    if (map.containsKey('sort')) {
+      if (map['sort'] == null) {
+        _scalar(out, 'sort', null, null);
+      } else {
+        _sort(out.addObject('sort'), map['sort']);
+      }
+    }
+    if (map.containsKey('continuation')) _opaque(out, 'continuation', map['continuation']);
+    _finishMap(raw, map);
+  }
+
+  void _page(_JsonObjectOutput out, Object? raw) {
+    final map = _map(
+      raw,
+      const {'items', 'nextContinuation'},
+      const {'items'},
+      'search_result',
+      out._depth,
+    );
+    _previews(
+      out.addList('items'),
+      map['items'],
+      _maxSearchItems,
+      'search.items',
+      duplicateCode: 'search.item.duplicate',
+    );
+    if (map.containsKey('nextContinuation')) {
+      _opaque(out, 'nextContinuation', map['nextContinuation']);
+    }
+    _finishMap(raw, map);
+  }
+
+  void _strings(_JsonListOutput out, Object? raw, int max, int bytes, String code) {
+    final (values, length) = _array(raw, max, code, out._depth);
+    final seen = <String>{};
+    for (var index = 0; index < length; index++) {
+      _length(values.length, length);
+      final value = values[index];
+      final text = _boundedString(_string(value, code), bytes, code);
+      if (!seen.add(text)) throw SourceApiV1CodecException('$code.duplicate');
+      _item(out, value, text);
+    }
+    _length(values.length, length);
+  }
+
+  void _taxonomy(_JsonListOutput out, Object? raw, String? Function(String) resolve, String code) {
+    final (values, length) = _array(
+      raw,
+      PluginProtocolLimits.maxCollectionLength,
+      code,
+      out._depth,
+    );
+    final seen = <String>{};
+    for (var index = 0; index < length; index++) {
+      _length(values.length, length);
+      final source = _string(values[index], code);
+      final canonical = resolve(source);
+      if (canonical == null) {
+        _rawScalar(source);
+      } else {
+        if (!seen.add(canonical)) throw SourceApiV1CodecException('$code.duplicate');
+        _item(out, source, canonical);
+      }
+    }
+    _length(values.length, length);
+  }
+
+  void _title(_JsonObjectOutput out, Object? raw) {
+    final map = _map(
+      raw,
+      const {
+        'id',
+        'title',
+        'cover',
+        'status',
+        'type',
+        'altNames',
+        'chapters',
+        'views',
+        'volumes',
+        'favorites',
+        'rating',
+        'scoredBy',
+        'releasedAt',
+        'endedAt',
+        'genres',
+        'categories',
+        'authors',
+        'description',
+      },
+      const {
+        'id',
+        'title',
+        'cover',
+        'status',
+        'type',
+        'altNames',
+        'genres',
+        'categories',
+        'authors',
+      },
+      'title_details',
+      out._depth,
+      maxLength: 17,
+    );
+    _scalar(out, 'id', map['id'], _id(_string(map['id'], 'title.id'), 'title.id'));
+    _localized(out, 'title', map['title']);
+    _cover(out, map['cover']);
+    _scalar(out, 'status', map['status'], _decodeStatus(map['status']).id);
+    _scalar(out, 'type', map['type'], _decodeType(map['type']).id);
+    final names = _dynamicMap(
+      map['altNames'],
+      _maxLocales,
+      'alt_names',
+      'alt_names.too_many_locales',
+    );
+    _container(out._depth + 1, names.length);
+    final alt = out.addObject('altNames');
+    final locales = <LocaleTag>{};
+    for (final entry in names.entries) {
+      final locale = LocaleTag.tryParse(entry.key);
+      if (locale == null) throw const SourceApiV1CodecException('locale.invalid');
+      if (!locales.add(locale)) throw const SourceApiV1CodecException('locale.duplicate');
+      _rawKey(entry.key);
+      _strings(
+        alt.addList(entry.key),
+        entry.value,
+        _maxAlternativeNames,
+        _maxLocalizedValueBytes,
+        'alt_names',
+      );
+    }
+    _finishMap(map['altNames'], names);
+    for (final key in const ['chapters', 'views', 'volumes', 'favorites', 'scoredBy']) {
+      if (map.containsKey(key)) {
+        _optionalNonnegativeInt(map[key], key);
+        _scalar(out, key, map[key], map[key]);
+      }
+    }
+    if (map.containsKey('rating')) {
+      _optionalFiniteDouble(map['rating'], 'rating');
+      _scalar(out, 'rating', map['rating'], map['rating']);
+    }
+    for (final key in const ['releasedAt', 'endedAt']) {
+      if (map.containsKey(key)) {
+        _optionalDateTime(map[key], key);
+        _scalar(out, key, map[key], map[key]);
+      }
+    }
+    _taxonomy(out.addList('genres'), map['genres'], (id) => TitleGenre.fromId(id)?.id, 'genres');
+    _taxonomy(
+      out.addList('categories'),
+      map['categories'],
+      (id) => TitleCategory.fromId(id)?.id,
+      'categories',
+    );
+    _strings(out.addList('authors'), map['authors'], _maxAuthors, 4096, 'authors');
+    if (map.containsKey('description')) {
+      if (map['description'] == null) {
+        _scalar(out, 'description', null, null);
+      } else {
+        _localized(out, 'description', map['description'], _maxDescriptionBytes);
+      }
+    }
+    _finishMap(raw, map);
+  }
+
+  void _home(_JsonObjectOutput out, Object? raw) {
+    final map = _map(raw, const {'sections'}, const {'sections'}, 'home', out._depth);
+    final sections = out.addList('sections');
+    final (values, length) = _array(
+      map['sections'],
+      _maxHomeSections,
+      'home.sections',
+      sections._depth,
+    );
+    final ids = <String>{};
+    for (var index = 0; index < length; index++) {
+      _length(values.length, length);
+      final sectionSource = values[index];
+      final section = _map(
+        sectionSource,
+        const {'id', 'title', 'kind', 'layout', 'items'},
+        const {'id', 'title', 'kind', 'layout', 'items'},
+        'home.section',
+        sections._depth + 1,
+      );
+      final id = _id(_string(section['id'], 'home.section.id'), 'home.section.id');
+      if (!ids.add(id)) throw const SourceApiV1CodecException('home.section.duplicate');
+      final target = sections.addObject();
+      _scalar(target, 'id', section['id'], id);
+      _localized(target, 'title', section['title']);
+      _scalar(target, 'kind', section['kind'], _decodeHomeKind(section['kind']).id);
+      _scalar(target, 'layout', section['layout'], _decodeHomeLayout(section['layout']).id);
+      _previews(
+        target.addList('items'),
+        section['items'],
+        _maxHomeSectionItems,
+        'home.items',
+        duplicateCode: 'home.item.duplicate',
+      );
+      _finishMap(sectionSource, section);
+    }
+    _length(values.length, length);
+    _finishMap(raw, map);
+  }
+
+  void _sort(_JsonObjectOutput out, Object? raw) {
+    final map = _map(raw, const {'id', 'direction'}, const {'id', 'direction'}, 'sort', out._depth);
+    _scalar(out, 'id', map['id'], _id(_string(map['id'], 'sort.id'), 'sort.id'));
+    _scalar(out, 'direction', map['direction'], _decodeSortDirection(map['direction']).id);
+    _finishMap(raw, map);
+  }
+
+  void _selection(_JsonObjectOutput out, Object? raw) {
+    final map = _dynamicMap(raw, 3, 'value');
+    final kind = _string(map['kind'], 'value.kind');
+    final keys = switch (kind) {
+      'text' || 'number' || 'boolean' => const {'kind', 'value'},
+      'singleChoice' => const {'kind', 'optionId'},
+      'multiChoice' => const {'kind', 'included', 'excluded'},
+      'range' => const {'kind', 'min', 'max'},
+      _ => throw const SourceApiV1CodecException('value.kind.unknown'),
+    };
+    _keys(map, keys, keys, 'value');
+    _countMap(map, out._depth);
+    _scalar(out, 'kind', map['kind'], kind);
+    switch (kind) {
+      case 'text':
+        final text = _string(map['value'], 'value.text');
+        if (!SourceApiV1Validation.isBoundedText(text, SourceApiV1Limits.maxSearchTextBytes)) {
+          throw const SourceApiV1CodecException('value.text.too_large');
+        }
+        _scalar(out, 'value', text, text);
+      case 'number':
+        _scalar(out, 'value', map['value'], _searchNumericJson(map['value'], 'value.number'));
+      case 'boolean':
+        if (map['value'] is! bool) throw const SourceApiV1CodecException('value.boolean');
+        _scalar(out, 'value', map['value'], map['value']);
+      case 'singleChoice':
+        _scalar(
+          out,
+          'optionId',
+          map['optionId'],
+          _id(_string(map['optionId'], 'option.id'), 'option.id'),
+        );
+      case 'multiChoice':
+        final (included, inLength) = _array(
+          map['included'],
+          SourceApiV1Limits.maxChoiceSelections,
+          'included',
+          out._depth + 1,
+        );
+        final (excluded, exLength) = _array(
+          map['excluded'],
+          SourceApiV1Limits.maxChoiceSelections,
+          'excluded',
+          out._depth + 1,
+        );
+        if (inLength + exLength > SourceApiV1Limits.maxChoiceSelections) {
+          throw const SourceApiV1CodecException('choices.too_many');
+        }
+        final ids = <String>{};
+        final inTarget = out.addList('included');
+        final exTarget = out.addList('excluded');
+        for (final pair in [(included, inTarget, inLength), (excluded, exTarget, exLength)]) {
+          for (var index = 0; index < pair.$3; index++) {
+            _length(pair.$1.length, pair.$3);
+            final source = pair.$1[index];
+            final id = _id(_string(source, 'option.id'), 'option.id');
+            if (!ids.add(id)) {
+              throw const SourceApiV1CodecException('choices.duplicate_or_intersecting');
+            }
+            _item(pair.$2, source, id);
+          }
+          _length(pair.$1.length, pair.$3);
+        }
+      case 'range':
+        final min = _searchNumericJson(map['min'], 'range.min');
+        final max = _searchNumericJson(map['max'], 'range.max');
+        if (!SourceApiV1Validation.areOrderedBounds(min, max)) {
+          throw const SourceApiV1CodecException('range.order.invalid');
+        }
+        _scalar(out, 'min', map['min'], min);
+        _scalar(out, 'max', map['max'], max);
+    }
+    _finishMap(raw, map);
+  }
+
+  void _keys(Map<String, Object?> map, Set<String> allowed, Set<String> required, String code) {
+    for (final key in map.keys) {
+      if (!allowed.contains(key)) throw SourceApiV1CodecException('$code.fields.invalid');
+    }
+    for (final key in required) {
+      if (!map.containsKey(key)) throw SourceApiV1CodecException('$code.fields.invalid');
+    }
+  }
+
+  void _schema(_JsonObjectOutput out, Object? raw) {
+    final map = _map(
+      raw,
+      const {'sections', 'sorts'},
+      const {'sections', 'sorts'},
+      'search_schema',
+      out._depth,
+    );
+    final sections = out.addList('sections');
+    final (rawSections, sectionLength) = _array(
+      map['sections'],
+      SourceApiV1Limits.maxSearchSections,
+      'sections',
+      sections._depth,
+    );
+    final sectionIds = <String>{};
+    final fieldIds = <String>{};
+    for (var index = 0; index < sectionLength; index++) {
+      _length(rawSections.length, sectionLength);
+      final sectionSource = rawSections[index];
+      final section = _map(
+        sectionSource,
+        const {'id', 'label', 'kind', 'fields'},
+        const {'id', 'label', 'kind', 'fields'},
+        'section',
+        sections._depth + 1,
+      );
+      final id = _id(_string(section['id'], 'section.id'), 'section.id');
+      if (!sectionIds.add(id)) throw const SourceApiV1CodecException('sections.invalid');
+      final target = sections.addObject();
+      _scalar(target, 'id', section['id'], id);
+      _localized(target, 'label', section['label']);
+      _scalar(target, 'kind', section['kind'], _decodeSectionKind(section['kind']).id);
+      final fields = target.addList('fields');
+      final (rawFields, fieldLength) = _array(
+        section['fields'],
+        SourceApiV1Limits.maxSearchFields,
+        'fields',
+        fields._depth,
+      );
+      if (fieldIds.length + fieldLength > SourceApiV1Limits.maxSearchFields) {
+        throw const SourceApiV1CodecException('fields.too_many');
+      }
+      for (var fieldIndex = 0; fieldIndex < fieldLength; fieldIndex++) {
+        _length(rawFields.length, fieldLength);
+        final fieldId = _field(fields.addObject(), rawFields[fieldIndex]);
+        if (!fieldIds.add(fieldId)) throw const SourceApiV1CodecException('fields.duplicate');
+      }
+      _length(rawFields.length, fieldLength);
+      _finishMap(sectionSource, section);
+    }
+    _length(rawSections.length, sectionLength);
+    final sorts = out.addList('sorts');
+    final (rawSorts, sortLength) = _array(
+      map['sorts'],
+      SourceApiV1Limits.maxSearchSorts,
+      'sorts',
+      sorts._depth,
+    );
+    final sortIds = <String>{};
+    for (var index = 0; index < sortLength; index++) {
+      _length(rawSorts.length, sortLength);
+      final sortSource = rawSorts[index];
+      final sort = _map(
+        sortSource,
+        const {'id', 'label', 'directions'},
+        const {'id', 'label', 'directions'},
+        'sort_definition',
+        sorts._depth + 1,
+      );
+      final id = _id(_string(sort['id'], 'sort.id'), 'sort.id');
+      if (!sortIds.add(id)) throw const SourceApiV1CodecException('sorts.invalid');
+      final target = sorts.addObject();
+      _scalar(target, 'id', sort['id'], id);
+      _localized(target, 'label', sort['label']);
+      final directions = target.addList('directions');
+      final (rawDirections, directionLength) = _array(
+        sort['directions'],
+        2,
+        'directions',
+        directions._depth,
+      );
+      if (directionLength == 0) throw const SourceApiV1CodecException('directions.empty');
+      final seen = <SourceSortDirection>{};
+      for (var directionIndex = 0; directionIndex < directionLength; directionIndex++) {
+        _length(rawDirections.length, directionLength);
+        final rawDirection = rawDirections[directionIndex];
+        final direction = _decodeSortDirection(rawDirection);
+        if (!seen.add(direction)) throw const SourceApiV1CodecException('directions.duplicate');
+        _item(directions, rawDirection, direction.id);
+      }
+      _length(rawDirections.length, directionLength);
+      _finishMap(sortSource, sort);
+    }
+    _length(rawSorts.length, sortLength);
+    _finishMap(raw, map);
+  }
+
+  String _field(_JsonObjectOutput out, Object? raw) {
+    final map = _dynamicMap(raw, 9, 'field');
+    final kind = _string(map['kind'], 'field.kind');
+    final allowed = switch (kind) {
+      'text' || 'boolean' => const {'id', 'label', 'kind', 'defaultValue'},
+      'number' || 'range' => const {'id', 'label', 'kind', 'min', 'max', 'defaultValue'},
+      'singleChoice' => const {'id', 'label', 'kind', 'options', 'defaultValue'},
+      'multiChoice' => const {
+        'id',
+        'label',
+        'kind',
+        'options',
+        'positiveMode',
+        'allowExclusion',
+        'defaultValue',
+      },
+      _ => throw const SourceApiV1CodecException('field.kind.unknown'),
+    };
+    final required = switch (kind) {
+      'singleChoice' => const {'id', 'label', 'kind', 'options'},
+      'multiChoice' => const {'id', 'label', 'kind', 'options', 'positiveMode'},
+      _ => const {'id', 'label', 'kind'},
+    };
+    _keys(map, allowed, required, 'field');
+    _countMap(map, out._depth);
+    final id = _id(_string(map['id'], 'field.id'), 'field.id');
+    _scalar(out, 'id', map['id'], id);
+    _localized(out, 'label', map['label']);
+    _scalar(out, 'kind', map['kind'], kind);
+    final min = map['min'] == null ? null : _searchNumericJson(map['min'], 'field.min');
+    final max = map['max'] == null ? null : _searchNumericJson(map['max'], 'field.max');
+    if (!SourceApiV1Validation.areOrderedBounds(min, max)) {
+      throw const SourceApiV1CodecException('field.bounds.invalid');
+    }
+    for (final key in const ['min', 'max']) {
+      if (map.containsKey(key)) _scalar(out, key, map[key], map[key]);
+    }
+    final optionIds = <String>{};
+    if (kind == 'singleChoice' || kind == 'multiChoice') {
+      final options = out.addList('options');
+      final (values, length) = _array(
+        map['options'],
+        SourceApiV1Limits.maxChoiceOptions,
+        'options',
+        options._depth,
+      );
+      if (length == 0) throw const SourceApiV1CodecException('options.empty');
+      for (var index = 0; index < length; index++) {
+        _length(values.length, length);
+        final optionSource = values[index];
+        final option = _map(
+          optionSource,
+          const {'id', 'label', 'canonical'},
+          const {'id'},
+          'option',
+          options._depth + 1,
+        );
+        final optionId = _id(_string(option['id'], 'option.id'), 'option.id');
+        if (!optionIds.add(optionId)) throw const SourceApiV1CodecException('options.duplicate');
+        if (option.containsKey('label') == option.containsKey('canonical')) {
+          throw const SourceApiV1CodecException('option.label_owner.invalid');
+        }
+        final target = options.addObject();
+        _scalar(target, 'id', option['id'], optionId);
+        if (option.containsKey('label')) {
+          _localized(target, 'label', option['label']);
+        } else {
+          final reference = _map(
+            option['canonical'],
+            const {'family', 'id'},
+            const {'family', 'id'},
+            'canonical',
+            target._depth + 1,
+          );
+          final family = _string(reference['family'], 'canonical.family');
+          final canonicalId = _id(_string(reference['id'], 'canonical.id'), 'canonical.id');
+          final known = switch (family) {
+            'genre' => TitleGenre.fromId(canonicalId) != null,
+            'category' => TitleCategory.fromId(canonicalId) != null,
+            'status' => TitleStatus.fromId(canonicalId) != null,
+            'type' => TitleType.fromId(canonicalId) != null,
+            _ => false,
+          };
+          if (!known) throw const SourceApiV1CodecException('canonical.unknown');
+          final canonical = target.addObject('canonical');
+          _scalar(canonical, 'family', reference['family'], family);
+          _scalar(canonical, 'id', reference['id'], canonicalId);
+          _finishMap(option['canonical'], reference);
+        }
+        _finishMap(optionSource, option);
+      }
+      _length(values.length, length);
+    }
+    if (kind == 'multiChoice') {
+      _scalar(
+        out,
+        'positiveMode',
+        map['positiveMode'],
+        _decodePositiveMode(map['positiveMode']).id,
+      );
+      if (map.containsKey('allowExclusion')) {
+        if (map['allowExclusion'] is! bool) {
+          throw const SourceApiV1CodecException('field.exclusion.invalid');
+        }
+        _scalar(out, 'allowExclusion', map['allowExclusion'], map['allowExclusion']);
+      }
+    }
+    if (map.containsKey('defaultValue')) {
+      final target = out.addObject('defaultValue');
+      _selection(target, map['defaultValue']);
+      final selected = target.value;
+      if (selected['kind'] != kind) throw const SourceApiV1CodecException('default.type.invalid');
+      if (kind == 'number') _checkJsonBounds(selected['value'], min, max);
+      if (kind == 'range') {
+        _checkJsonBounds(selected['min'], min, max);
+        _checkJsonBounds(selected['max'], min, max);
+      }
+      if (kind == 'singleChoice' && !optionIds.contains(selected['optionId'])) {
+        throw const SourceApiV1CodecException('default.option.unknown');
+      }
+      if (kind == 'multiChoice') {
+        final excluded = selected['excluded']! as List<Object?>;
+        if (map['allowExclusion'] != true && excluded.isNotEmpty) {
+          throw const SourceApiV1CodecException('default.exclusion.disabled');
+        }
+        for (final values in [selected['included']! as List<Object?>, excluded]) {
+          for (final optionId in values) {
+            if (!optionIds.contains(optionId)) {
+              throw const SourceApiV1CodecException('default.option.unknown');
+            }
+          }
+        }
+      }
+    }
+    _finishMap(raw, map);
+    return id;
   }
 }

@@ -16,5 +16,15 @@
   {"name":"invalid excluded default","direction":"result","method":"getSearchSchema","value":{"sections":[{"id":"s","label":{"en":"S"},"kind":"basic","fields":[{"id":"tags","label":{"en":"Tags"},"kind":"multiChoice","positiveMode":"any","options":[{"id":"a","label":{"en":"A"}}],"defaultValue":{"kind":"multiChoice","included":[],"excluded":["a"]}}]}],"sorts":[]},"code":"default.exclusion.disabled"},
   {"name":"wrong search items type","direction":"result","method":"search","value":{"items":{}},"code":"search.items.not_list"},
   {"name":"unknown home layout","direction":"result","method":"getHome","value":{"sections":[{"id":"latest","title":{"en":"Latest"},"kind":"latest","layout":"list","items":[]}]},"code":"home.layout.unknown"},
-  {"name":"unexpected nullary params","direction":"params","method":"getHome","value":{},"code":"params.must_be_null"}
+  {"name":"unexpected nullary params","direction":"params","method":"getHome","value":{},"code":"params.must_be_null"},
+  {"name":"unknown home kind","direction":"result","method":"getHome","value":{"sections":[{"id":"s","title":{"en":"S"},"kind":"future","layout":"grid","items":[]}]},"code":"home.kind.unknown"},
+  {"name":"qualified home kind is not an ID","direction":"result","method":"getHome","value":{"sections":[{"id":"s","title":{"en":"S"},"kind":"SourceHomeSectionKind.latest","layout":"grid","items":[]}]},"code":"home.kind.unknown"},
+  {"name":"case changed layout is not an ID","direction":"result","method":"getHome","value":{"sections":[{"id":"s","title":{"en":"S"},"kind":"latest","layout":"Grid","items":[]}]},"code":"home.layout.unknown"},
+  {"name":"unknown sort selection direction","direction":"params","method":"search","value":{"values":{},"sort":{"id":"local","direction":"future"}},"code":"sort.direction.unknown"},
+  {"name":"abbreviated sort direction is not an ID","direction":"params","method":"search","value":{"values":{},"sort":{"id":"local","direction":"asc"}},"code":"sort.direction.unknown"},
+  {"name":"unknown sort declaration direction","direction":"result","method":"getSearchSchema","value":{"sections":[],"sorts":[{"id":"local","label":{"en":"Local"},"directions":["descending","future"]}]},"code":"sort.direction.unknown"},
+  {"name":"unknown search section kind","direction":"result","method":"getSearchSchema","value":{"sections":[{"id":"s","label":{"en":"S"},"kind":"future","fields":[]}],"sorts":[]},"code":"section.kind.unknown"},
+  {"name":"qualified search section kind is not an ID","direction":"result","method":"getSearchSchema","value":{"sections":[{"id":"s","label":{"en":"S"},"kind":"SearchSectionKind.basic","fields":[]}],"sorts":[]},"code":"section.kind.unknown"},
+  {"name":"unknown positive match mode","direction":"result","method":"getSearchSchema","value":{"sections":[{"id":"s","label":{"en":"S"},"kind":"basic","fields":[{"id":"tags","label":{"en":"Tags"},"kind":"multiChoice","positiveMode":"future","options":[{"id":"a","label":{"en":"A"}}]}]}],"sorts":[]},"code":"positiveMode.unknown"},
+  {"name":"case changed positive match mode is not an ID","direction":"result","method":"getSearchSchema","value":{"sections":[{"id":"s","label":{"en":"S"},"kind":"basic","fields":[{"id":"tags","label":{"en":"Tags"},"kind":"multiChoice","positiveMode":"All","options":[{"id":"a","label":{"en":"A"}}]}]}],"sorts":[]},"code":"positiveMode.unknown"}
 ]

@@ -15,9 +15,7 @@ abstract interface class SignatureFormat {
   );
 
   /// Parses this format's exact metadata, or rejects malformed content.
-  ({List<int> publicKey, List<int> digest, List<int> signature})? parse(
-    Map<String, dynamic> metadata,
-  );
+  PluginSignatureData? parse(Map<String, dynamic> metadata);
 
   /// Computes this format's domain-separated digest over the exact file bytes.
   Future<List<int>> contentDigest(List<int> manifestBytes, String entryPath, List<int> entryBytes);

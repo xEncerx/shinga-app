@@ -1,7 +1,4 @@
-import 'package:analyzer/dart/analysis/features.dart';
-import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
-import 'package:d4rt/d4rt.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
 import 'package:plugin_runtime_d4rt/src/generated/sdk_source.dart';
 import 'package:shinga_plugin_sdk/source_api_v1_codec.dart';
@@ -30,33 +27,21 @@ final class D4rtPluginApiV1Profile implements PluginApiAdapter {
   static final Set<String> _requiredDirectImports = Set.unmodifiable({
     const D4rtPluginApiV1Profile().trustedSdkUri,
   });
-  static final Map<String, MethodDeclaration>? _contractMethods = _readContract();
+  static final Map<String, SourceProviderMethod> _contractMethods = Map.unmodifiable({
+    for (final method in SourceProviderMethod.values) method.id: method,
+  });
 
   /// Rejects substituted SDK maps before the interpreter loads any declarations.
   bool acceptsSdkSources(Map<String, String> sdkSources) => identical(sdkSources, apiV1SdkSources);
 
-  /// Checks provider declarations against signatures in the embedded SDK.
+  /// Checks provider declarations against the generated parent SDK signatures.
   ///
   /// Inspection uses the already parsed author unit and never calls author code.
-  List<PackageDiagnostic> inspect(
-    IntrospectionResult introspection, {
+  List<PackageDiagnostic> inspect({
     required CompilationUnit authorUnit,
     required String relativePath,
   }) {
     final contracts = _contractMethods;
-    if (contracts == null) {
-      return [_failure('plugin.api.contract_unavailable', relativePath)];
-    }
-    final requiredFromSdk = contracts.entries
-        .where((entry) => entry.value.body is EmptyFunctionBody)
-        .map((entry) => entry.key)
-        .toSet();
-    if (contracts.length != methodNames.length ||
-        !contracts.keys.toSet().containsAll(methodNames) ||
-        requiredFromSdk.length != requiredMethodNames.length ||
-        !requiredFromSdk.containsAll(requiredMethodNames)) {
-      return [_failure('plugin.api.contract_unavailable', relativePath)];
-    }
 
     final publicDeclarations = authorUnit.declarations.where((declaration) {
       return switch (declaration) {
@@ -78,13 +63,8 @@ final class D4rtPluginApiV1Profile implements PluginApiAdapter {
     }
     final provider = providers.single;
     final diagnostics = <PackageDiagnostic>[];
-    final loaded = introspection.classes.where((item) => item.name == 'SourceProvider').toList();
     final superclass = provider.extendsClause?.superclass;
-    if (loaded.length != 1 ||
-        loaded.single.isAbstract ||
-        loaded.single.superTypes.length != 1 ||
-        loaded.single.superTypes.single != 'SourceProviderBase' ||
-        provider.finalKeyword == null ||
+    if (provider.finalKeyword == null ||
         provider.abstractKeyword != null ||
         superclass == null ||
         superclass.name.lexeme != 'SourceProviderBase' ||
@@ -146,19 +126,23 @@ final class D4rtPluginApiV1Profile implements PluginApiAdapter {
   int get pluginApiVersion => 1;
 
   @override
-  int get wireProtocolVersion => 1;
-
-  @override
   String get trustedSdkUri => 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
 
   @override
   List<String> get methodNames => SourceApiV1Codec.methodNames;
 
   @override
-  Set<String> get requiredMethodNames => const {'getSearchSchema', 'search', 'getTitle'};
+  Set<String> get requiredMethodNames => _requiredMethodNames;
 
   @override
-  Set<String> get optionalMethodNames => const {'getHome', 'getInitialReadUrl'};
+  Set<String> get optionalMethodNames => _optionalMethodNames;
+
+  static final Set<String> _requiredMethodNames = Set.unmodifiable(
+    SourceProviderMethod.values.where((method) => method.isRequired).map((method) => method.id),
+  );
+  static final Set<String> _optionalMethodNames = Set.unmodifiable(
+    SourceProviderMethod.values.where((method) => !method.isRequired).map((method) => method.id),
+  );
 
   @override
   Set<String> get capabilities => const {'settings.read', 'storage', 'logger', 'runtime.info'};
@@ -199,75 +183,44 @@ final class D4rtPluginApiV1Profile implements PluginApiAdapter {
   }
 }
 
-Map<String, MethodDeclaration>? _readContract() {
-  const baseUri = 'package:shinga_plugin_sdk/src/source_context.dart';
-  final baseSource = apiV1SdkSources[baseUri];
-  if (baseSource == null) return null;
-  final parsed = parseString(
-    content: baseSource,
-    featureSet: FeatureSet.latestLanguageVersion(),
-    throwIfDiagnostics: false,
-  );
-  if (parsed.errors.isNotEmpty) return null;
-  final bases = parsed.unit.declarations
-      .whereType<ClassDeclaration>()
-      .where((item) => item.namePart.typeName.lexeme == 'SourceProviderBase')
-      .toList();
-  if (bases.length != 1) return null;
-  final contracts = <String, MethodDeclaration>{};
-  for (final member in bases.single.body.members.whereType<MethodDeclaration>()) {
-    if (member.isGetter || member.isSetter || member.isStatic) continue;
-    if (contracts.containsKey(member.name.lexeme)) return null;
-    contracts[member.name.lexeme] = member;
-  }
-  return Map.unmodifiable(contracts);
-}
-
-bool _matchesMethod(MethodDeclaration author, MethodDeclaration contract) {
+bool _matchesMethod(MethodDeclaration author, SourceProviderMethod contract) {
   if (author.isStatic ||
       author.isGetter ||
       author.isSetter ||
+      author.typeParameters != null ||
+      author.body is EmptyFunctionBody ||
       author.body.star != null ||
-      !_sameContractType(author.returnType, contract.returnType)) {
+      _contractType(author.returnType) != contract.returnType) {
     return false;
   }
-  final expected = contract.parameters?.parameters ?? const <FormalParameter>[];
+  final expected = contract.parameterTypes;
   final actual = author.parameters?.parameters ?? const <FormalParameter>[];
   if (actual.length != expected.length) return false;
   for (var index = 0; index < actual.length; index++) {
     final parameter = actual[index];
-    final baseParameter = expected[index];
     if (!parameter.isRequiredPositional ||
-        !baseParameter.isRequiredPositional ||
         parameter.name == null ||
         parameter.constFinalOrVarKeyword != null ||
         parameter.covariantKeyword != null ||
         parameter.defaultClause != null ||
         parameter.functionTypedSuffix != null ||
-        !_sameContractType(parameter.type, baseParameter.type)) {
+        _contractType(parameter.type) != expected[index]) {
       return false;
     }
   }
   return true;
 }
 
-bool _sameContractType(TypeAnnotation? author, TypeAnnotation? contract) {
-  if (author is! NamedType ||
-      contract is! NamedType ||
-      author.name.lexeme != contract.name.lexeme ||
-      author.importPrefix != null ||
-      author.question != null ||
-      contract.importPrefix != null ||
-      contract.question != null) {
-    return false;
+String? _contractType(TypeAnnotation? type) {
+  if (type is! NamedType || type.importPrefix != null || type.question != null) return null;
+  final arguments = type.typeArguments?.arguments ?? const <TypeAnnotation>[];
+  final types = <String>[];
+  for (final argument in arguments) {
+    final name = _contractType(argument);
+    if (name == null) return null;
+    types.add(name);
   }
-  final authorArgs = author.typeArguments?.arguments ?? const <TypeAnnotation>[];
-  final contractArgs = contract.typeArguments?.arguments ?? const <TypeAnnotation>[];
-  if (authorArgs.length != contractArgs.length) return false;
-  for (var index = 0; index < authorArgs.length; index++) {
-    if (!_sameContractType(authorArgs[index], contractArgs[index])) return false;
-  }
-  return true;
+  return '${type.name.lexeme}${types.isEmpty ? '' : '<${types.join(',')}>'}';
 }
 
 PackageDiagnostic _failure(String code, String path) => PackageDiagnostic.error(

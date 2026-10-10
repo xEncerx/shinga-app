@@ -9,9 +9,9 @@ const List<String> trustedPublisherPublicKeys = <String>[];
 /// Immutable production snapshot built from the two independently owned lists.
 final TrustedPluginKeys productionTrustedPluginKeys = TrustedPluginKeys([
   for (final key in shingaDeveloperPublicKeys)
-    TrustedPluginKey(key, PluginSignerStatus.shingaDeveloper),
+    TrustedPluginKey(key, PluginPublisherTrust.shingaDeveloper),
   for (final key in trustedPublisherPublicKeys)
-    TrustedPluginKey(key, PluginSignerStatus.trustedPublisher),
+    TrustedPluginKey(key, PluginPublisherTrust.trustedPublisher),
 ]);
 
 /// Verified signer classification, not a code-safety or installation decision.
@@ -32,17 +32,47 @@ enum PluginSignerStatus {
   invalid,
 }
 
+/// Classifications that exist only after successful signature verification.
+enum PluginAuthenticatedSigner {
+  /// A verified app-listed Shinga developer.
+  shingaDeveloper(PluginSignerStatus.shingaDeveloper),
+
+  /// A verified app-listed third-party publisher.
+  trustedPublisher(PluginSignerStatus.trustedPublisher),
+
+  /// A verified key not listed by the application.
+  unknownSigned(PluginSignerStatus.unknownSigned);
+
+  const PluginAuthenticatedSigner(this.status);
+
+  /// The public verification disposition of this authenticated signer.
+  final PluginSignerStatus status;
+}
+
+/// App-configured categories containing only actually trusted publishers.
+enum PluginPublisherTrust {
+  /// App-listed Shinga developers.
+  shingaDeveloper(PluginAuthenticatedSigner.shingaDeveloper),
+
+  /// App-listed third-party publishers.
+  trustedPublisher(PluginAuthenticatedSigner.trustedPublisher);
+
+  const PluginPublisherTrust(this.signer);
+
+  /// The authenticated classification assigned only after verification.
+  final PluginAuthenticatedSigner signer;
+}
+
 /// A public key and its app-supplied trusted publisher category.
 final class TrustedPluginKey {
   /// Describes one app-supplied trusted public key.
-  const TrustedPluginKey(this.publicKey, this.status);
+  const TrustedPluginKey(this.publicKey, this.trust);
 
   /// Canonical unpadded base64url-encoded Ed25519 public key.
   final String publicKey;
 
-  /// Must be [PluginSignerStatus.shingaDeveloper] or
-  /// [PluginSignerStatus.trustedPublisher].
-  final PluginSignerStatus status;
+  /// The app-supplied trusted publisher category.
+  final PluginPublisherTrust trust;
 }
 
 /// Immutable snapshot of keys supplied by the application.
@@ -55,19 +85,15 @@ final class TrustedPluginKeys {
   /// A caller-supplied empty registry; signed but unlisted keys remain unknown.
   static final TrustedPluginKeys empty = TrustedPluginKeys(const []);
 
-  final Map<String, PluginSignerStatus> _statuses;
+  final Map<String, PluginPublisherTrust> _statuses;
 
   // Called only by PluginSigningService after Ed25519 verification.
-  PluginSignerStatus _classify(String publicKey) =>
-      _statuses[publicKey] ?? PluginSignerStatus.unknownSigned;
+  PluginAuthenticatedSigner _classify(String publicKey) =>
+      _statuses[publicKey]?.signer ?? PluginAuthenticatedSigner.unknownSigned;
 
-  static Map<String, PluginSignerStatus> _snapshot(Iterable<TrustedPluginKey> keys) {
-    final result = <String, PluginSignerStatus>{};
+  static Map<String, PluginPublisherTrust> _snapshot(Iterable<TrustedPluginKey> keys) {
+    final result = <String, PluginPublisherTrust>{};
     for (final key in keys) {
-      if (key.status != PluginSignerStatus.shingaDeveloper &&
-          key.status != PluginSignerStatus.trustedPublisher) {
-        throw ArgumentError.value(key.status, 'status', 'Not a trusted category.');
-      }
       final encoded = key.publicKey;
       if (decodeSignatureBinary(encoded, 32) == null) {
         throw ArgumentError.value(encoded, 'publicKey', 'Invalid Ed25519 public key.');
@@ -75,7 +101,7 @@ final class TrustedPluginKeys {
       if (result.containsKey(encoded)) {
         throw ArgumentError.value(encoded, 'publicKey', 'Duplicate trusted key.');
       }
-      result[encoded] = key.status;
+      result[encoded] = key.trust;
     }
     return Map.unmodifiable(result);
   }
