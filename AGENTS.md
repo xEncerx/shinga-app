@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-Shinga is a cross-platform manga tracker application built with a strict Feature-First Clean Architecture.
+Shinga is a cross-platform manga tracker application being reworked around a plugin system (under active development), built with a strict Feature-First Clean Architecture.
 
 - **Framework:** Flutter (Dart)
 - **State Management:** BLoC/Cubit (`flutter_bloc`)
@@ -36,20 +36,6 @@ dart format .
 flutter analyze
 dart fix --apply
 ```
-
-## AI Agent Skills Router
-
-**CRITICAL INSTRUCTION FOR AI AGENTS:**
-Do NOT guess how to implement features in this project. You MUST load every skill applicable to the task before writing code.
-
-| Task / Goal                                  | Skill to Load                       | Description                                                                                                            |
-| :------------------------------------------- | :---------------------------------- | :--------------------------------------------------------------------------------------------------------------------- |
-| **Coordinate Feature Delivery**              | `orchestrating-dart-features`       | Runs the approved-plan, single-writer, phased-review, and final-validation workflow used by OMP.                       |
-| **Understand Architecture / Create Feature** | `flutter-clean-architecture`        | Explains the Feature-First layers, BLoC + custom `Either`, Retrofit DTOs, and the strict rules for Repositories.       |
-| **Build UI / Theming / Layout**              | `flutter-ui-theming`                | Rules for NO HARDCODING. Explains how to use `ui_kit` (AppSpacing, AppColors, AppRadius) and `responsive_framework`.   |
-| **Write Tests**                              | `flutter-testing-guide`             | Explains the AAA pattern using `mocktail` (no codegen), `bloc_test`, and `flutter_test`.                               |
-| **Add Translations / Handle Errors**         | `flutter-localization-errors`       | Explains `slang` usage and the strict 6-step pipeline to map Data exceptions to Domain failures and UI localized text. |
-| **Resolve Pub Conflicts**                    | `flutter-resolve-package-conflicts` | Commands and workflows for fixing `pubspec.yaml` and lockfile issues in Flutter.                                       |
 
 ## Coding Standards (Critical)
 
