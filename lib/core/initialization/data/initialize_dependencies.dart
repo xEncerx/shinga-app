@@ -8,6 +8,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http_cache_drift_store/http_cache_drift_store.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:plugin_host_network/plugin_host_network.dart';
 import 'package:plugin_host_persistence/plugin_host_persistence.dart';
 import 'package:shinga/core/core.dart';
 import 'package:shinga/data/data.dart';
@@ -123,6 +124,14 @@ final Map<String, FutureOr<void> Function($MutableDependencies deps)> _initializ
     deps
       ..pluginHostPersistence = pluginHost
       ..addDisposer(pluginHost.dispose);
+    final pluginNetwork = PluginNetworkService();
+    deps
+      ..pluginHost = PluginHostComposition(
+        bindings: pluginHost.bindings,
+        prepareStorage: pluginHost.prepareBinding,
+        network: pluginNetwork,
+      )
+      ..addDisposer(pluginNetwork.dispose);
 
     final cacheDirectory = await getApplicationCacheDirectory();
     final httpCache = DriftCacheStore(

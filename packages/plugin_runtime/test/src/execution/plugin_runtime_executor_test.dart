@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
+import 'package:plugin_protocol/plugin_http.dart';
 import 'package:plugin_protocol/plugin_limits.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
@@ -12,6 +13,167 @@ import 'package:plugin_runtime/src/execution/plugin_host_bridge.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('mixed storage and HTTP replies consume one 256-call budget', () async {
+    final port = ReceivePort();
+    final events = StreamIterator<Object?>(port);
+    final context = PluginWorkerContext(
+      request: const _DirectRequest(),
+      deadlineEpochMicroseconds: DateTime.now().microsecondsSinceEpoch + 5000000,
+      supervisorPort: port.sendPort,
+      allowedOperations: {PluginHostOperation.storageHas, PluginHostOperation.httpSend},
+      snapshot: PluginWorkerEnvironment(
+        PluginHostSnapshot(settings: {}, platform: 'windows', locale: LocaleTag.tryParse('en')!),
+        {'storage', 'http'},
+      ),
+    );
+    try {
+      expect(await events.moveNext(), isTrue);
+      final replies = (events.current! as PluginWorkerReady).replyPort;
+      for (var index = 0; index < 256; index++) {
+        final pending =
+            context.hostCall(
+                  index.isEven ? 'storage.has' : 'http.send',
+                  index.isEven
+                      ? {'key': 'item'}
+                      : {
+                          'method': 'GET',
+                          'url': 'https://api.example.com/',
+                          'responseKind': 'bytes',
+                          'followRedirects': true,
+                          'query': <Object?>[],
+                          'defaults': <String, String>{},
+                          'headers': <String, String>{},
+                          'timeoutMicros': null,
+                          'body': null,
+                        },
+                )!
+                as Future<Object?>;
+        expect(await events.moveNext(), isTrue);
+        final event = events.current!;
+        if (event is PluginWorkerCall) {
+          replies.send(
+            PluginHostReply(event.invocationId, event.callId, PluginStorageSuccess(false)),
+          );
+        } else {
+          final http = event as PluginWorkerHttpCall;
+          replies.send(
+            PluginHttpReply(
+              http.invocationId,
+              http.callId,
+              const PluginHttpFailure(PluginHttpErrorCode.denied),
+            ),
+          );
+        }
+        expect(await pending, index.isEven ? {'value': false} : {'code': 'http.denied'});
+      }
+      context.hostCall('http.send', {
+        'method': 'GET',
+        'url': 'https://api.example.com/',
+        'responseKind': 'bytes',
+        'followRedirects': true,
+        'query': <Object?>[],
+        'defaults': <String, String>{},
+        'headers': <String, String>{},
+        'timeoutMicros': null,
+        'body': null,
+      });
+      expect(await events.moveNext(), isTrue);
+      expect(events.current, isA<PluginWorkerViolation>());
+    } finally {
+      context.close();
+      await events.cancel();
+      port.close();
+    }
+  });
+
+  test('HTTP eligibility belongs to the selected exact profile', () async {
+    final denied = await _setup('http-call');
+    final result = await _invoke(denied.executor, denied.artifact);
+    expect(result.error?.category, PluginErrorCategory.protocolViolation);
+    final enabled = await _setup('http-call', http: true);
+    final caught = await _invoke(enabled.executor, enabled.artifact);
+    expect(caught.isSuccess, isTrue);
+    expect(caught.result, {
+      'sections': <Object?>[],
+      'sorts': <Object?>[],
+      'failure': 'http.denied',
+    });
+  });
+
+  test(
+    'late HTTP collaborator settlement cannot reply or add diagnostics after cancellation',
+    () async {
+      final session = _ControlledHostSession()..httpAnswer = Completer<PluginHttpOutcome>();
+      final setup = await _setup(
+        'http-call',
+        http: true,
+        hostCapabilities: _ControlledHost(session),
+      );
+      final cancellation = PluginCancellationController();
+      final pending = _invoke(
+        setup.executor,
+        setup.artifact,
+        cancellation: cancellation.token,
+        hardDeadline: const Duration(seconds: 5),
+      );
+      await session.httpStarted.future;
+      cancellation.cancel();
+      final result = await pending;
+      session.httpAnswer!.completeError(StateError('private late HTTP detail'));
+      await Future<void>.delayed(Duration.zero);
+      expect(result.error?.code, 'invocation.cancelled');
+      expect(session.captured, ['invocation.cancelled']);
+    },
+  );
+
+  test('storage and HTTP share the same sixteen pending native calls', () async {
+    final port = ReceivePort();
+    final events = StreamIterator<Object?>(port);
+    final context = PluginWorkerContext(
+      request: const _DirectRequest(),
+      deadlineEpochMicroseconds: DateTime.now().microsecondsSinceEpoch + 1000000,
+      supervisorPort: port.sendPort,
+      allowedOperations: {PluginHostOperation.storageGet, PluginHostOperation.httpSend},
+      snapshot: PluginWorkerEnvironment(
+        PluginHostSnapshot(settings: {}, platform: 'windows', locale: LocaleTag.tryParse('en')!),
+        {'storage', 'http'},
+      ),
+    );
+    try {
+      expect(await events.moveNext(), isTrue);
+      expect(events.current, isA<PluginWorkerReady>());
+      for (var index = 0; index < 16; index++) {
+        if (index.isEven) {
+          context.hostCall('storage.get', {'key': 'key-$index'});
+        } else {
+          context.hostCall('http.send', {
+            'method': 'QUERY',
+            'url': 'https://api.example.com/',
+            'responseKind': 'bytes',
+            'followRedirects': true,
+            'query': <Object?>[],
+            'defaults': <String, String>{},
+            'headers': <String, String>{},
+            'timeoutMicros': null,
+            'body': {'kind': 'text', 'value': 'payload'},
+          });
+        }
+        expect(await events.moveNext(), isTrue);
+        expect(
+          events.current,
+          index.isEven ? isA<PluginWorkerCall>() : isA<PluginWorkerHttpCall>(),
+        );
+      }
+      context.hostCall('storage.get', {'key': 'over'});
+      expect(await events.moveNext(), isTrue);
+      expect(events.current, isA<PluginWorkerViolation>());
+    } finally {
+      context.close();
+      await events.cancel();
+      port.close();
+    }
+  });
+
   test('invalid API params are rejected before scheduling or spawning', () async {
     final setup = await _setup('success');
     var spawned = false;
@@ -1380,8 +1542,9 @@ _setup(
   String mode, {
   PluginHostCapabilities? hostCapabilities,
   int maxConcurrent = 1,
+  bool http = false,
 }) async {
-  final composition = _fixtureComposition();
+  final composition = _fixtureComposition(http: http);
   final inspected = await composition.inspector.inspect(_fixturePackage(source: mode));
   final scheduler = PluginInvocationScheduler(maxConcurrent: maxConcurrent);
   return (
@@ -1400,9 +1563,17 @@ _setup(
   PluginPackageInspector inspector,
   PluginProfileCatalog catalog,
 })
-_fixtureComposition() {
+_fixtureComposition({bool http = false}) {
+  final profile = http
+      ? _FixturePluginApiProfile(
+          operationSet: {
+            ...const _FixturePluginApiProfile().operationSet,
+            PluginHostOperation.httpSend,
+          },
+        )
+      : const _FixturePluginApiProfile();
   final api = PluginApiRegistry(
-    adapters: const [_FixturePluginApiProfile()],
+    adapters: [profile],
   );
   final adapters = PluginRuntimeAdapterRegistry([_FixtureRuntimeAdapter()]);
   final catalog = PluginProfileCatalog(apiRegistry: api, runtimeAdapters: adapters);
@@ -1617,6 +1788,26 @@ Future<PluginInvocationResponse> _fixtureWorkerEntrypoint(
   PluginWorkerContext context,
   Object? payload,
 ) async {
+  if (payload == 'http-call') {
+    final result =
+        await (context.hostCall('http.send', {
+              'method': 'GET',
+              'url': 'https://api.example.com/',
+              'responseKind': 'bytes',
+              'followRedirects': true,
+              'query': <Object?>[],
+              'defaults': <String, String>{},
+              'headers': <String, String>{},
+              'timeoutMicros': null,
+              'body': null,
+            })!
+            as Future<Object?>);
+    return PluginInvocationResponse.success({
+      'sections': const <Object?>[],
+      'sorts': const <Object?>[],
+      'failure': (result! as Map<Object?, Object?>)['code'],
+    });
+  }
   if (payload == 'transport-echo') return PluginInvocationResponse.success(context.request.params);
   if (payload == 'profile-capture') {
     final info = context.hostCall('runtime.info', null)! as Map<String, Object?>;
@@ -1870,6 +2061,8 @@ final class _ControlledHostSession implements PluginHostSession {
   int calls = 0;
   int logs = 0;
   final sleepStarted = Completer<void>();
+  final httpStarted = Completer<void>();
+  Completer<PluginHttpOutcome>? httpAnswer;
   PluginCancellationToken? callToken;
   int droppedLogs = 0;
   int _waitUntil = 0;
@@ -1906,6 +2099,16 @@ final class _ControlledHostSession implements PluginHostSession {
     }
     final key = (command as PluginStorageRead).key;
     return (_waiting[key] = Completer<PluginStorageOutcome>()).future;
+  }
+
+  @override
+  Future<PluginHttpOutcome> http(
+    PluginHttpCommand command,
+    PluginCancellationToken? cancellationToken,
+  ) {
+    if (!httpStarted.isCompleted) httpStarted.complete();
+    final answer = httpAnswer;
+    return answer == null ? Future.error(StateError('No HTTP fixture reply')) : answer.future;
   }
 
   @override

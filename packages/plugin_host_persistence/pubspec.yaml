@@ -24,4 +24,5 @@ dev_dependencies:
   drift_dev: ^2.34.5
   flutter_test:
     sdk: flutter
+  plugin_host_network: ^0.1.0
   plugin_runtime_d4rt: ^0.1.0

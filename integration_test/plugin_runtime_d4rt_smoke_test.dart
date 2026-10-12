@@ -209,7 +209,7 @@ final class SourceProvider extends SourceProviderBase {
         expect(inspection, isA<ValidPluginPackage>());
         final valid = inspection as ValidPluginPackage;
         final installation = host.newInstallationId();
-        host.bind(valid.artifact, valid.manifest, installation, platform: 'windows');
+        host.bindings.bind(valid.artifact, valid.manifest, installation, platform: 'windows');
         final initial = await host.readSettings(installation, valid.manifest);
         await host.patchSettings(
           installation,
@@ -250,7 +250,7 @@ final class SourceProvider extends SourceProviderBase {
           directory: directory,
           secureStorage: secure,
           currentLocale: () => locale,
-        )..bind(valid.artifact, valid.manifest, installation, platform: 'windows');
+        )..bindings.bind(valid.artifact, valid.manifest, installation, platform: 'windows');
         expect(host.readLogs(installation).entries, isEmpty);
         expect((await invoke(host, 'windows-reopened')).isSuccess, isTrue);
         expect(
@@ -356,7 +356,7 @@ final class SourceProvider extends SourceProviderBase {
         expect(inspection, isA<ValidPluginPackage>());
         final valid = inspection as ValidPluginPackage;
         final installation = host.newInstallationId();
-        host.bind(valid.artifact, valid.manifest, installation, platform: 'android');
+        host.bindings.bind(valid.artifact, valid.manifest, installation, platform: 'android');
         final initial = await host.readSettings(installation, valid.manifest);
         await host.patchSettings(
           installation,
@@ -391,7 +391,7 @@ final class SourceProvider extends SourceProviderBase {
           directory: directory,
           secureStorage: secure,
           currentLocale: () => locale,
-        )..bind(valid.artifact, valid.manifest, installation, platform: 'android');
+        )..bindings.bind(valid.artifact, valid.manifest, installation, platform: 'android');
         expect(host.readLogs(installation).entries, isEmpty);
         expect((await invoke(host, 'android-reopened')).isSuccess, isTrue);
         expect(

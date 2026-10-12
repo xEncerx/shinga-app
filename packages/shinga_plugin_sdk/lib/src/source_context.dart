@@ -1,6 +1,7 @@
 import 'package:plugin_protocol/plugin_limits.dart';
 import 'package:plugin_protocol/plugin_values.dart';
 import 'package:shinga_plugin_sdk/src/source_exceptions.dart';
+import 'package:shinga_plugin_sdk/src/source_http.dart';
 import 'package:shinga_plugin_sdk/src/source_logger.dart';
 import 'package:shinga_plugin_sdk/src/source_models.dart';
 import 'package:shinga_plugin_sdk/src/source_runtime_info.dart';
@@ -18,6 +19,7 @@ final class SourceContext {
   SourceContext._(Map<Object?, Object?> runtime)
     : settings = const _SnapshotSettings(),
       storage = const _HostStorage(),
+      http = const _HostHttp({}),
       logger = const _HostLogger(),
       runtimeInfo = SourceRuntimeInfo(
         runtime['platform']! as String,
@@ -30,6 +32,9 @@ final class SourceContext {
 
   /// Installation-scoped persistent storage.
   final SourceStorage storage;
+
+  /// Installation-authorized HTTP with entirely manual cookies.
+  final SourceHttp http;
 
   /// Best-effort, host-redacted logging.
   final SourceLogger logger;
@@ -122,6 +127,59 @@ final class _HostStorage implements SourceStorage {
           },
       ],
     });
+  }
+}
+
+final class _HostHttp implements SourceHttp {
+  const _HostHttp(this.defaults);
+  final Map<String, String> defaults;
+
+  @override
+  SourceHttp withDefaults({required Map<String, String> headers}) {
+    final merged = <String, String>{};
+    for (final layer in [defaults, headers]) {
+      for (final entry in layer.entries) {
+        merged[entry.key.toLowerCase()] = entry.value;
+      }
+    }
+    return _HostHttp(Map.unmodifiable(merged));
+  }
+
+  @override
+  Future<SourceHttpResponse> request({
+    required String method,
+    required Uri url,
+    required SourceHttpResponseKind responseKind,
+    bool followRedirects = true,
+    List<SourceHttpField> query = const [],
+    Map<String, String> headers = const {},
+    SourceHttpBody? body,
+    Duration? timeout,
+  }) {
+    // Keep ownership capture synchronous even in interpreted author code.
+    final payload = SourceHttpCodec.encode(
+      method: method,
+      url: url,
+      responseKind: responseKind,
+      followRedirects: followRedirects,
+      query: query,
+      defaults: defaults,
+      headers: headers,
+      body: body,
+      timeout: timeout,
+    );
+    return _send(payload, responseKind);
+  }
+
+  Future<SourceHttpResponse> _send(
+    Map<String, Object?> payload,
+    SourceHttpResponseKind responseKind,
+  ) async {
+    // The host injects this shared entrypoint with an asynchronous HTTP reply,
+    // although its signature also covers synchronous capabilities.
+    // ignore: await_only_futures
+    final reply = await __shingaHost('http.send', payload);
+    return SourceHttpCodec.decode(reply! as Map<Object?, Object?>, responseKind);
   }
 }
 

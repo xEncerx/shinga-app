@@ -145,7 +145,13 @@ final class D4rtPluginApiV1Profile implements PluginApiAdapter {
   );
 
   @override
-  Set<String> get capabilities => const {'settings.read', 'storage', 'logger', 'runtime.info'};
+  Set<String> get capabilities => const {
+    'settings.read',
+    'storage',
+    'http',
+    'logger',
+    'runtime.info',
+  };
 
   @override
   Set<PluginHostOperation> get hostOperations => const {
@@ -156,6 +162,7 @@ final class D4rtPluginApiV1Profile implements PluginApiAdapter {
     PluginHostOperation.storageRemove,
     PluginHostOperation.storageHas,
     PluginHostOperation.storageBatch,
+    PluginHostOperation.httpSend,
     PluginHostOperation.loggerWrite,
   };
 

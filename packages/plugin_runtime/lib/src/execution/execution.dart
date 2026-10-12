@@ -5,6 +5,12 @@ export 'plugin_host_bridge.dart'
         PluginHostLog,
         PluginHostLogLevel,
         PluginHostOperation,
+        PluginHttpCommand,
+        PluginHttpFailure,
+        PluginHttpOutcome,
+        PluginHttpRejected,
+        PluginHttpRequest,
+        PluginHttpSuccess,
         PluginStorageCommand,
         PluginStorageDelete,
         PluginStorageFailure,
@@ -18,6 +24,7 @@ export 'plugin_host_bridge.dart'
         PluginStorageWrite;
 export 'plugin_host_capabilities.dart';
 export 'plugin_host_snapshot.dart';
+export 'plugin_installation_binding.dart';
 export 'plugin_invocation.dart';
 export 'plugin_runtime_adapter.dart';
 export 'plugin_runtime_adapter_registry.dart';

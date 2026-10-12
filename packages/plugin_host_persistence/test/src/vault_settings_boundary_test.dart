@@ -53,7 +53,7 @@ void main() {
                 if (retyped) _setting('token', 'boolean', defaultValue: false),
               ]);
               final artifact = await _artifact(changed);
-              host.bind(artifact, changed, id, platform: 'windows');
+              host.bindings.bind(artifact, changed, id, platform: 'windows');
               final readsBefore = keys.reads;
               keys
                 ..value = null
@@ -232,7 +232,7 @@ void main() {
       );
       try {
         final artifact = await _artifact(manifest);
-        reopened.bind(artifact, manifest, id, platform: 'windows');
+        reopened.bindings.bind(artifact, manifest, id, platform: 'windows');
         final prepared = (await reopened.prepare(artifact, null))!;
         expect(prepared.snapshot.settings['tags']!.value, ['blue', 'red']);
         expect(prepared.snapshot.settings['token']!.value, 'captured-secret');
@@ -275,7 +275,7 @@ void main() {
           'tags': <String>[],
         });
         final artifact = await _artifact(manifest);
-        host.bind(artifact, manifest, id, platform: 'windows');
+        host.bindings.bind(artifact, manifest, id, platform: 'windows');
         expect(await host.prepare(artifact, null), isNull);
         final saved = await host.patchSettings(
           id,
@@ -377,7 +377,7 @@ void main() {
           _setting('token', 'secret', required: true),
         ]);
         final requiredArtifact = await _artifact(requiredWithoutDefault);
-        host.bind(requiredArtifact, requiredWithoutDefault, id, platform: 'windows');
+        host.bindings.bind(requiredArtifact, requiredWithoutDefault, id, platform: 'windows');
         expect(await host.prepare(requiredArtifact, null), isNull);
         final migrated = await host.readSettings(id, requiredWithoutDefault);
         await expectLater(
@@ -415,7 +415,7 @@ void main() {
           reason: 'Retyping away from ciphertext requires admission, not a key read.',
         );
         final retypedArtifact = await _artifact(retyped);
-        host.bind(retypedArtifact, retyped, id, platform: 'windows');
+        host.bindings.bind(retypedArtifact, retyped, id, platform: 'windows');
         expect(await host.prepare(retypedArtifact, null), isNull);
         await host.patchSettings(
           id,
@@ -462,12 +462,12 @@ void main() {
             changes: [SetPluginSetting('name', id), ReplacePluginSecret('token', 'secret-$id')],
           );
         }
-        host.bind(artifact, manifest, oldId, platform: 'windows');
+        host.bindings.bind(artifact, manifest, oldId, platform: 'windows');
         keys.pauseRead = true;
         final preparing = host.prepare(artifact, null);
         await keys.readStarted.future.timeout(_deadline);
         locale = LocaleTag.tryParse('ru')!;
-        host.bind(artifact, manifest, newId, platform: 'android');
+        host.bindings.bind(artifact, manifest, newId, platform: 'android');
         keys.release();
         final oldSession = (await preparing.timeout(_deadline))!;
         final newSession = (await host.prepare(artifact, null))!;

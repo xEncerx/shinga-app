@@ -1,4 +1,5 @@
 export 'package:plugin_protocol/plugin_values.dart';
+export 'package:shinga_plugin_sdk/src/source_http.dart' hide SourceHttpCodec;
 export 'src/source_context.dart' show SourceContext, SourceProviderBase;
 export 'src/source_exceptions.dart';
 export 'src/source_logger.dart';

@@ -8,6 +8,68 @@ import 'package:plugin_runtime_d4rt/plugin_runtime_d4rt.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('HTTP profile support does not imply installation authority', () async {
+    const source = '''
+import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
+final class SourceProvider extends SourceProviderBase {
+  Future<SourceSearchSchema> getSearchSchema() async => SourceSearchSchema();
+  Future<SourceTitleDetails> getTitle(SourceTitleId id) async => throw const SourceNotFoundException();
+  Future<SourceSearchResult> search(SourceSearchRequest request) async {
+    var code = '';
+    try {
+      await context.http.request(method: 'QUERY', url: Uri.parse('https://api.example.com/'), responseKind: SourceHttpResponseKind.text, body: SourceHttpBody.text('payload'));
+    } on SourceHttpException catch (error) {
+      code = error.code;
+    }
+    return SourceSearchResult(items: [], nextContinuation: {'supported': context.runtimeInfo.capabilities.contains('http'), 'code': code});
+  }
+}
+''';
+    final result = await _invoke(source, method: 'search', params: {'values': <String, Object?>{}});
+    expect(result.isSuccess, isTrue, reason: result.error?.code);
+    expect(result.result, {
+      'items': <Object?>[],
+      'nextContinuation': {'supported': true, 'code': 'http.denied'},
+    });
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('short injected cooperative timeout terminates interpreted asynchronous work', () async {
+    const source = '''
+import 'dart:async';
+import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
+final class SourceProvider extends SourceProviderBase {
+  Future<SourceSearchSchema> getSearchSchema() async {
+    await Future.delayed(Duration(milliseconds: 300));
+    return SourceSearchSchema();
+  }
+  Future<SourceSearchResult> search(SourceSearchRequest request) async => SourceSearchResult(items: []);
+  Future<SourceTitleDetails> getTitle(SourceTitleId id) async => throw const SourceNotFoundException();
+}
+''';
+    final result = await _invoke(
+      source,
+      method: 'getSearchSchema',
+      policy: D4rtExecutionPolicy(maxSteps: 10000000, timeout: const Duration(milliseconds: 100)),
+    );
+    expect(result.error?.category, PluginErrorCategory.timeout);
+    expect(result.error?.code, 'execution.d4rt_timeout');
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('standard cooperative and hard ceilings permit long functions without changing steps', () {
+    const standard = D4rtExecutionPolicy.defaults();
+    expect(standard.timeout, const Duration(seconds: 120));
+    expect(standard.maxSteps, 100000);
+    expect(PluginInvocationLimits().hardDeadline, const Duration(seconds: 125));
+    expect(
+      () => D4rtExecutionPolicy(maxSteps: 100000, timeout: const Duration(seconds: 121)),
+      throwsArgumentError,
+    );
+    expect(
+      () => PluginInvocationLimits(hardDeadline: const Duration(seconds: 126)),
+      throwsArgumentError,
+    );
+  });
+
   test('executes untouched author source through separate dispatcher and SDK modules', () async {
     const source = '''
 import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
@@ -572,11 +634,12 @@ Future<PluginInvocationResponse> _invoke(
   Object? params,
   PluginInvocationScheduler? scheduler,
   void Function(Object? message, void Function() launch)? workerSpawner,
+  D4rtExecutionPolicy policy = const D4rtExecutionPolicy.defaults(),
 }) async {
   final api = PluginApiRegistry(
     adapters: const [D4rtPluginApiV1Profile()],
   );
-  final adapters = PluginRuntimeAdapterRegistry([D4rtPluginAdapter()]);
+  final adapters = PluginRuntimeAdapterRegistry([D4rtPluginAdapter(policy: policy)]);
   final catalog = PluginProfileCatalog(apiRegistry: api, runtimeAdapters: adapters);
   final inspector = PluginPackageInspector(
     manifestLoader: const PluginManifestLoader(parser: PluginManifestParser()),

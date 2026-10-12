@@ -29,6 +29,9 @@ Future<void> main(List<String> arguments) async {
   );
   final contractSource = await _formatSource(contractFile, _contractSource(methods));
   final sources = <String, File>{
+    'package:plugin_protocol/plugin_http.dart': File.fromUri(
+      workspacePackages.uri.resolve('plugin_protocol/lib/plugin_http.dart'),
+    ),
     'package:plugin_protocol/plugin_limits.dart': File.fromUri(
       workspacePackages.uri.resolve('plugin_protocol/lib/plugin_limits.dart'),
     ),
@@ -64,6 +67,9 @@ Future<void> main(List<String> arguments) async {
     contractUri: contractFile,
     'package:shinga_plugin_sdk/src/source_context.dart': File.fromUri(
       workspacePackages.uri.resolve('shinga_plugin_sdk/lib/src/source_context.dart'),
+    ),
+    'package:shinga_plugin_sdk/src/source_http.dart': File.fromUri(
+      workspacePackages.uri.resolve('shinga_plugin_sdk/lib/src/source_http.dart'),
     ),
     'package:shinga_plugin_sdk/src/source_settings.dart': File.fromUri(
       workspacePackages.uri.resolve('shinga_plugin_sdk/lib/src/source_settings.dart'),

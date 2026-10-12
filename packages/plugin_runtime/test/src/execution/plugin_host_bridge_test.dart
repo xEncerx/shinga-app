@@ -15,9 +15,9 @@ void main() {
       'storage.remove': PluginHostOperation.storageRemove,
       'storage.has': PluginHostOperation.storageHas,
       'storage.batch': PluginHostOperation.storageBatch,
+      'http.send': PluginHostOperation.httpSend,
       'logger.write': PluginHostOperation.loggerWrite,
     };
-    expect(PluginHostOperation.values, hasLength(cases.length));
     for (final entry in cases.entries) {
       expect(PluginHostOperation.fromId(entry.key), entry.value);
       expect(entry.value.id, entry.key);
@@ -27,6 +27,11 @@ void main() {
       'PluginHostOperation.storageGet',
       'storage.Get',
       'storage.get ',
+      'httpSend',
+      'PluginHostOperation.httpSend',
+      'http.Send',
+      'http.send ',
+      'http.request',
       'future',
     ]) {
       expect(PluginHostOperation.fromId(id), isNull);

@@ -34,6 +34,15 @@ abstract interface class PluginHostSession {
     PluginCancellationToken? cancellationToken,
   );
 
+  /// Executes HTTP separately from storage and retains physical transport ownership.
+  ///
+  /// Termination detaches reply delivery, but this future must settle before its
+  /// transport resources are released. A cancelled request must not close siblings.
+  Future<PluginHttpOutcome> http(
+    PluginHttpCommand command,
+    PluginCancellationToken? cancellationToken,
+  );
+
   /// Accepts a bounded diagnostic entry; false counts as one dropped entry.
   bool log(PluginHostLog entry, String invocationId, int callId);
 

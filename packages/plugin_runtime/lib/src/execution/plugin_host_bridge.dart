@@ -1,11 +1,15 @@
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:isolate';
+import 'dart:typed_data';
 
+import 'package:plugin_protocol/plugin_http.dart';
 import 'package:plugin_protocol/plugin_limits.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/src/execution/plugin_host_snapshot.dart';
 import 'package:plugin_runtime/src/execution/plugin_runtime_adapter.dart';
+
+part 'package:plugin_runtime/src/execution/plugin_http_bridge.dart';
 
 /// Private host operation and log policy shared by same-binary isolates.
 abstract final class PluginHostBridgeProtocol {
@@ -100,6 +104,9 @@ enum PluginHostOperation {
 
   /// Applies an atomic storage batch.
   storageBatch('storage.batch'),
+
+  /// Executes one host-authorized HTTP request.
+  httpSend('http.send'),
 
   /// Writes a best-effort diagnostic.
   loggerWrite('logger.write');
@@ -780,6 +787,18 @@ final class PluginWorkerCall extends PluginWorkerEvent {
 
   /// Requested storage operation and bounded JSON payload.
   final PluginStorageCommand command;
+}
+
+/// One HTTP request sharing storage's call correlation and admission quota.
+final class PluginWorkerHttpCall extends PluginWorkerEvent {
+  /// Creates an isolate-sendable owned HTTP request.
+  const PluginWorkerHttpCall(super.invocationId, this.callId, this.command);
+
+  /// Unique call identifier within this invocation.
+  final int callId;
+
+  /// Owned HTTP request without plugin-supplied authority.
+  final PluginHttpCommand command;
 }
 
 /// One best-effort diagnostic entry.

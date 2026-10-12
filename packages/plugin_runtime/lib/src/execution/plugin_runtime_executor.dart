@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 
+import 'package:plugin_protocol/plugin_http.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/src/api/plugin_api_adapter.dart';
 import 'package:plugin_runtime/src/api/plugin_profile_catalog.dart';
@@ -309,7 +310,9 @@ final class _InvocationSupervisor {
       return;
     }
     final callId = switch (message) {
-      PluginWorkerCall(:final callId) || PluginWorkerLog(:final callId) => callId,
+      PluginWorkerCall(:final callId) ||
+      PluginWorkerHttpCall(:final callId) ||
+      PluginWorkerLog(:final callId) => callId,
       _ => 0,
     };
     if (callId <= 0 || !_seenHostCalls.add(callId)) {
@@ -324,19 +327,28 @@ final class _InvocationSupervisor {
       _handleLog(message.payload, callId);
       return;
     }
-    if (message is! PluginWorkerCall ||
-        !allowedOperations.contains(message.command.operation) ||
-        _pendingHostCalls.length >= 16 ||
-        ++_totalHostCalls > 256) {
+    final operation = switch (message) {
+      PluginWorkerCall(:final command) => command.operation,
+      PluginWorkerHttpCall(:final command) => command.operation,
+      _ => null,
+    };
+    if (operation == null ||
+        !allowedOperations.contains(operation) ||
+        _pendingHostCalls.length >= PluginRuntimeLimits.maxPendingHostCalls ||
+        ++_totalHostCalls > PluginRuntimeLimits.maxHostCalls) {
       _claimTerminal(_protocolFailure('host_call.protocol_invalid'));
       return;
     }
     try {
-      PluginHostBridgeProtocol.requireCallResources(
-        request.invocationId,
-        callId,
-        message.command,
-      );
+      if (message is PluginWorkerHttpCall) {
+        message.command.requireCallResources(request.invocationId, callId);
+      } else {
+        PluginHostBridgeProtocol.requireCallResources(
+          request.invocationId,
+          callId,
+          (message as PluginWorkerCall).command,
+        );
+      }
     } on PluginProtocolException {
       _claimTerminal(_protocolFailure('host_call.payload_invalid'));
       return;
@@ -349,10 +361,14 @@ final class _InvocationSupervisor {
       callId,
     );
     _hostContinuations.add(continuation);
-    continuation.dispatch(message.command, _hostCancellation.token);
+    if (message is PluginWorkerHttpCall) {
+      continuation.dispatchHttp(message.command, _hostCancellation.token);
+    } else {
+      continuation.dispatch((message as PluginWorkerCall).command, _hostCancellation.token);
+    }
   }
 
-  void _hostCompleted(_HostContinuation continuation, PluginStorageOutcome result) {
+  void _hostCompleted(_HostContinuation continuation, Object result) {
     _hostContinuations.remove(continuation);
     _pendingHostCalls.remove(continuation.callId);
     if (_finishing) return;
@@ -360,7 +376,11 @@ final class _InvocationSupervisor {
       _claimTerminal(_timeoutFailure('invocation.hard_timeout'));
       return;
     }
-    _workerReplyPort!.send(PluginHostReply(request.invocationId, continuation.callId, result));
+    _workerReplyPort!.send(switch (result) {
+      PluginStorageOutcome() => PluginHostReply(request.invocationId, continuation.callId, result),
+      PluginHttpOutcome() => PluginHttpReply(request.invocationId, continuation.callId, result),
+      _ => throw StateError('Invalid host outcome'),
+    });
   }
 
   void _handleLog(PluginHostLog entry, int callId) {
@@ -429,6 +449,33 @@ final class _HostContinuation {
   PluginHostSession? _session;
   final String invocationId;
   final int callId;
+  bool _http = false;
+
+  void dispatchHttp(PluginHttpCommand command, PluginCancellationToken token) {
+    _http = true;
+    try {
+      final session = _session;
+      if (command is PluginHttpRejected) {
+        completeHttp(PluginHttpFailure(command.error));
+      } else if (session == null) {
+        completeHttp(const PluginHttpFailure(PluginHttpErrorCode.denied));
+      } else {
+        unawaited(session.http(command, token).then<void>(completeHttp, onError: reject));
+      }
+    } on Object catch (error, stack) {
+      reject(error, stack);
+    }
+  }
+
+  void completeHttp(PluginHttpOutcome result) {
+    final owner = _owner;
+    _owner = null;
+    final session = _session;
+    _session = null;
+    if (owner == null) return;
+    if (result is PluginHttpFailure) session?.capture(result.error.id, invocationId, callId);
+    owner._hostCompleted(this, result);
+  }
 
   void dispatch(PluginStorageCommand command, PluginCancellationToken token) {
     try {
@@ -463,6 +510,10 @@ final class _HostContinuation {
 
   void reject(Object error, StackTrace stack) {
     if (_owner == null) return;
+    if (_http) {
+      completeHttp(const PluginHttpFailure(PluginHttpErrorCode.transportFailed));
+      return;
+    }
     _session?.capture('storage.commit_failed', invocationId, callId);
     complete(const PluginStorageFailure(PluginStorageFailureCode.commitFailed));
   }

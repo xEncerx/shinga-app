@@ -10,6 +10,7 @@ import 'package:plugin_host_persistence/src/plugin_log_store.dart';
 import 'package:plugin_host_persistence/src/plugin_setting_change.dart';
 import 'package:plugin_host_persistence/src/plugin_settings_engine.dart';
 import 'package:plugin_host_persistence/src/plugin_storage_service.dart';
+import 'package:plugin_protocol/plugin_http.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
 
@@ -59,27 +60,11 @@ final class PluginHostPersistence implements PluginHostCapabilities {
 
   /// Effective application locale, read synchronously when preparation begins.
   final LocaleTag Function() currentLocale;
-  final Map<String, _Binding> _bindings = {};
+
+  /// The one installation authority map shared with composite host preparation.
+  final bindings = PluginInstallationBindings();
   final _logs = PluginLogStore();
   bool _disposed = false;
-
-  /// Host binds a trusted installation to an inspected artifact and its manifest.
-  void bind(
-    PluginExecutableArtifact artifact,
-    PluginManifest manifest,
-    String installationId, {
-    required String platform,
-  }) {
-    if (_disposed ||
-        !RegExp(r'^[a-f0-9]{32}$').hasMatch(installationId) ||
-        artifact.pluginId != manifest.id.value ||
-        artifact.pluginVersion != manifest.version.value ||
-        artifact.pluginApiVersion != manifest.pluginApiVersion.value ||
-        !const {'windows', 'android'}.contains(platform)) {
-      throw ArgumentError('Invalid host-owned installation binding');
-    }
-    _bindings[artifact.pluginId] = _Binding(installationId, manifest, platform, artifact);
-  }
 
   /// Mints a random opaque installation identity without installing a plugin.
   String newInstallationId() {
@@ -134,15 +119,17 @@ final class PluginHostPersistence implements PluginHostCapabilities {
     PluginExecutableArtifact artifact,
     PluginCancellationToken? cancellationToken,
   ) {
-    final binding = _bindings[artifact.pluginId];
-    if (_disposed ||
-        binding == null ||
-        !identical(binding.artifact, artifact) ||
-        binding.installation.manifest.version.value != artifact.pluginVersion ||
-        binding.installation.manifest.pluginApiVersion.value != artifact.pluginApiVersion) {
-      return Future<PluginHostSession?>.value();
-    }
-    final installation = binding.installation;
+    final binding = bindings.lookup(artifact);
+    if (_disposed || binding == null) return Future<PluginHostSession?>.value();
+    return prepareBinding(binding, cancellationToken);
+  }
+
+  /// Captures storage/settings for the same binding already captured by composition.
+  Future<PluginHostSession?> prepareBinding(
+    PluginInstallationBinding installation,
+    PluginCancellationToken? cancellationToken,
+  ) {
+    if (_disposed) return Future<PluginHostSession?>.value();
     final locale = currentLocale();
     return _Session.prepare(
       installation,
@@ -179,6 +166,7 @@ final class PluginHostPersistence implements PluginHostCapabilities {
 
   Future<void> _dispose() async {
     _disposed = true;
+    final networkSettlement = bindings.dispose();
     _storage.stop();
     await _settings.dispose();
     await _vault.dispose();
@@ -186,32 +174,16 @@ final class PluginHostPersistence implements PluginHostCapabilities {
       await _store.dispose();
     } finally {
       _logs.dispose();
-      _bindings.clear();
+      await networkSettlement;
     }
   }
-}
-
-final class _Binding {
-  _Binding(String id, PluginManifest manifest, String platform, this.artifact)
-    : installation = _BoundInstallation(id, manifest, platform);
-
-  final _BoundInstallation installation;
-  final PluginExecutableArtifact artifact;
-}
-
-final class _BoundInstallation {
-  const _BoundInstallation(this.id, this.manifest, this.platform);
-
-  final String id;
-  final PluginManifest manifest;
-  final String platform;
 }
 
 final class _Session implements PluginHostSession {
   const _Session(this.installation, this.storage, this.logs, this.snapshot);
 
   static Future<_Session?> prepare(
-    _BoundInstallation installation,
+    PluginInstallationBinding installation,
     PluginStorageService storage,
     PluginLogStore logs,
     Future<PluginHostSnapshot?> capture,
@@ -220,7 +192,7 @@ final class _Session implements PluginHostSession {
     return snapshot == null ? null : _Session(installation, storage, logs, snapshot);
   }
 
-  final _BoundInstallation installation;
+  final PluginInstallationBinding installation;
   final PluginStorageService storage;
   final PluginLogStore logs;
   @override
@@ -231,6 +203,12 @@ final class _Session implements PluginHostSession {
     PluginStorageCommand command,
     PluginCancellationToken? cancellationToken,
   ) => storage.execute(installation.id, command, cancellationToken);
+
+  @override
+  Future<PluginHttpOutcome> http(
+    PluginHttpCommand command,
+    PluginCancellationToken? cancellationToken,
+  ) async => const PluginHttpFailure(PluginHttpErrorCode.denied);
 
   @override
   bool log(PluginHostLog entry, String invocationId, int callId) =>

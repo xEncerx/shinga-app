@@ -281,7 +281,7 @@ final class SourceProvider extends SourceProviderBase {
         );
         final valid = inspection as ValidPluginPackage;
         final installation = host.newInstallationId();
-        host.bind(valid.artifact, valid.manifest, installation, platform: 'windows');
+        host.bindings.bind(valid.artifact, valid.manifest, installation, platform: 'windows');
         final observed = _DispatchCountingHost(host);
         final executor = PluginRuntimeExecutor(
           catalog: catalog,
@@ -408,7 +408,7 @@ final class SourceProvider extends SourceProviderBase {
             'afterTags': <String>[],
             'locale': 'ru-RU',
             'platform': 'windows',
-            'capabilities': ['settings.read', 'storage', 'logger', 'runtime.info'],
+            'capabilities': ['settings.read', 'storage', 'http', 'logger', 'runtime.info'],
           },
         });
         expect((await invoke('snapshot-new', query: 'snapshot')).result, {
@@ -420,7 +420,7 @@ final class SourceProvider extends SourceProviderBase {
             'afterTags': ['blue'],
             'locale': 'de-DE',
             'platform': 'windows',
-            'capabilities': ['settings.read', 'storage', 'logger', 'runtime.info'],
+            'capabilities': ['settings.read', 'storage', 'http', 'logger', 'runtime.info'],
           },
         });
         expect(
@@ -460,7 +460,7 @@ final class SourceProvider extends SourceProviderBase {
           directory: dir,
           secureStorage: keys,
           currentLocale: () => effectiveLocale,
-        )..bind(valid.artifact, valid.manifest, installation, platform: 'windows');
+        )..bindings.bind(valid.artifact, valid.manifest, installation, platform: 'windows');
         expect(
           await host.storage(
             installation,
@@ -525,7 +525,7 @@ final class SourceProvider extends SourceProviderBase {
         final preparingOld = host.prepare(valid.artifact, null);
         await prepareBarrier.started.future.timeout(const Duration(seconds: 5));
         effectiveLocale = LocaleTag.tryParse('fr-FR')!;
-        host.bind(next.artifact, next.manifest, nextInstallation, platform: 'android');
+        host.bindings.bind(next.artifact, next.manifest, nextInstallation, platform: 'android');
         prepareBarrier.release();
         final oldSession = (await preparingOld)!;
         final nextSession = (await host.prepare(next.artifact, null))!;
@@ -542,7 +542,7 @@ final class SourceProvider extends SourceProviderBase {
         expect(nextSession.snapshot.settings['tags']!.value, ['red']);
         // Exercise the same captured descriptor through the real worker after
         // rebinding, rather than only checking the session's field values.
-        host.bind(valid.artifact, valid.manifest, installation, platform: 'windows');
+        host.bindings.bind(valid.artifact, valid.manifest, installation, platform: 'windows');
         effectiveLocale = LocaleTag.tryParse('es-ES')!;
         final reboundHost = _DispatchCountingHost(host)..readBarrier = rebindBarrier;
         final reboundExecutor = PluginRuntimeExecutor(
@@ -565,7 +565,7 @@ final class SourceProvider extends SourceProviderBase {
         await rebindBarrier.started.future.timeout(const Duration(seconds: 5));
         reboundHost.readBarrier = null;
         effectiveLocale = LocaleTag.tryParse('ja-JP')!;
-        host.bind(next.artifact, next.manifest, nextInstallation, platform: 'android');
+        host.bindings.bind(next.artifact, next.manifest, nextInstallation, platform: 'android');
         final runningNew = invokeBound(next.artifact, 'rebind-new');
         rebindBarrier.release();
         expect((await runningOld).result, {
@@ -577,7 +577,7 @@ final class SourceProvider extends SourceProviderBase {
             'afterTags': ['blue'],
             'locale': 'es-ES',
             'platform': 'windows',
-            'capabilities': ['settings.read', 'storage', 'logger', 'runtime.info'],
+            'capabilities': ['settings.read', 'storage', 'http', 'logger', 'runtime.info'],
           },
         });
         expect((await runningNew).result, {
@@ -589,7 +589,7 @@ final class SourceProvider extends SourceProviderBase {
             'afterTags': ['red'],
             'locale': 'ja-JP',
             'platform': 'android',
-            'capabilities': ['settings.read', 'storage', 'logger', 'runtime.info'],
+            'capabilities': ['settings.read', 'storage', 'http', 'logger', 'runtime.info'],
           },
         });
         expect(
@@ -770,7 +770,7 @@ final class SourceProvider extends SourceProviderBase {
         expect(inspection, isA<ValidPluginPackage>());
         final valid = inspection as ValidPluginPackage;
         final installation = host.newInstallationId();
-        host.bind(valid.artifact, valid.manifest, installation, platform: 'windows');
+        host.bindings.bind(valid.artifact, valid.manifest, installation, platform: 'windows');
         final initial = await host.readSettings(installation, valid.manifest);
         await host.patchSettings(
           installation,
@@ -886,7 +886,7 @@ final class SourceProvider extends SourceProviderBase {
         );
         final valid = inspection as ValidPluginPackage;
         final installation = host.newInstallationId();
-        host.bind(valid.artifact, valid.manifest, installation, platform: 'windows');
+        host.bindings.bind(valid.artifact, valid.manifest, installation, platform: 'windows');
         await host.storage(
           installation,
           PluginStorageCommand.set('protected', 'unchanged'),
@@ -993,6 +993,12 @@ final class _DispatchCountingSession implements PluginHostSession {
     }
     return await delegate.call(command, cancellationToken);
   }
+
+  @override
+  Future<PluginHttpOutcome> http(
+    PluginHttpCommand command,
+    PluginCancellationToken? cancellationToken,
+  ) => delegate.http(command, cancellationToken);
 
   @override
   bool log(PluginHostLog entry, String invocationId, int callId) =>

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:plugin_host_network/plugin_host_network.dart';
 import 'package:plugin_host_persistence/plugin_host_persistence.dart';
 import 'package:shinga/core/core.dart';
 import 'package:shinga/domain/domain.dart';
@@ -18,6 +19,9 @@ abstract interface class Dependencies {
 
   /// Host-owned per-install plugin persistence and capabilities.
   abstract final PluginHostPersistence pluginHostPersistence;
+
+  /// Coherent storage/network capability composition with explicit installation grants.
+  abstract final PluginHostComposition pluginHost;
 
   /// App settings repository
   abstract final AppSettingsRepository appSettingsRepository;
@@ -74,6 +78,8 @@ final class $MutableDependencies implements Dependencies {
   @override
   late PluginHostPersistence pluginHostPersistence;
   @override
+  late PluginHostComposition pluginHost;
+  @override
   late AppSettingsRepository appSettingsRepository;
   @override
   late AuthRepository authRepository;
@@ -103,6 +109,7 @@ final class $MutableDependencies implements Dependencies {
   Dependencies freeze() => _$ImmutableDependencies(
     logger: logger,
     pluginHostPersistence: pluginHostPersistence,
+    pluginHost: pluginHost,
     appSettingsRepository: appSettingsRepository,
     authRepository: authRepository,
     userRepository: userRepository,
@@ -121,6 +128,7 @@ final class $MutableDependencies implements Dependencies {
 final class _$ImmutableDependencies implements Dependencies {
   const _$ImmutableDependencies({
     required this.pluginHostPersistence,
+    required this.pluginHost,
     required this.logger,
     required this.appSettingsRepository,
     required this.authRepository,
@@ -142,6 +150,8 @@ final class _$ImmutableDependencies implements Dependencies {
   final Talker logger;
   @override
   final PluginHostPersistence pluginHostPersistence;
+  @override
+  final PluginHostComposition pluginHost;
   @override
   final AppSettingsRepository appSettingsRepository;
   @override

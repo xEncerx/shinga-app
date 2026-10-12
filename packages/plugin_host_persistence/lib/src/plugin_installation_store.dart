@@ -7,7 +7,8 @@ import 'package:plugin_host_persistence/src/plugin_database.dart';
 import 'package:plugin_host_persistence/src/plugin_host_work_cancelled.dart';
 import 'package:plugin_host_persistence/src/plugin_settings_dao.dart';
 import 'package:plugin_host_persistence/src/plugin_storage_dao.dart';
-import 'package:plugin_runtime/plugin_runtime.dart' show PluginCancellationToken;
+import 'package:plugin_runtime/plugin_runtime.dart'
+    show PluginCancellationToken, isPluginInstallationId;
 
 /// The borrowed database collaborators belonging to one live installation.
 ///
@@ -47,7 +48,7 @@ final class PluginInstallationStore {
 
   /// Rejects untrusted installation identities before any filesystem access.
   static void validateIdentity(String id) {
-    if (!RegExp(r'^[a-f0-9]{32}$').hasMatch(id)) {
+    if (!isPluginInstallationId(id)) {
       throw StateError('Invalid installation');
     }
   }

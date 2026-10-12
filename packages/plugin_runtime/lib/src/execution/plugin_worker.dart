@@ -4,6 +4,7 @@ import 'dart:isolate';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/src/execution/plugin_host_bridge.dart';
 import 'package:plugin_runtime/src/execution/plugin_host_snapshot.dart';
+import 'package:plugin_runtime/src/execution/plugin_invocation.dart';
 
 /// Language-independent services available inside one plugin worker.
 final class PluginWorkerContext {
@@ -38,6 +39,7 @@ final class PluginWorkerContext {
 
   final ReceivePort _responses = ReceivePort();
   final Map<int, Completer<Object?>> _pending = {};
+  final Set<int> _httpPending = {};
   var _nextCallId = 0;
   var _total = 0;
   var _logsSent = 0;
@@ -71,7 +73,9 @@ final class PluginWorkerContext {
       return {'value': setting.value};
     }
     final isLog = operation == PluginHostOperation.loggerWrite;
-    if (!isLog && !operation.isStorage) return _violation();
+    if (!isLog && !operation.isStorage && operation != PluginHostOperation.httpSend) {
+      return _violation();
+    }
     PluginHostLog? log;
     if (isLog) {
       if (_logsSent >= 100 || (log = PluginHostLog.fromNative(payload)) == null) {
@@ -80,11 +84,20 @@ final class PluginWorkerContext {
       }
       _logsSent++;
     }
-    if (!isLog && (_pending.length >= 16 || _total >= 256)) return _violation();
+    if (!isLog &&
+        (_pending.length >= PluginRuntimeLimits.maxPendingHostCalls ||
+            _total >= PluginRuntimeLimits.maxHostCalls)) {
+      return _violation();
+    }
     PluginStorageCommand? command;
+    PluginHttpCommand? http;
     if (!isLog) {
       try {
-        command = PluginStorageCommand.fromNative(operation, payload);
+        if (operation == PluginHostOperation.httpSend) {
+          http = PluginHttpCommand.fromNative(payload);
+        } else {
+          command = PluginStorageCommand.fromNative(operation, payload);
+        }
       } on PluginProtocolException catch (error) {
         return _violation(
           error.code == 'host_call.protocol_invalid'
@@ -98,10 +111,13 @@ final class PluginWorkerContext {
     if (completer != null) {
       _pending[id] = completer;
       _total++;
+      if (http != null) _httpPending.add(id);
     }
     supervisorPort.send(
       isLog
           ? PluginWorkerLog(request.invocationId, id, log!)
+          : http != null
+          ? PluginWorkerHttpCall(request.invocationId, id, http)
           : PluginWorkerCall(request.invocationId, id, command!),
     );
     return completer?.future;
@@ -117,22 +133,36 @@ final class PluginWorkerContext {
   }
 
   void _onResponse(Object? response) {
+    final (identity, id) = switch (response) {
+      PluginHostReply(:final invocationId, :final callId) => (invocationId, callId),
+      PluginHttpReply(:final invocationId, :final callId) => (invocationId, callId),
+      _ => ('', 0),
+    };
     if (_closed ||
-        response is! PluginHostReply ||
-        response.invocationId != request.invocationId ||
-        response.callId <= 0) {
+        identity != request.invocationId ||
+        id <= 0 ||
+        (_httpPending.contains(id) != (response is PluginHttpReply))) {
       _sendViolation();
       return;
     }
-    final completer = _pending.remove(response.callId);
+    final completer = _pending.remove(id);
+    _httpPending.remove(id);
     if (completer == null) {
       _sendViolation();
       return;
     }
-    completer.complete(switch (response.result) {
-      PluginStorageSuccess(:final value) => {'value': value},
-      PluginStorageFailure(:final error) => {'code': error.id},
-    });
+    try {
+      completer.complete(switch (response) {
+        PluginHttpReply() => response.decode(),
+        PluginHostReply(:final result) => switch (result) {
+          PluginStorageSuccess(:final value) => {'value': value},
+          PluginStorageFailure(:final error) => {'code': error.id},
+        },
+        _ => throw const PluginProtocolException('host_call.response_invalid'),
+      });
+    } on Object {
+      _sendViolation('host_call.response_invalid');
+    }
   }
 
   /// Sends one bounded aggregate of rejected best-effort log entries.
