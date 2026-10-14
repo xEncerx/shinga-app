@@ -2,10 +2,10 @@ import 'dart:collection';
 import 'dart:convert';
 import 'dart:isolate';
 import 'dart:typed_data';
-
 import 'package:plugin_protocol/plugin_http.dart';
 import 'package:plugin_protocol/plugin_limits.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
+import 'package:plugin_protocol/plugin_storage.dart';
 import 'package:plugin_runtime/src/execution/plugin_host_snapshot.dart';
 import 'package:plugin_runtime/src/execution/plugin_runtime_adapter.dart';
 
@@ -153,7 +153,9 @@ sealed class PluginStorageCommand {
 
   /// Owns an ordered batch without retaining the caller's mutable list.
   factory PluginStorageCommand.batch(List<PluginStorageMutation> mutations) {
-    if (mutations.length > 64) throw ArgumentError('storage.invalid_value');
+    if (mutations.length > PluginStorageLimits.maxBatchOperations) {
+      throw ArgumentError('storage.invalid_value');
+    }
     return _storageWrite(PluginHostOperation.storageBatch, mutations);
   }
 
@@ -179,7 +181,9 @@ sealed class PluginStorageCommand {
         PluginStorageRejected._(operation, error, resources);
     final batch = operation == PluginHostOperation.storageBatch;
     final rawOperations = batch ? args['operations'] : null;
-    if (batch && (rawOperations is! List<Object?> || rawOperations.length > 64)) {
+    if (batch &&
+        (rawOperations is! List<Object?> ||
+            rawOperations.length > PluginStorageLimits.maxBatchOperations)) {
       return reject(PluginStorageFailureCode.invalidValue);
     }
     if (!batch) {
@@ -307,7 +311,7 @@ sealed class PluginStorageMutation {
     if (bytes == null) throw ArgumentError('storage.invalid_key');
     try {
       final captured = const BoundedJsonCodec(
-        maxBytes: 32 * 1024,
+        maxBytes: PluginStorageLimits.maxValueBytes,
         hardMaxBytes: PluginProtocolLimits.maxInputBytes,
       ).capture(value);
       return PluginStoragePut._(
@@ -442,7 +446,7 @@ PluginStoragePut? _nativeStoragePut(
   required bool batch,
 }) {
   final valueBytes = controls.serializedBytes - (batch ? 32 : 17) - keyJsonBytes;
-  if (valueBytes > 32 * 1024) return null;
+  if (valueBytes > PluginStorageLimits.maxValueBytes) return null;
   return PluginStoragePut._(
     key,
     keyBytes,
@@ -455,9 +459,9 @@ PluginStoragePut? _nativeStoragePut(
 }
 
 int? _storageKeyBytes(String key) {
-  if (key.isEmpty || key.length > 128) return null;
+  if (key.isEmpty || key.length > PluginStorageLimits.maxKeyBytes) return null;
   final bytes = PluginHostBridgeProtocol.utf8Bytes(key);
-  return bytes <= 128 ? bytes : null;
+  return bytes <= PluginStorageLimits.maxKeyBytes ? bytes : null;
 }
 
 int _storageJsonBytes(Object? value) => const BoundedJsonCodec(
@@ -485,7 +489,9 @@ _NativeStorageMap _captureStorageControls(PluginHostOperation operation, Object?
   if (payload.length != 1) throw const PluginProtocolException('host_call.protocol_invalid');
   final root = _NativeStorageMap.capture(payload, const {'operations'});
   final operations = root['operations'];
-  if (operations is! List<Object?> || operations.length > 64) return root;
+  if (operations is! List<Object?> || operations.length > PluginStorageLimits.maxBatchOperations) {
+    return root;
+  }
   final length = operations.length;
   final items = <Object?>[];
   for (var index = 0; index < length; index++) {

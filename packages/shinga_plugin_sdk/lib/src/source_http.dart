@@ -62,8 +62,8 @@ final class SourceHttpJsonBody extends SourceHttpBody {
 Object? _captureRequestJson(Object? value) {
   try {
     return const BoundedJsonCodec(
-      maxBytes: 256 * 1024,
-      hardMaxBytes: 256 * 1024,
+      maxBytes: PluginProtocolLimits.maxInputBytes,
+      hardMaxBytes: PluginProtocolLimits.maxInputBytes,
     ).validateAndCopy(value);
   } on PluginProtocolException {
     throw SourceHttpException('http.invalid_request');
@@ -219,7 +219,10 @@ abstract final class SourceHttpCodec {
       },
     };
     try {
-      const BoundedJsonCodec(maxBytes: 256 * 1024, hardMaxBytes: 256 * 1024).measure(payload);
+      const BoundedJsonCodec(
+        maxBytes: PluginProtocolLimits.maxInputBytes,
+        hardMaxBytes: PluginProtocolLimits.maxInputBytes,
+      ).measure(payload);
     } on PluginProtocolException {
       throw SourceHttpException('http.invalid_request');
     }

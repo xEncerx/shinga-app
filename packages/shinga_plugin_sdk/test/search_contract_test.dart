@@ -460,7 +460,7 @@ void main() {
       () => SourceSearchRequest(values: {...selections, 'extra': const TextValue('x')}),
       throwsArgumentError,
     );
-    final options = [for (var i = 0; i < 256; i++) ChoiceOption.local(id: 'o$i', label: _label)];
+    final options = [for (var i = 0; i < 1000; i++) ChoiceOption.local(id: 'o$i', label: _label)];
     final field = MultiChoiceField(
       id: 'm',
       label: _label,
@@ -469,8 +469,8 @@ void main() {
       positiveMode: PositiveMatchMode.any,
     );
     final value = MultiChoiceValue(
-      included: [for (var i = 0; i < 128; i++) 'o$i'],
-      excluded: [for (var i = 128; i < 256; i++) 'o$i'],
+      included: [for (var i = 0; i < 500; i++) 'o$i'],
+      excluded: [for (var i = 500; i < 1000; i++) 'o$i'],
     );
     SearchSchemaValidator.validateValue(field, value);
     expect(
@@ -706,10 +706,10 @@ void main() {
     final sections = _UnreadableTypedList<SearchSection>(65);
     final fields = _UnreadableTypedList<SearchField>(65);
     final sorts = _UnreadableTypedList<SortDefinition>(1001);
-    final options = _UnreadableTypedList<ChoiceOption>(257);
+    final options = _UnreadableTypedList<ChoiceOption>(1001);
     final directions = _UnreadableTypedList<SourceSortDirection>(3);
-    final included = _UnreadableTypedList<String>(129);
-    final excluded = _UnreadableTypedList<String>(128);
+    final included = _UnreadableTypedList<String>(501);
+    final excluded = _UnreadableTypedList<String>(500);
     for (final make in <void Function()>[
       () => SourceSearchSchema(sections: sections),
       () => _section('s', fields),
@@ -761,10 +761,10 @@ void main() {
   test('oversized semantic containers reject before their first item or key read', () {
     final sections = _UnreadableList(65);
     final fields = _UnreadableList(65);
-    final options = _UnreadableList(257);
+    final options = _UnreadableList(1001);
     final sorts = _UnreadableList(1001);
-    final included = _UnreadableList(129);
-    final excluded = _UnreadableList(128);
+    final included = _UnreadableList(501);
+    final excluded = _UnreadableList(500);
     final entries = _UnreadableMap();
     for (final raw in <Map<String, Object?>>[
       {'sections': sections, 'sorts': []},
@@ -876,8 +876,8 @@ void main() {
         ),
       );
       expect(fields.reads, 0);
-      final included = _UnreadableList(128);
-      final excluded = _UnreadableList(129);
+      final included = _UnreadableList(500);
+      final excluded = _UnreadableList(501);
       final request = {
         'values': {
           'tags': {

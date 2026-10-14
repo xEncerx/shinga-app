@@ -29,7 +29,7 @@ final class CapturedPluginInvocationRequest implements PluginInvocationRequest {
       throw const PluginProtocolException('invocation.api_version.invalid');
     }
     final captured = const BoundedJsonCodec(
-      maxBytes: 260876,
+      maxBytes: PluginProtocolLimits.maxInvocationInputBytes,
       hardMaxBytes: PluginProtocolLimits.maxInputBytes,
       maxContainerDepth: PluginProtocolLimits.maxInvocationPayloadDepth,
     ).capture(params);

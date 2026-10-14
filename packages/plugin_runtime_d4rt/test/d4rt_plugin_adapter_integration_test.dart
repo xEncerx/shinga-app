@@ -1,13 +1,179 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
+import 'package:d4rt/d4rt.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
 import 'package:plugin_runtime/plugin_runtime_testing.dart';
 import 'package:plugin_runtime_d4rt/plugin_runtime_d4rt.dart';
+import 'package:plugin_runtime_d4rt/src/d4rt_bounded_json_bridge.dart';
+import 'package:plugin_runtime_d4rt/src/generated/sdk_source.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('complete eighteen-field title details reach the executor consumer through D4rt', () async {
+    const source = '''
+import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
+final class SourceProvider extends SourceProviderBase {
+  Future<SourceSearchSchema> getSearchSchema() async => SourceSearchSchema();
+  Future<SourceSearchResult> search(SourceSearchRequest request) async => SourceSearchResult(items: []);
+  Future<SourceTitleDetails> getTitle(SourceTitleId id) async => SourceTitleDetails(
+    id: id, title: _text('Title'), cover: SourceCover(originalUrl: Uri.parse('https://example.com/cover')),
+    status: TitleStatus.ongoing, type: TitleType.manga,
+    altNames: {LocaleTag.tryParse('en')!: ['Alternate']},
+    chapters: 1, views: 2, volumes: 3, favorites: 4, rating: 5.5, scoredBy: 6,
+    releasedAt: DateTime.utc(2020), endedAt: DateTime.utc(2021),
+    genres: [TitleGenre.action], categories: [TitleCategory.fullColor],
+    authors: ['Author'], description: _text('Description'),
+  );
+}
+LocalizedText _text(String value) => LocalizedText({LocaleTag.tryParse('en')!: value});
+''';
+    final response = await _invoke(source, method: 'getTitle', params: 'full-details');
+    expect(response.isSuccess, isTrue, reason: response.error?.code);
+    final details = response.result! as Map;
+    expect(details, hasLength(18));
+    expect(details['id'], 'full-details');
+    expect(details['description'], {'en': 'Description'});
+    expect(details['endedAt'], '2021-01-01T00:00:00.000Z');
+  });
+
+  test(
+    'trusted facade preserves exact/+1 native bytes nodes depth and collection defenses',
+    () async {
+      expect(await _run(_boundaries), {
+        'bytes': 262144,
+        'nextByte': 'json.serialized_too_large',
+        'nodes': 10000,
+        'nextNode': 'json.too_many_nodes',
+        'depth': 32,
+        'nextDepth': 'json.too_deep',
+        'collection': 1000,
+        'nextCollection': 'json.collection_too_large',
+        'stringBytes': 65538,
+        'nextString': 'json.string_too_large',
+        'utf8': [5, 2, 4, 3, 4],
+        'integer': 9007199254740991,
+        'nextInteger': 'json.integer_not_js_safe',
+        'cycle': 'json.cycle',
+        'aliasNodes': 5,
+        'ownedValue': 1,
+        'builderBytes': 18,
+        'builderNodes': 4,
+        'builderDepth': 1,
+        'sealed': true,
+        'nestedChild': 'json.collection_too_large',
+      });
+    },
+  );
+  test('raw author access cannot acquire a native codec or forge accounting', () async {
+    await expectLater(
+      _run("Object? main() => __shingaBoundedJson('builder', [262144, 262144, 32]);"),
+      throwsA(
+        isA<RuntimeError>().having(
+          (error) => error.toString(),
+          'reject',
+          contains('trusted.codec.rejected'),
+        ),
+      ),
+    );
+  });
+  test('trusted hook rejects malformed arity shapes handles and elevated hard budgets', () async {
+    for (final call in [
+      "__shingaBoundedJson('measure')",
+      "__shingaBoundedJson('measure', {})",
+      "_bounded('measure', [1, 262145, 32, null])",
+      "_bounded('object.finish', [1])",
+      "_bounded('unknown', [])",
+      "__shingaBoundedJson('measure', [1, 262144, 32, null], forged: true)",
+    ]) {
+      final source =
+          '${apiV1SdkSources[D4rtBoundedJsonBridge.libraryUri]}\nObject? main() => $call;';
+      await expectLater(
+        _run(source, library: D4rtBoundedJsonBridge.libraryUri),
+        throwsA(
+          isA<RuntimeError>().having(
+            (error) => error.toString(),
+            'reject',
+            contains('trusted.codec.rejected'),
+          ),
+        ),
+        reason: call,
+      );
+    }
+  });
+  test(
+    'direct native codec calls are terminal and cannot mint a builder through author catch',
+    () async {
+      const source = '''
+import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
+final class SourceProvider extends SourceProviderBase {
+  Future<SourceSearchSchema> getSearchSchema() async => SourceSearchSchema();
+  Future<SourceTitleDetails> getTitle(SourceTitleId id) async => throw const SourceNotFoundException();
+  Future<SourceSearchResult> search(SourceSearchRequest request) async {
+    try { __shingaBoundedJson('builder', [262144, 262144, 32]); } catch (_) {}
+    return SourceSearchResult(items: []);
+  }
+}
+''';
+      final result = await _invoke(
+        source,
+        method: 'search',
+        params: {'values': <String, Object?>{}},
+      );
+      expect(result.error?.category, PluginErrorCategory.protocolViolation);
+      expect(result.error?.code, 'host_call.protocol_invalid');
+    },
+  );
+
+  test(
+    'source title identity1024 survives actual D4rt while1025 and local IDs stay bounded',
+    () async {
+      const source = r'''
+import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
+final class SourceProvider extends SourceProviderBase {
+  Future<SourceSearchSchema> getSearchSchema() async => SourceSearchSchema();
+  Future<SourceTitleDetails> getTitle(SourceTitleId id) async => SourceTitleDetails(
+    id: id, title: _label(), cover: null, status: TitleStatus.unknown, type: TitleType.other);
+  Future<SourceSearchResult> search(SourceSearchRequest request) async => SourceSearchResult(items: [
+    SourceTitlePreview(id: SourceTitleId(request.query ?? ('é' * 512)),
+      title: _label(), cover: null, status: TitleStatus.unknown),
+  ]);
+  Future<Uri> getInitialReadUrl(SourceTitleId id) async =>
+    Uri.parse('https://example.com/read/${Uri.encodeComponent(id.value)}/main');
+}
+LocalizedText _label() => LocalizedText({LocaleTag.tryParse('ru')!: 'Название'});
+''';
+      final exact = 'é' * 512;
+      final details = await _invoke(source, method: 'getTitle', params: exact);
+      expect(details.isSuccess, isTrue, reason: details.error?.code);
+      expect((details.result! as Map<String, Object?>)['id'], exact);
+      final search = await _invoke(
+        source,
+        method: 'search',
+        params: {'values': <String, Object?>{}},
+      );
+      expect(search.isSuccess, isTrue, reason: search.error?.code);
+      final items = (search.result! as Map<String, Object?>)['items']! as List<Object?>;
+      expect((items.single! as Map<String, Object?>)['id'], exact);
+      final over = await _invoke(source, method: 'getTitle', params: '${exact}a');
+      expect(over.error?.code, 'api.params_invalid');
+      final constructor = await _invoke(
+        source,
+        method: 'search',
+        params: {
+          'query': '${exact}a',
+          'values': <String, Object?>{},
+        },
+      );
+      expect(constructor.error?.code, 'plugin.exception');
+      final special = '< > % / ? # 😀 ${'x' * 158}';
+      final reader = await _invoke(source, method: 'getInitialReadUrl', params: special);
+      expect(reader.isSuccess, isTrue, reason: reader.error?.code);
+      expect(reader.result, 'https://example.com/read/${Uri.encodeComponent(special)}/main');
+    },
+  );
+
   test('HTTP profile support does not imply installation authority', () async {
     const source = '''
 import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
@@ -145,7 +311,11 @@ final class SourceProvider extends SourceProviderBase {
       method: 'search',
       params: {
         'values': {
-          'tags': {'kind': 'multiChoice', 'included': <Object?>[], 'excluded': <Object?>[]},
+          'tags': {
+            'kind': 'multiChoice',
+            'included': <Object?>[],
+            'excluded': <Object?>[],
+          },
         },
       },
     );
@@ -791,5 +961,71 @@ final class SourceProvider extends SourceProviderBase {
   }
 
   Future<Uri> getInitialReadUrl(SourceTitleId id) async => Uri.parse('https://example.com/read/' + id.value);
+}
+''';
+Future<Object?> _run(String source, {String library = 'package:codec_test/main.dart'}) async {
+  final interpreter = D4rt();
+  D4rtBoundedJsonBridge.register(interpreter, () => throw StateError('trusted.codec.rejected'));
+  final sources = {...apiV1SdkSources, library: source};
+  return await Future<Object?>.value(
+    interpreter.execute(
+          library: library,
+          sources: sources,
+          maxSteps: 100000,
+        )
+        as Object?,
+  );
+}
+
+const _boundaries = r'''
+import 'package:plugin_protocol/plugin_limits.dart';
+import 'package:shinga_plugin_sdk/src/source_api_v1_limits.dart';
+final codec = BoundedJsonCodec(maxBytes: 262144, hardMaxBytes: 262144);
+String reject(Object? value) {
+  try { codec.capture(value); } on PluginProtocolException catch (error) { return error.code; }
+  throw StateError('invalid value admitted');
+}
+Object? nested(int depth) {
+  Object? value = null;
+  for (var i = 0; i <= depth; i++) { value = [value]; }
+  return value;
+}
+Map<String, Object?> main() {
+  final bytes = ['x' * 65536, 'x' * 65536, 'x' * 65536, 'x' * 65523];
+  final nodes = [for (var i = 0; i < 9; i++) List<Object?>.filled(1000, null), List<Object?>.filled(989, null)];
+  final collection = List<Object?>.filled(1000, null);
+  final cycle = <Object?>[]; cycle.add(cycle);
+  final alias = <Object?>[1];
+  final owned = codec.capture([alias, alias]);
+  alias.clear();
+  final builder = codec.objectBuilder();
+  builder.addScalar('a', 'é');
+  builder.addList('b').addScalar(1);
+  final finished = builder.finish();
+  final metrics = codec.measure(finished);
+  var sealed = false;
+  try { builder.addScalar('c', 1); } catch (_) { sealed = true; }
+  var child = '';
+  try { codec.objectBuilder().addJson('a', List<Object?>.filled(1001, null), maxChildBytes: 1); }
+  on PluginProtocolException catch (error) { child = error.code; }
+  return {
+    'bytes': codec.measure(bytes).serializedBytes,
+    'nextByte': reject([...bytes.take(3), 'x' * 65524]),
+    'nodes': codec.measure(nodes).nodes,
+    'nextNode': reject([...nodes.take(9), List<Object?>.filled(990, null)]),
+    'depth': codec.measure(nested(32)).maxContainerDepth,
+    'nextDepth': reject(nested(33)),
+    'collection': (codec.validateAndCopy(collection) as List).length,
+    'nextCollection': reject(List<Object?>.filled(1001, null)),
+    'stringBytes': codec.measure('é' * 32768).serializedBytes,
+    'nextString': reject('é' * 32769),
+    'utf8': [for (final value in ['ASCII', 'é', '😀', '\ud800', 'a\"\\\n']) SourceApiV1Validation.utf8Bytes(value)],
+    'integer': codec.validateAndCopy(9007199254740991),
+    'nextInteger': reject(9007199254740992),
+    'cycle': reject(cycle), 'aliasNodes': owned.nodes,
+    'ownedValue': ((owned.value as List)[0] as List)[0],
+    'builderBytes': metrics.serializedBytes, 'builderNodes': metrics.nodes,
+    'builderDepth': metrics.maxContainerDepth, 'sealed': sealed, 'nestedChild': child,
+  };
 }
 ''';

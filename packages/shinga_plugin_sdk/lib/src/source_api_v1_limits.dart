@@ -2,8 +2,17 @@ import 'package:plugin_protocol/plugin_limits.dart';
 
 /// Hard semantic ceilings owned by the exact Plugin API-v1 DTO contract.
 abstract final class SourceApiV1Limits {
-  /// Maximum UTF-8 bytes in a provider-local identifier.
+  /// Maximum canonical request bytes, preserving API-v1 admission independently.
+  static const int maxRequestBytes = PluginProtocolLimits.maxInvocationInputBytes;
+
+  /// Maximum canonical result bytes, preserving API-v1 admission independently.
+  static const int maxResultBytes = PluginProtocolLimits.maxInvocationOutputBytes;
+
+  /// Maximum UTF-8 bytes in a provider-local search/section/option identifier.
   static const int maxIdBytes = 128;
+
+  /// Maximum UTF-8 bytes in a source title identity, independent of search IDs.
+  static const int maxTitleIdBytes = 1024;
 
   /// Maximum UTF-8 bytes in a remote URI.
   static const int maxUrlBytes = 4096;
@@ -42,10 +51,10 @@ abstract final class SourceApiV1Limits {
   static const int maxSelectedValues = 64;
 
   /// Maximum options in one choice field.
-  static const int maxChoiceOptions = 256;
+  static const int maxChoiceOptions = 1000;
 
   /// Maximum combined included and excluded option IDs in one value.
-  static const int maxChoiceSelections = 256;
+  static const int maxChoiceSelections = 1000;
 
   /// Maximum UTF-8 bytes in query or selected text.
   static const int maxSearchTextBytes = 4096;
@@ -87,6 +96,10 @@ abstract final class SourceApiV1Validation {
   /// Whether a provider-local ID is nonblank and bounded, with no reserved IDs.
   static bool isSearchId(String value) =>
       isBoundedText(value, SourceApiV1Limits.maxIdBytes, allowEmpty: false);
+
+  /// Whether a source title identity fits its separate nonblank UTF-8 ceiling.
+  static bool isTitleId(String value) =>
+      isBoundedText(value, SourceApiV1Limits.maxTitleIdBytes, allowEmpty: false);
 
   /// Whether text fits its UTF-8 boundary without allocating an encoding.
   static bool isBoundedText(String value, int maxBytes, {bool allowEmpty = true}) =>

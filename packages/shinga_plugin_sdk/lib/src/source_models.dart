@@ -1,5 +1,4 @@
 import 'dart:collection';
-
 import 'package:plugin_protocol/plugin_limits.dart';
 import 'package:plugin_protocol/plugin_values.dart';
 import 'package:shinga_plugin_sdk/src/source_api_v1_limits.dart';
@@ -7,10 +6,10 @@ import 'package:shinga_plugin_sdk/src/taxonomy.dart';
 
 /// A provider-local stable title identifier.
 final class SourceTitleId {
-  /// Creates a non-empty title identifier.
+  /// Creates a nonblank title identity within its separate UTF-8 ceiling.
   SourceTitleId(this.value) {
-    if (value.trim().isEmpty) {
-      throw ArgumentError.value(value, 'value', 'must not be empty');
+    if (!SourceApiV1Validation.isTitleId(value)) {
+      throw ArgumentError.value(value, 'value', 'must be nonblank and bounded');
     }
   }
 
@@ -225,9 +224,7 @@ final class SourceHomeSection {
          'items',
          SourceApiV1Limits.maxHomeSectionItems,
        ) {
-    if (id.trim().isEmpty) {
-      throw ArgumentError.value(id, 'id', 'must not be empty');
-    }
+    _searchId(id);
   }
 
   /// The provider-local stable section identifier.

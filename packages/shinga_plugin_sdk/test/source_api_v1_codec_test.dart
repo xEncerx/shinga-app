@@ -8,6 +8,118 @@ import 'package:test/test.dart';
 
 void main() {
   late Map<String, Object?> fixtures;
+  final label = _text('Title');
+  test(
+    'title identities own a 1024 UTF8 ceiling across standalone preview detail and home codecs',
+    () {
+      for (final value in ['a' * 1024, 'é' * 512]) {
+        final id = SourceTitleId(value);
+        expect(SourceApiV1Codec.encodeTitleId(id), value);
+        expect(SourceApiV1Codec.decodeTitleId(value).value, value);
+        expect(SourceApiV1Codec.canonicalizeMethodParams('getTitle', value), value);
+        expect(SourceApiV1Codec.canonicalizeMethodParams('getInitialReadUrl', value), value);
+        final preview = SourceTitlePreview(
+          id: id,
+          title: label,
+          cover: null,
+          status: TitleStatus.unknown,
+        );
+        final page = SourceSearchResult(items: [preview]);
+        expect(
+          SourceApiV1Codec.decodeSearchResult(
+            SourceApiV1Codec.encodeSearchResult(page),
+          ).items.single.id.value,
+          value,
+        );
+        final details = SourceTitleDetails(
+          id: id,
+          title: label,
+          cover: null,
+          status: TitleStatus.unknown,
+          type: TitleType.other,
+        );
+        expect(
+          SourceApiV1Codec.decodeTitleDetails(
+            SourceApiV1Codec.encodeTitleDetails(details),
+          ).id.value,
+          value,
+        );
+        final home = SourceHome([
+          SourceHomeSection(
+            id: 'section',
+            title: label,
+            kind: SourceHomeSectionKind.latest,
+            layout: SourceHomeSectionLayout.carousel,
+            items: [preview],
+          ),
+        ]);
+        expect(
+          SourceApiV1Codec.decodeHome(
+            SourceApiV1Codec.encodeHome(home),
+          ).sections.single.items.single.id.value,
+          value,
+        );
+      }
+      for (final value in ['a' * 1025, '${'é' * 512}a', ' ']) {
+        expect(() => SourceTitleId(value), throwsArgumentError);
+        expect(
+          () => SourceApiV1Codec.decodeTitleId(value),
+          throwsA(
+            isA<SourceApiV1CodecException>().having(
+              (error) => error.code,
+              'ID',
+              'title.id.invalid',
+            ),
+          ),
+        );
+        expect(
+          () => SourceApiV1Codec.decodeSearchResult({
+            'items': [
+              {
+                'id': value,
+                'title': {'ru': 'Название'},
+                'cover': null,
+                'status': 'unknown',
+              },
+            ],
+          }),
+          throwsA(isA<SourceApiV1CodecException>()),
+        );
+        expect(
+          () => SourceApiV1Codec.decodeTitleDetails({
+            'id': value,
+            'title': {'ru': 'Название'},
+            'cover': null,
+            'status': 'unknown',
+            'type': 'other',
+            'altNames': <String, Object?>{},
+            'genres': <Object>[],
+            'categories': <Object>[],
+            'authors': <Object>[],
+          }),
+          throwsA(isA<SourceApiV1CodecException>()),
+        );
+      }
+    },
+  );
+  test('search option and home-section identifiers retain their original 128 UTF8 ceiling', () {
+    final exact = 'é' * 64;
+    final over = '${exact}a';
+    expect(TextField(id: exact, label: label).id, exact);
+    expect(() => TextField(id: over, label: label), throwsArgumentError);
+    expect(() => ChoiceOption.local(id: over, label: label), throwsArgumentError);
+    SourceHome home(String id) => SourceHome([
+      SourceHomeSection(
+        id: id,
+        title: label,
+        kind: SourceHomeSectionKind.latest,
+        layout: SourceHomeSectionLayout.carousel,
+        items: <SourceTitlePreview>[],
+      ),
+    ]);
+    expect(SourceApiV1Codec.encodeHome(home(exact)), isNotNull);
+    expect(() => home(over), throwsArgumentError);
+  });
 
   setUpAll(() async {
     fixtures =
@@ -359,10 +471,10 @@ void main() {
   });
 
   test('enforces ID, integer, and continuation limits at their owning boundaries', () {
-    final exactId = 'a' * 128;
+    final exactId = 'a' * 1024;
     expect(SourceApiV1Codec.decodeTitleId(exactId).value, exactId);
     expect(
-      () => SourceApiV1Codec.decodeTitleId('a' * 129),
+      () => SourceApiV1Codec.decodeTitleId('a' * 1025),
       throwsA(isA<SourceApiV1CodecException>()),
     );
     expect(
@@ -681,64 +793,61 @@ void main() {
     );
   });
 
-  test('shared title reception retains the independent seventeen-field root cap', () {
-    final exact = <String, Object?>{
-      ..._minimumDetails(),
-      'chapters': 1,
-      'views': 2,
-      'volumes': 3,
-      'favorites': 4,
-      'rating': 5.0,
-      'scoredBy': 6,
-      'releasedAt': '2020-01-01T00:00:00.000Z',
-      'endedAt': '2021-01-01T00:00:00.000Z',
-    };
-    expect(exact, hasLength(17));
-    expect(SourceApiV1Codec.canonicalizeMethodResult('getTitle', exact), exact);
-    expect(SourceApiV1Codec.decodeTitleDetails(exact).chapters, 1);
-    final oneOver = {
-      ...exact,
-      'description': {'en': 'Description'},
-    };
-    expect(oneOver, hasLength(18));
-    final typed = SourceTitleDetails(
-      id: SourceTitleId('id'),
-      title: _text('Title'),
-      cover: null,
-      status: TitleStatus.ongoing,
-      type: TitleType.manga,
-      chapters: 1,
-      views: 2,
-      volumes: 3,
-      favorites: 4,
-      rating: 5,
-      scoredBy: 6,
-      releasedAt: DateTime.utc(2020),
-      endedAt: DateTime.utc(2021),
-      description: _text('Description'),
-    );
-    // Typed emission retains the existing 18-field ability. Raw reception's
-    // independent 17-field policy must not silently truncate or accept it.
-    final emitted = SourceApiV1Codec.encodeTitleDetails(typed);
-    expect(emitted, oneOver);
-    expect(emitted, hasLength(18));
-    for (final read in <Object? Function(Object?)>[
-      (value) => SourceApiV1Codec.canonicalizeMethodResult('getTitle', value),
-      SourceApiV1Codec.decodeTitleDetails,
-    ]) {
-      expect(
-        () => read(oneOver),
-        throwsA(
-          isA<SourceApiV1CodecException>().having(
-            (error) => error.code,
-            'code',
-            'title_details.fields.invalid',
-          ),
-        ),
+  test(
+    'complete title metadata survives emission and consumer reception without unknown fields',
+    () {
+      final exact = <String, Object?>{
+        ..._minimumDetails(),
+        'chapters': 1,
+        'views': 2,
+        'volumes': 3,
+        'favorites': 4,
+        'rating': 5.0,
+        'scoredBy': 6,
+        'releasedAt': '2020-01-01T00:00:00.000Z',
+        'endedAt': '2021-01-01T00:00:00.000Z',
+      };
+      expect(exact, hasLength(17));
+      expect(SourceApiV1Codec.canonicalizeMethodResult('getTitle', exact), exact);
+      expect(SourceApiV1Codec.decodeTitleDetails(exact).chapters, 1);
+      final oneOver = {
+        ...exact,
+        'description': {'en': 'Description'},
+      };
+      expect(oneOver, hasLength(18));
+      final typed = SourceTitleDetails(
+        id: SourceTitleId('id'),
+        title: _text('Title'),
+        cover: null,
+        status: TitleStatus.ongoing,
+        type: TitleType.manga,
+        chapters: 1,
+        views: 2,
+        volumes: 3,
+        favorites: 4,
+        rating: 5,
+        scoredBy: 6,
+        releasedAt: DateTime.utc(2020),
+        endedAt: DateTime.utc(2021),
+        description: _text('Description'),
       );
-      expect(() => read(emitted), _codecCode('title_details.fields.invalid'));
-    }
-  });
+      final emitted = SourceApiV1Codec.encodeTitleDetails(typed);
+      expect(emitted, oneOver);
+      expect(emitted, hasLength(18));
+      expect(SourceApiV1Codec.canonicalizeMethodResult('getTitle', emitted), emitted);
+      final decoded = SourceApiV1Codec.decodeTitleDetails(emitted);
+      expect(SourceApiV1Codec.encodeTitleDetails(decoded), emitted);
+      for (final read in <Object? Function(Object?)>[
+        (value) => SourceApiV1Codec.canonicalizeMethodResult('getTitle', value),
+        SourceApiV1Codec.decodeTitleDetails,
+      ]) {
+        expect(
+          () => read({...emitted, 'unsupported': null}),
+          _codecCode('title_details.fields.invalid'),
+        );
+      }
+    },
+  );
 
   test('nested continuation accepts 16 KiB and rejects the next serialized byte', () {
     const limit = 16384;

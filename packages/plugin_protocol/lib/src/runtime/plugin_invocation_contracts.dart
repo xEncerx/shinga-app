@@ -35,7 +35,7 @@ final class PluginInvocationResponse {
   /// Captures a successful JSON result, including a successful `null` result.
   PluginInvocationResponse.success(Object? value)
     : result = const BoundedJsonCodec(
-        maxBytes: 262121,
+        maxBytes: PluginProtocolLimits.maxInvocationOutputBytes,
         hardMaxBytes: PluginProtocolLimits.maxOutputBytes,
         maxContainerDepth: PluginProtocolLimits.maxInvocationPayloadDepth,
       ).validateAndCopy(value),

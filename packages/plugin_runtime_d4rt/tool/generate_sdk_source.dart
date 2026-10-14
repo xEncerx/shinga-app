@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-
 import 'package:analyzer/dart/analysis/features.dart';
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
@@ -35,6 +34,9 @@ Future<void> main(List<String> arguments) async {
     'package:plugin_protocol/plugin_limits.dart': File.fromUri(
       workspacePackages.uri.resolve('plugin_protocol/lib/plugin_limits.dart'),
     ),
+    'package:plugin_protocol/plugin_storage.dart': File.fromUri(
+      workspacePackages.uri.resolve('plugin_protocol/lib/plugin_storage.dart'),
+    ),
     'package:plugin_protocol/plugin_values.dart': File.fromUri(
       workspacePackages.uri.resolve('plugin_protocol/lib/plugin_values.dart'),
     ),
@@ -48,7 +50,7 @@ Future<void> main(List<String> arguments) async {
       workspacePackages.uri.resolve('plugin_protocol/lib/src/localization/localized_text.dart'),
     ),
     'package:plugin_protocol/src/runtime/bounded_json_codec.dart': File.fromUri(
-      workspacePackages.uri.resolve('plugin_protocol/lib/src/runtime/bounded_json_codec.dart'),
+      packageRoot.uri.resolve('lib/src/interpreted_bounded_json.dart'),
     ),
     'package:plugin_protocol/src/runtime/plugin_protocol_limits.dart': File.fromUri(
       workspacePackages.uri.resolve('plugin_protocol/lib/src/runtime/plugin_protocol_limits.dart'),
@@ -136,6 +138,17 @@ Future<void> main(List<String> arguments) async {
       }
       source = source.replaceFirst(declaration, '');
     }
+    if (entry.key == 'package:plugin_protocol/src/runtime/bounded_json_codec.dart') {
+      const declaration =
+          'external Object? __shingaBoundedJson(String operation, List<Object?> arguments);';
+      if (declaration.allMatches(source).length != 1) {
+        throw const FormatException('Expected exactly one external bounded-codec declaration.');
+      }
+      source = source.replaceFirst(declaration, '');
+    }
+    if (entry.key == 'package:shinga_plugin_sdk/src/source_api_v1_limits.dart') {
+      source = _delegateUtf8Counter(source);
+    }
     // Use the same executable, language version and analysis options as the
     // later repository formatter. Whitespace-only input formatting cannot
     // invalidate embedded sources, while substantive edits still must regenerate.
@@ -219,6 +232,30 @@ ${_dispatcherCases(methods)}
   }
 }
 ''';
+
+String _delegateUtf8Counter(String source) {
+  final unit = parseString(content: source, featureSet: FeatureSet.latestLanguageVersion()).unit;
+  final owner = unit.declarations.whereType<ClassDeclaration>().singleWhere(
+    (declaration) => declaration.namePart.typeName.lexeme == 'SourceApiV1Validation',
+  );
+  final method = owner.body.members.whereType<MethodDeclaration>().singleWhere(
+    (method) => method.isStatic && method.name.lexeme == 'utf8Bytes',
+  );
+  final delegated = source.replaceRange(
+    method.body.offset,
+    method.body.end,
+    '{ if (!_nonAscii.hasMatch(value)) return value.length; return _nativeUtf8Bytes(value); }',
+  );
+  return '''
+$delegated
+
+// Worker-native delegation to the same SDK byte counter, not another rule.
+int _nativeUtf8Bytes(String value) {
+  final result = __shingaBoundedJson('utf8', [value])! as Map<Object?, Object?>;
+  return result['value']! as int;
+}
+''';
+}
 
 List<MethodDeclaration> _readProviderMethods(String source) {
   final parsed = parseString(

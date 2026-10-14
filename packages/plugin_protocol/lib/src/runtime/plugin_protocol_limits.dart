@@ -9,6 +9,12 @@ abstract final class PluginProtocolLimits {
   /// Maximum serialized invocation output bytes, inclusive.
   static const int maxOutputBytes = 256 * 1024;
 
+  /// Maximum captured input payload bytes after retained transport framing.
+  static const int maxInvocationInputBytes = maxInputBytes - 1268;
+
+  /// Maximum captured output payload bytes after retained transport framing.
+  static const int maxInvocationOutputBytes = maxOutputBytes - 23;
+
   /// Maximum JSON container nesting below the root, inclusive.
   static const int maxJsonDepth = 32;
 

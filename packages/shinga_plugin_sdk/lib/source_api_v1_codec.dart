@@ -27,10 +27,10 @@ abstract final class SourceApiV1Codec {
   );
 
   /// The retained canonical API input ceiling, independent of private framing.
-  static const int maxRequestBytes = 260876;
+  static const int maxRequestBytes = SourceApiV1Limits.maxRequestBytes;
 
   /// The retained canonical API output ceiling, independent of private framing.
-  static const int maxResultBytes = 262121;
+  static const int maxResultBytes = SourceApiV1Limits.maxResultBytes;
 
   /// Captures one immutable canonical graph for worker admission.
   static Object? canonicalizeMethodParams(String method, Object? value) =>
@@ -57,11 +57,11 @@ abstract final class SourceApiV1Codec {
       _encodeContractValue(_method(method).resultKind, value, 'method.result.type');
 
   /// Encodes a provider-local title identifier.
-  static String encodeTitleId(SourceTitleId value) => _id(value.value, 'title.id');
+  static String encodeTitleId(SourceTitleId value) => _titleId(value.value);
 
   /// Decodes a provider-local title identifier.
   static SourceTitleId decodeTitleId(Object? value) {
-    return SourceTitleId(_id(_string(value, 'title.id'), 'title.id'));
+    return SourceTitleId(_titleId(_string(value, 'title.id')));
   }
 
   /// Encodes explicit typed selections without applying local defaults.
@@ -613,6 +613,13 @@ String _id(String value, String code) {
   return value;
 }
 
+String _titleId(String value) {
+  if (!SourceApiV1Validation.isTitleId(value)) {
+    throw const SourceApiV1CodecException('title.id.invalid');
+  }
+  return value;
+}
+
 int _nonnegative(int value, String code) {
   if (value < 0 || value > PluginProtocolLimits.maxJsSafeInteger) {
     throw SourceApiV1CodecException('$code.invalid');
@@ -935,7 +942,7 @@ final class _SourceValueReader {
           _rawScalar(value);
           return null;
         case SourceProviderValueKind.titleId:
-          final id = _id(_string(value, 'title.id'), 'title.id');
+          final id = _titleId(_string(value, 'title.id'));
           _rawScalar(value);
           return id;
         case SourceProviderValueKind.uri:
@@ -1009,10 +1016,9 @@ final class _SourceValueReader {
     Set<String> allowed,
     Set<String> required,
     String code,
-    int depth, {
-    int? maxLength,
-  }) {
-    final map = _dynamicMap(value, maxLength ?? allowed.length, code, '$code.fields.invalid');
+    int depth,
+  ) {
+    final map = _dynamicMap(value, allowed.length, code, '$code.fields.invalid');
     for (final key in map.keys) {
       if (!allowed.contains(key)) throw SourceApiV1CodecException('$code.fields.invalid');
     }
@@ -1132,7 +1138,7 @@ final class _SourceValueReader {
       'preview',
       out._depth,
     );
-    final id = _id(_string(map['id'], 'title.id'), 'title.id');
+    final id = _titleId(_string(map['id'], 'title.id'));
     _scalar(out, 'id', map['id'], id);
     _localized(out, 'title', map['title']);
     _cover(out, map['cover']);
@@ -1302,9 +1308,8 @@ final class _SourceValueReader {
       },
       'title_details',
       out._depth,
-      maxLength: 17,
     );
-    _scalar(out, 'id', map['id'], _id(_string(map['id'], 'title.id'), 'title.id'));
+    _scalar(out, 'id', map['id'], _titleId(_string(map['id'], 'title.id')));
     _localized(out, 'title', map['title']);
     _cover(out, map['cover']);
     _scalar(out, 'status', map['status'], _decodeStatus(map['status']).id);

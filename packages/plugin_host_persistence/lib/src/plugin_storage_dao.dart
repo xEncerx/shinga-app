@@ -1,6 +1,6 @@
 import 'dart:convert';
-
 import 'package:plugin_host_persistence/src/plugin_database.dart';
+import 'package:plugin_protocol/plugin_storage.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
 
 /// Owns namespace queries, final-state quotas, and cancellation-aware commits.
@@ -60,7 +60,8 @@ final class PluginStorageDao {
         for (final value in finalValues.values) {
           bytes += value.keyBytes + value.valueBytes;
         }
-        if (finalValues.length > 1024 || bytes > 1024 * 1024) {
+        if (finalValues.length > PluginStorageLimits.maxNamespaceKeys ||
+            bytes > PluginStorageLimits.maxNamespaceBytes) {
           throw const _QuotaExceeded();
         }
         _checkCancellation(cancellation);

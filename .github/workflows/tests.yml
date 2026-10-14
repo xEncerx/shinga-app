@@ -55,6 +55,9 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Check embedded SDK freshness before generation
+        run: dart run packages/plugin_runtime_d4rt/tool/generate_sdk_source.dart --check
+
       - name: Check formatting
         run: dart format --set-exit-if-changed .
 
@@ -68,4 +71,24 @@ jobs:
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
 
       - name: Run tests
+        run: flutter test
+
+      - name: Test plugin SDK
+        working-directory: packages/shinga_plugin_sdk
+        run: dart test
+
+      - name: Test plugin protocol
+        working-directory: packages/plugin_protocol
+        run: dart test
+
+      - name: Test plugin runtime
+        working-directory: packages/plugin_runtime
+        run: dart test
+
+      - name: Test D4rt runtime
+        working-directory: packages/plugin_runtime_d4rt
+        run: dart test
+
+      - name: Test plugin persistence
+        working-directory: packages/plugin_host_persistence
         run: flutter test

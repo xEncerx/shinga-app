@@ -1,5 +1,7 @@
 import 'package:plugin_protocol/plugin_limits.dart';
+import 'package:plugin_protocol/plugin_storage.dart';
 import 'package:plugin_protocol/plugin_values.dart';
+import 'package:shinga_plugin_sdk/src/source_api_v1_limits.dart';
 import 'package:shinga_plugin_sdk/src/source_exceptions.dart';
 import 'package:shinga_plugin_sdk/src/source_http.dart';
 import 'package:shinga_plugin_sdk/src/source_logger.dart';
@@ -76,6 +78,9 @@ final class _HostStorage implements SourceStorage {
   const _HostStorage();
 
   Future<Object?> _call(String method, Object? payload) async {
+    if (payload is Map && payload['key'] is String) {
+      _validateKey(payload['key'] as String);
+    }
     // The interpreter's native bridge may complete asynchronously; Dart's await
     // also accepts its synchronous Object? result on the native SDK path.
     // ignore: await_only_futures
@@ -88,9 +93,18 @@ final class _HostStorage implements SourceStorage {
 
   void _validateValue(Object value) {
     try {
-      const BoundedJsonCodec(maxBytes: 32 * 1024, hardMaxBytes: 256 * 1024).measure(value);
+      const BoundedJsonCodec(
+        maxBytes: PluginStorageLimits.maxValueBytes,
+        hardMaxBytes: PluginProtocolLimits.maxInputBytes,
+      ).measure(value);
     } on PluginProtocolException {
       throw const SourceStorageException('storage.invalid_value');
+    }
+  }
+
+  void _validateKey(String key) {
+    if (key.isEmpty || !SourceApiV1Validation.isBoundedText(key, PluginStorageLimits.maxKeyBytes)) {
+      throw const SourceStorageException('storage.invalid_key');
     }
   }
 
@@ -111,7 +125,14 @@ final class _HostStorage implements SourceStorage {
 
   @override
   Future<void> batch(List<StorageOperation> operations) async {
+    if (operations.length > PluginStorageLimits.maxBatchOperations) {
+      throw const SourceStorageException('storage.invalid_value');
+    }
     for (final operation in operations) {
+      _validateKey(switch (operation) {
+        SetStorageOperation() => operation.key,
+        RemoveStorageOperation() => operation.key,
+      });
       if (operation is SetStorageOperation) _validateValue(operation.value);
     }
     await _call('batch', {

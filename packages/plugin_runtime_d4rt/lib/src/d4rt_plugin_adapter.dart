@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'dart:typed_data';
-
 import 'package:d4rt/d4rt.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
+import 'package:plugin_runtime_d4rt/src/d4rt_bounded_json_bridge.dart';
 import 'package:plugin_runtime_d4rt/src/d4rt_plugin_api_v1_profile.dart';
 import 'package:plugin_runtime_d4rt/src/d4rt_plugin_conformance.dart';
 import 'package:plugin_runtime_d4rt/src/generated/sdk_source.dart';
@@ -203,6 +203,7 @@ Future<PluginInvocationResponse> _runD4rtApiV1(
         }
         return context.hostCall(args.first! as String, args.last);
       });
+    D4rtBoundedJsonBridge.register(interpreter, () => context.hostCall('invalid', null));
     final result = await Future<Object?>.value(
       interpreter.execute(
             library: apiV1DispatcherUri,
