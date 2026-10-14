@@ -37,6 +37,8 @@ final class D4rtPluginApiV1Profile implements PluginApiAdapter {
   /// Checks provider declarations against the generated parent SDK signatures.
   ///
   /// Inspection uses the already parsed author unit and never calls author code.
+  /// Adapted sealed SDK bases remain closed to author inheritance because their
+  /// constructors and validators rely on the native closed model.
   List<PackageDiagnostic> inspect({
     required CompilationUnit authorUnit,
     required String relativePath,
@@ -63,6 +65,9 @@ final class D4rtPluginApiV1Profile implements PluginApiAdapter {
     }
     final provider = providers.single;
     final diagnostics = <PackageDiagnostic>[];
+    if (_inheritsClosedSdkType(authorUnit)) {
+      diagnostics.add(_failure('plugin.api.closed_sdk_type_inheritance', relativePath));
+    }
     final superclass = provider.extendsClause?.superclass;
     if (provider.finalKeyword == null ||
         provider.abstractKeyword != null ||
@@ -188,6 +193,27 @@ final class D4rtPluginApiV1Profile implements PluginApiAdapter {
       throw const PluginApiValidationException();
     }
   }
+}
+
+bool _isClosedSdkType(NamedType type) => apiV1ClosedAbstractSdkTypes.contains(type.name.lexeme);
+
+bool _inheritsClosedSdkType(CompilationUnit unit) {
+  for (final declaration in unit.declarations) {
+    final inherits = switch (declaration) {
+      ClassDeclaration() =>
+        (declaration.extendsClause != null &&
+                _isClosedSdkType(declaration.extendsClause!.superclass)) ||
+            (declaration.implementsClause?.interfaces.any(_isClosedSdkType) ?? false) ||
+            (declaration.withClause?.mixinTypes.any(_isClosedSdkType) ?? false),
+      EnumDeclaration() =>
+        (declaration.implementsClause?.interfaces.any(_isClosedSdkType) ?? false) ||
+            (declaration.withClause?.mixinTypes.any(_isClosedSdkType) ?? false),
+      MixinDeclaration() => declaration.implementsClause?.interfaces.any(_isClosedSdkType) ?? false,
+      _ => false,
+    };
+    if (inherits) return true;
+  }
+  return false;
 }
 
 bool _matchesMethod(MethodDeclaration author, SourceProviderMethod contract) {

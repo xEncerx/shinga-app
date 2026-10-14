@@ -39,6 +39,75 @@ LocalizedText _text(String value) => LocalizedText({LocaleTag.tryParse('en')!: v
   });
 
   test(
+    'interpreted numeric domains preserve one-sided selections and reject fractional integers',
+    () async {
+      const source = '''
+import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
+final class SourceProvider extends SourceProviderBase {
+  Future<SourceSearchSchema> getSearchSchema() async => SourceSearchSchema(sections: [
+    SearchSection(id: 's', label: _text(), kind: SearchSectionKind.basic, fields: [
+      RangeField(id: 'years', label: _text(), min: 0, max: 10, integerOnly: true, defaultValue: RangeValue(max: 5.0)),
+      NumberField(id: 'chapters', label: _text(), min: 0, integerOnly: true),
+      RangeField(id: 'rating', label: _text(), min: 0, max: 10),
+    ]),
+  ]);
+  Future<SourceTitleDetails> getTitle(SourceTitleId id) async => throw const SourceNotFoundException();
+  Future<SourceSearchResult> search(SourceSearchRequest request) async {
+    try { SearchSchemaValidator.validateRequest(await getSearchSchema(), request); }
+    on SearchSelectionException { throw const SourceInvalidRequestException(); }
+    final years = request.values['years'] as RangeValue?;
+    final rating = request.values['rating'] as RangeValue?;
+    return SourceSearchResult(items: [], nextContinuation: <String, Object?>{
+      if (years != null && years.min != null) 'min': years.min,
+      if (years != null && years.max != null) 'max': years.max,
+      if (rating != null) 'rating': rating.min,
+    });
+  }
+}
+LocalizedText _text() => LocalizedText({LocaleTag.tryParse('en')!: 'Numeric'});
+''';
+      final schema = await _invoke(source, method: 'getSearchSchema');
+      expect(schema.isSuccess, isTrue, reason: schema.error?.code);
+      for (final bounds in [
+        {'min': 0.0},
+        {'max': 10.0},
+        {'min': 0, 'max': 10},
+      ]) {
+        final response = await _invoke(
+          source,
+          method: 'search',
+          params: {
+            'values': {
+              'years': {'kind': 'range', ...bounds},
+              'rating': {'kind': 'range', 'min': 1.5},
+              'chapters': {'kind': 'number', 'value': 0.0},
+            },
+          },
+        );
+        expect(response.isSuccess, isTrue, reason: response.error?.code);
+        expect((response.result! as Map)['nextContinuation'], {...bounds, 'rating': 1.5});
+      }
+      for (final value in [
+        {
+          'years': {'kind': 'range', 'min': 0.5},
+        },
+        {
+          'chapters': {'kind': 'number', 'value': 0.5},
+        },
+      ]) {
+        final response = await _invoke(source, method: 'search', params: {'values': value});
+        expect(response.error?.code, 'source.invalid_request');
+      }
+      final empty = await _invoke(
+        source,
+        method: 'search',
+        params: {'values': <String, Object?>{}},
+      );
+      expect(empty.isSuccess, isTrue, reason: empty.error?.code);
+      expect((empty.result! as Map)['nextContinuation'], isEmpty);
+    },
+  );
+  test(
     'trusted facade preserves exact/+1 native bytes nodes depth and collection defenses',
     () async {
       expect(await _run(_boundaries), {
@@ -173,6 +242,36 @@ LocalizedText _label() => LocalizedText({LocaleTag.tryParse('ru')!: 'Назва�
       expect(reader.result, 'https://example.com/read/${Uri.encodeComponent(special)}/main');
     },
   );
+
+  test('math imports cannot replace numeric constructor bounds with native functions', () async {
+    const source = '''
+import 'dart:math';
+import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
+final class SourceProvider extends SourceProviderBase {
+  Future<SourceSearchSchema> getSearchSchema() async => SourceSearchSchema(sections: [
+    SearchSection(id: 's', label: _label(), kind: SearchSectionKind.basic, fields: [
+      NumberField(id: 'number', label: _label(), min: 0, max: 9999),
+      RangeField(id: 'range', label: _label(), min: 1, max: 10),
+    ]),
+  ]);
+  Future<SourceTitleDetails> getTitle(SourceTitleId id) async => throw const SourceNotFoundException();
+  Future<SourceSearchResult> search(SourceSearchRequest request) async {
+    final range = RangeValue(min: 0, max: max(1, 2));
+    return SourceSearchResult(items: [], nextContinuation: {'min': range.min, 'max': range.max});
+  }
+}
+LocalizedText _label() => LocalizedText({LocaleTag.tryParse('ru')!: 'Границы'});
+''';
+    final schema = await _invoke(source, method: 'getSearchSchema');
+    expect(schema.isSuccess, isTrue, reason: schema.error?.code);
+    final sections = (schema.result! as Map<String, Object?>)['sections']! as List<Object?>;
+    final fields = (sections.single! as Map<String, Object?>)['fields']! as List<Object?>;
+    expect((fields.first! as Map<String, Object?>)['min'], 0);
+    expect((fields.first! as Map<String, Object?>)['max'], 9999);
+    final result = await _invoke(source, method: 'search', params: {'values': <String, Object?>{}});
+    expect(result.isSuccess, isTrue, reason: result.error?.code);
+    expect((result.result! as Map<String, Object?>)['nextContinuation'], {'min': 0, 'max': 2});
+  });
 
   test('HTTP profile support does not imply installation authority', () async {
     const source = '''
@@ -313,6 +412,7 @@ final class SourceProvider extends SourceProviderBase {
         'values': {
           'tags': {
             'kind': 'multiChoice',
+            'positiveMode': 'any',
             'included': <Object?>[],
             'excluded': <Object?>[],
           },
@@ -457,7 +557,8 @@ final class SourceProvider extends SourceProviderBase {
                     'id': 'any-tags',
                     'label': {'en': 'Any'},
                     'kind': 'multiChoice',
-                    'positiveMode': 'any',
+                    'defaultPositiveMode': 'any',
+                    'positiveModes': ['any'],
                     'allowExclusion': false,
                     'options': [
                       {
@@ -477,7 +578,8 @@ final class SourceProvider extends SourceProviderBase {
                     'id': 'all-tags',
                     'label': {'en': 'All'},
                     'kind': 'multiChoice',
-                    'positiveMode': 'all',
+                    'defaultPositiveMode': 'all',
+                    'positiveModes': ['all'],
                     'allowExclusion': true,
                     'options': [
                       {
@@ -699,6 +801,7 @@ final class SourceProvider extends SourceProviderBase {
       'values': UnmodifiableMapView<String, Object?>({
         'options': UnmodifiableMapView<String, Object?>({
           'kind': 'multiChoice',
+          'positiveMode': 'any',
           'included': UnmodifiableListView<Object?>(['view']),
           'excluded': UnmodifiableListView<Object?>(['hidden']),
         }),
@@ -916,11 +1019,11 @@ final class SourceProvider extends SourceProviderBase {
     return SourceSearchSchema(
       sections: [
         SearchSection(id: 'basic', label: _text('Basic'), kind: SearchSectionKind.basic, fields: [
-          MultiChoiceField(id: 'any-tags', label: _text('Any'), positiveMode: PositiveMatchMode.any,
+          MultiChoiceField(id: 'any-tags', label: _text('Any'), defaultPositiveMode: PositiveMatchMode.any,
             options: [ChoiceOption.local(id: 'a', label: _text('A'))]),
         ]),
         SearchSection(id: 'advanced', label: _text('Advanced'), kind: SearchSectionKind.advanced, fields: [
-          MultiChoiceField(id: 'all-tags', label: _text('All'), positiveMode: PositiveMatchMode.all,
+          MultiChoiceField(id: 'all-tags', label: _text('All'), defaultPositiveMode: PositiveMatchMode.all,
             allowExclusion: true, options: [ChoiceOption.local(id: 'b', label: _text('B'))]),
         ]),
       ],

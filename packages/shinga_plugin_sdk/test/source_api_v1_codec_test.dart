@@ -199,7 +199,7 @@ void main() {
       SearchSectionKind.advanced,
     ]);
     expect(
-      (schema.sections.first.fields[2] as MultiChoiceField).positiveMode,
+      (schema.sections.first.fields[2] as MultiChoiceField).defaultPositiveMode,
       PositiveMatchMode.all,
     );
     expect(schema.sorts.single.directions, [
@@ -274,7 +274,8 @@ void main() {
               'id': 'tags',
               'label': {'en': 'Tags'},
               'kind': 'multiChoice',
-              'positiveMode': 'any',
+              'defaultPositiveMode': 'any',
+              'positiveModes': ['any'],
               'allowExclusion': false,
               'options': [
                 {
@@ -292,7 +293,7 @@ void main() {
         SourceApiV1Codec.decodeMethodResult('getSearchSchema', wire)! as SourceSearchSchema;
     expect(schema.sections.single.kind, SearchSectionKind.advanced);
     expect(
-      (schema.sections.single.fields.single as MultiChoiceField).positiveMode,
+      (schema.sections.single.fields.single as MultiChoiceField).defaultPositiveMode,
       PositiveMatchMode.any,
     );
     final typed = SourceSearchSchema(
@@ -305,7 +306,7 @@ void main() {
             MultiChoiceField(
               id: 'tags',
               label: _text('Tags'),
-              positiveMode: PositiveMatchMode.any,
+              defaultPositiveMode: PositiveMatchMode.any,
               options: [ChoiceOption.local(id: 'local', label: _text('Local'))],
             ),
           ],
@@ -596,16 +597,16 @@ void main() {
   test(
     'search request admits payload node10000 and rejects10001 through every public codec path',
     () {
-      // Root + values =2. Each multiChoice adds4 containers/scalars plus choices:
-      // 38*(4+256) + (4+114) +2 =10000, below every per-field/byte ceiling.
-      final exact = _nodeBoundaryRequest(114);
+      // Root + values =2. Each multiChoice adds5 nodes plus choices:
+      // 38*(5+256) + (5+75) +2 =10000.
+      final exact = _nodeBoundaryRequest(75);
       for (final read in <Object? Function(Object?)>[
         (value) => SourceApiV1Codec.canonicalizeMethodParams('search', value),
         SourceApiV1Codec.decodeSearchRequest,
       ]) {
         final admitted = read(exact);
         if (admitted is SourceSearchRequest) {
-          expect((admitted.values['f38']! as MultiChoiceValue).included, hasLength(114));
+          expect((admitted.values['f38']! as MultiChoiceValue).included, hasLength(75));
         } else {
           expect(admitted, exact);
           expect(
@@ -621,7 +622,7 @@ void main() {
           );
         }
         expect(
-          () => read(_nodeBoundaryRequest(115)),
+          () => read(_nodeBoundaryRequest(76)),
           throwsA(
             isA<SourceApiV1CodecException>().having(
               (error) => error.code,
@@ -631,9 +632,9 @@ void main() {
           ),
         );
       }
-      expect(SourceApiV1Codec.encodeSearchRequest(_typedNodeBoundaryRequest(114)), exact);
+      expect(SourceApiV1Codec.encodeSearchRequest(_typedNodeBoundaryRequest(75)), exact);
       expect(
-        () => SourceApiV1Codec.encodeSearchRequest(_typedNodeBoundaryRequest(115)),
+        () => SourceApiV1Codec.encodeSearchRequest(_typedNodeBoundaryRequest(76)),
         throwsA(
           isA<SourceApiV1CodecException>().having(
             (error) => error.code,
@@ -1336,10 +1337,11 @@ Map<String, (Object?, Object)> _fixtureValues() {
           'completed': const BooleanValue(false),
           'edition': SingleChoiceValue('regular'),
           'tags': MultiChoiceValue(
+            positiveMode: PositiveMatchMode.all,
             included: ['action-local', 'staff'],
             excluded: ['finished-local'],
           ),
-          'years': RangeValue(min: 2020, max: 2026),
+          'years': RangeValue(max: 2026),
         },
         sort: SourceSortSelection(id: 'updated-local', direction: SourceSortDirection.descending),
         continuation: const {'page': 2},
@@ -1407,7 +1409,7 @@ SourceSearchSchema _fixtureSchema() => SourceSearchSchema(
         MultiChoiceField(
           id: 'tags',
           label: _text('Tags'),
-          positiveMode: PositiveMatchMode.all,
+          defaultPositiveMode: PositiveMatchMode.all,
           allowExclusion: true,
           options: [
             ChoiceOption.genre(id: 'action-local', value: TitleGenre.action),
@@ -1415,7 +1417,11 @@ SourceSearchSchema _fixtureSchema() => SourceSearchSchema(
             ChoiceOption.status(id: 'finished-local', value: TitleStatus.finished),
             ChoiceOption.local(id: 'staff', label: _text('Staff')),
           ],
-          defaultValue: MultiChoiceValue(included: ['staff'], excluded: ['finished-local']),
+          defaultValue: MultiChoiceValue(
+            positiveMode: PositiveMatchMode.all,
+            included: ['staff'],
+            excluded: ['finished-local'],
+          ),
         ),
       ],
     ),
@@ -1424,7 +1430,13 @@ SourceSearchSchema _fixtureSchema() => SourceSearchSchema(
       label: _text('Advanced'),
       kind: SearchSectionKind.advanced,
       fields: [
-        NumberField(id: 'chapters', label: _text('Chapters'), min: 0, defaultValue: NumberValue(0)),
+        NumberField(
+          id: 'chapters',
+          label: _text('Chapters'),
+          min: 0,
+          integerOnly: true,
+          defaultValue: NumberValue(0),
+        ),
         BooleanField(
           id: 'completed',
           label: _text('Completed'),
@@ -1434,6 +1446,7 @@ SourceSearchSchema _fixtureSchema() => SourceSearchSchema(
           id: 'years',
           label: _text('Years'),
           max: 2100,
+          integerOnly: true,
           defaultValue: RangeValue(min: 2020, max: 2026),
         ),
       ],
@@ -1542,6 +1555,7 @@ Map<String, Object?> _nodeBoundaryRequest(int tail) => {
     for (var field = 0; field < 39; field++)
       'f$field': {
         'kind': 'multiChoice',
+        'positiveMode': 'any',
         'included': [for (var index = 0; index < (field == 38 ? tail : 256); index++) 'o$index'],
         'excluded': <Object?>[],
       },
@@ -1552,6 +1566,7 @@ SourceSearchRequest _typedNodeBoundaryRequest(int tail) => SourceSearchRequest(
   values: {
     for (var field = 0; field < 39; field++)
       'f$field': MultiChoiceValue(
+        positiveMode: PositiveMatchMode.any,
         included: [for (var index = 0; index < (field == 38 ? tail : 256); index++) 'o$index'],
       ),
   },

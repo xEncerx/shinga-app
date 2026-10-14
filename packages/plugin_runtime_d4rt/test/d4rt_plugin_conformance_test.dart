@@ -1,5 +1,4 @@
 import 'dart:convert';
-
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
 import 'package:plugin_runtime/plugin_runtime_testing.dart';
@@ -9,6 +8,75 @@ import 'package:plugin_runtime_d4rt/src/generated/sdk_source.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test(
+    'author implementations cannot bypass closed search declaration or selection validation',
+    () async {
+      for (final attack in [
+        '''
+final class _UntrustedField implements SearchField {
+  String get id => 'untrusted';
+  LocalizedText get label => _label();
+  SearchValue? get defaultValue => NumberValue(-1);
+}
+''',
+        '''
+final class _UntrustedField extends SearchField {
+  _UntrustedField() : super(id: 'untrusted', label: _label());
+  SearchValue? get defaultValue => NumberValue(-1);
+}
+''',
+      ]) {
+        final source =
+            '''
+import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
+final class SourceProvider extends SourceProviderBase {
+  Future<SourceSearchSchema> getSearchSchema() async => SourceSearchSchema(sections: [
+    SearchSection(id: 's', label: _label(), kind: SearchSectionKind.basic,
+      fields: [_UntrustedField()]),
+  ]);
+  Future<SourceSearchResult> search(SourceSearchRequest request) async {
+    SearchSchemaValidator.validateValue(_UntrustedField(), const TextValue('wrong type'));
+    return SourceSearchResult(items: [], nextContinuation: 'validation-bypassed');
+  }
+  Future<SourceTitleDetails> getTitle(SourceTitleId id) async => throw const SourceNotFoundException();
+}
+LocalizedText _label() => LocalizedText({LocaleTag.tryParse('en')!: 'Untrusted'});
+$attack
+''';
+        final result = await _inspect(source);
+        expect(result, isA<InvalidPluginPackage>());
+        expect(
+          result.diagnostics.map((diagnostic) => diagnostic.code),
+          contains('plugin.api.closed_sdk_type_inheritance'),
+        );
+      }
+    },
+  );
+
+  test(
+    'private enum and mixin implementations cannot reopen the adapted sealed search model',
+    () async {
+      for (final declaration in [
+        '''
+enum _UntrustedField implements SearchField {
+  value;
+  String get id => 'untrusted';
+  LocalizedText get label => LocalizedText({LocaleTag.tryParse('en')!: 'Untrusted'});
+  SearchValue? get defaultValue => NumberValue(-1);
+}
+''',
+        'mixin _UntrustedField implements SearchField {}',
+        'class _UntrustedField with SearchField {}',
+      ]) {
+        final result = await _inspect('$_validSource\n$declaration');
+        expect(result, isA<InvalidPluginPackage>());
+        expect(
+          result.diagnostics.map((diagnostic) => diagnostic.code),
+          contains('plugin.api.closed_sdk_type_inheritance'),
+        );
+      }
+    },
+  );
   test('entry reader failures use the requested safe path, never exception data', () async {
     final result = await _inspect(_validSource, package: _UnreadableEntryReader());
     expect(result, isA<InvalidPluginPackage>());

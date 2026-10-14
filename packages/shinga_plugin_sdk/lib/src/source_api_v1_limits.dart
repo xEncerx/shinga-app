@@ -77,21 +77,26 @@ abstract final class SourceApiV1Validation {
   }
 
   /// Whether a finite number preserves integer precision across the wire.
-  static bool isSearchNumber(num value) =>
-      value.isFinite &&
-      (value is! int ||
-          value >= -PluginProtocolLimits.maxJsSafeInteger &&
-              value <= PluginProtocolLimits.maxJsSafeInteger);
+  static bool isSearchNumber(num value, {bool integerOnly = false}) {
+    if (!value.isFinite) return false;
+    final integral = value % 1 == 0;
+    return (!integerOnly || integral) &&
+        (!integral ||
+            value >= -PluginProtocolLimits.maxJsSafeInteger &&
+                value <= PluginProtocolLimits.maxJsSafeInteger);
+  }
 
-  /// Whether optional inclusive bounds are ordered.
-  static bool areOrderedBounds(num? min, num? max) =>
-      (min == null || isSearchNumber(min)) &&
-      (max == null || isSearchNumber(max)) &&
+  /// Whether optional inclusive bounds obey the declared numeric domain.
+  static bool areOrderedBounds(num? min, num? max, {bool integerOnly = false}) =>
+      (min == null || isSearchNumber(min, integerOnly: integerOnly)) &&
+      (max == null || isSearchNumber(max, integerOnly: integerOnly)) &&
       (min == null || max == null || min <= max);
 
-  /// Whether a number satisfies independently optional inclusive bounds.
-  static bool isWithinBounds(num value, num? min, num? max) =>
-      isSearchNumber(value) && (min == null || value >= min) && (max == null || value <= max);
+  /// Whether a selected number belongs to the declared inclusive domain.
+  static bool isWithinBounds(num value, num? min, num? max, {bool integerOnly = false}) =>
+      isSearchNumber(value, integerOnly: integerOnly) &&
+      (min == null || value >= min) &&
+      (max == null || value <= max);
 
   /// Whether a provider-local ID is nonblank and bounded, with no reserved IDs.
   static bool isSearchId(String value) =>

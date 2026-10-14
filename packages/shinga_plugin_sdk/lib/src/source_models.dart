@@ -360,18 +360,25 @@ final class SingleChoiceValue extends SearchValue {
 /// Positive and negative selections in one choice field.
 final class MultiChoiceValue extends SearchValue {
   /// Creates duplicate-free disjoint selections within the combined ceiling.
-  factory MultiChoiceValue({List<String> included = const [], List<String> excluded = const []}) {
+  factory MultiChoiceValue({
+    required PositiveMatchMode positiveMode,
+    List<String> included = const [],
+    List<String> excluded = const [],
+  }) {
     final positive = _captureIncluded(included, excluded);
     final negative = _captureList<String>(
       excluded,
       SourceApiV1Limits.maxChoiceSelections - positive.length,
     );
-    return MultiChoiceValue._(positive, negative);
+    return MultiChoiceValue._(positiveMode, positive, negative);
   }
 
-  MultiChoiceValue._(this.included, this.excluded) {
+  MultiChoiceValue._(this.positiveMode, this.included, this.excluded) {
     _validateChoiceSelections(this);
   }
+
+  /// Explicit ANY/ALL semantics; exclusions apply regardless of this mode.
+  final PositiveMatchMode positiveMode;
 
   /// Positive local option IDs; empty means no positive constraint.
   final List<String> included;
@@ -380,18 +387,19 @@ final class MultiChoiceValue extends SearchValue {
   final List<String> excluded;
 }
 
-/// A selected closed inclusive numeric interval.
+/// A selected inclusive interval with at least one endpoint.
 final class RangeValue extends SearchValue {
-  /// Creates two finite ordered endpoints with JS-safe integer precision.
-  RangeValue({required this.min, required this.max}) {
+  /// Preserves unilateral constraints without substituting declaration bounds.
+  RangeValue({num? min, num? max}) : min = min, max = max {
+    if (min == null && max == null) throw ArgumentError('An endpoint is required.');
     _searchBounds(min, max);
   }
 
-  /// Inclusive lower endpoint.
-  final num min;
+  /// Inclusive lower endpoint, absent when unconstrained.
+  final num? min;
 
-  /// Inclusive upper endpoint.
-  final num max;
+  /// Inclusive upper endpoint, absent when unconstrained.
+  final num? max;
 }
 
 /// A typed provider search request with no synthesized field or sort defaults.
@@ -574,14 +582,7 @@ sealed class SearchField {
   final LocalizedText label;
 
   /// Optional initial form selection; never implicitly applied to search.
-  SearchValue? get defaultValue => switch (this) {
-    final TextField field => field.defaultValue,
-    final NumberField field => field.defaultValue,
-    final BooleanField field => field.defaultValue,
-    final SingleChoiceField field => field.defaultValue,
-    final MultiChoiceField field => field.defaultValue,
-    final RangeField field => field.defaultValue,
-  };
+  SearchValue? get defaultValue;
 }
 
 /// A text field without numeric or choice parameters.
@@ -600,8 +601,16 @@ final class TextField extends SearchField {
 /// A numeric field with independently optional inclusive bounds.
 final class NumberField extends SearchField {
   /// Creates a finite numeric declaration and validates its optional default.
-  NumberField({required super.id, required super.label, this.min, this.max, this.defaultValue}) {
-    _searchBounds(min, max);
+  NumberField({
+    required super.id,
+    required super.label,
+    num? min,
+    num? max,
+    this.integerOnly = false,
+    this.defaultValue,
+  }) : min = min,
+       max = max {
+    _searchBounds(min, max, integerOnly: integerOnly);
     _validateDefault(this);
   }
 
@@ -610,6 +619,9 @@ final class NumberField extends SearchField {
 
   /// Inclusive upper bound when supplied.
   final num? max;
+
+  /// Restricts bounds and selections to safe integers without rounding.
+  final bool integerOnly;
   @override
   final NumberValue? defaultValue;
 
@@ -655,14 +667,27 @@ final class SingleChoiceField extends SearchField {
 /// A positive/negative multiple-choice field.
 final class MultiChoiceField extends SearchField {
   /// Creates explicit positive semantics; exclusion is opt-in.
+  ///
+  /// A declared [defaultValue] must use [defaultPositiveMode] so form
+  /// initialization has one meaning. Active selections may use any supported
+  /// mode, and an omitted request entry never inherits either default.
   MultiChoiceField({
     required super.id,
     required super.label,
     required List<ChoiceOption> options,
-    required this.positiveMode,
+    required this.defaultPositiveMode,
+    List<PositiveMatchMode>? positiveModes,
     this.allowExclusion = false,
     this.defaultValue,
-  }) : options = _captureList<ChoiceOption>(options, SourceApiV1Limits.maxChoiceOptions) {
+  }) : options = _captureList<ChoiceOption>(options, SourceApiV1Limits.maxChoiceOptions),
+       positiveModes = _captureList<PositiveMatchMode>(positiveModes ?? [defaultPositiveMode], 2) {
+    if (this.positiveModes.isEmpty || !this.positiveModes.contains(defaultPositiveMode)) {
+      throw ArgumentError('Default matching mode must be supported.');
+    }
+    _requireUnique(this.positiveModes, 'positiveModes');
+    if (defaultValue != null && defaultValue!.positiveMode != defaultPositiveMode) {
+      throw ArgumentError('Declared selection must use the form initialization mode.');
+    }
     _indexOptions(this.options, _optionIds);
     _validateDefault(this);
   }
@@ -671,8 +696,11 @@ final class MultiChoiceField extends SearchField {
   /// Ordered field-local options.
   final List<ChoiceOption> options;
 
-  /// ANY/ALL semantics of nonempty positive selections.
-  final PositiveMatchMode positiveMode;
+  /// Form initialization mode, never synthesized into an active request.
+  final PositiveMatchMode defaultPositiveMode;
+
+  /// Ordered modes the user may explicitly select.
+  final List<PositiveMatchMode> positiveModes;
 
   /// Whether negative selections are supported and applied by the provider.
   final bool allowExclusion;
@@ -684,11 +712,19 @@ final class MultiChoiceField extends SearchField {
       _readSelection(this, request) as MultiChoiceValue?;
 }
 
-/// A closed selected range with independently optional inclusive bounds.
+/// A selected interval with independently optional inclusive bounds.
 final class RangeField extends SearchField {
-  /// Creates a numeric interval declaration and validates its optional default.
-  RangeField({required super.id, required super.label, this.min, this.max, this.defaultValue}) {
-    _searchBounds(min, max);
+  /// Validates the numeric domain so consumers need not reconstruct its rules.
+  RangeField({
+    required super.id,
+    required super.label,
+    num? min,
+    num? max,
+    this.integerOnly = false,
+    this.defaultValue,
+  }) : min = min,
+       max = max {
+    _searchBounds(min, max, integerOnly: integerOnly);
     _validateDefault(this);
   }
 
@@ -697,6 +733,9 @@ final class RangeField extends SearchField {
 
   /// Inclusive upper bound when supplied.
   final num? max;
+
+  /// Restricts bounds and selected endpoints to safe integers without rounding.
+  final bool integerOnly;
   @override
   final RangeValue? defaultValue;
 
@@ -806,6 +845,9 @@ enum SearchSelectionReason {
   /// Negative selections were not enabled by the author.
   exclusionDisabled,
 
+  /// The explicit positive matching mode is unsupported by the field.
+  unsupportedPositiveMode,
+
   /// The selected sort is absent from the schema.
   unknownSort,
 
@@ -875,16 +917,26 @@ abstract final class SearchSchemaValidator {
         if (value is! BooleanValue) _wrongType(field);
       case NumberField():
         if (value is! NumberValue) _wrongType(field);
-        _selectedBounds(field, value.value, field.min, field.max);
+        _selectedBounds(field, value.value, field.min, field.max, field.integerOnly);
       case RangeField():
         if (value is! RangeValue) _wrongType(field);
-        _selectedBounds(field, value.min, field.min, field.max);
-        _selectedBounds(field, value.max, field.min, field.max);
+        if (value.min != null) {
+          _selectedBounds(field, value.min!, field.min, field.max, field.integerOnly);
+        }
+        if (value.max != null) {
+          _selectedBounds(field, value.max!, field.min, field.max, field.integerOnly);
+        }
       case SingleChoiceField():
         if (value is! SingleChoiceValue) _wrongType(field);
         _knownOption(field, field._optionIds, value.optionId);
       case MultiChoiceField():
         if (value is! MultiChoiceValue) _wrongType(field);
+        if (!field.positiveModes.contains(value.positiveMode)) {
+          throw SearchSelectionException(
+            SearchSelectionReason.unsupportedPositiveMode,
+            fieldId: field.id,
+          );
+        }
         if (!field.allowExclusion && value.excluded.isNotEmpty) {
           throw SearchSelectionException(
             SearchSelectionReason.exclusionDisabled,
@@ -971,15 +1023,17 @@ void _searchNumber(num value) {
   if (!SourceApiV1Validation.isSearchNumber(value)) throw ArgumentError('Invalid search number.');
 }
 
-void _searchBounds(num? min, num? max) {
-  if (!SourceApiV1Validation.areOrderedBounds(min, max)) throw ArgumentError('Invalid bounds.');
+void _searchBounds(num? min, num? max, {bool integerOnly = false}) {
+  if (!SourceApiV1Validation.areOrderedBounds(min, max, integerOnly: integerOnly)) {
+    throw ArgumentError('Invalid bounds.');
+  }
 }
 
 Never _wrongType(SearchField field) =>
     throw SearchSelectionException(SearchSelectionReason.wrongType, fieldId: field.id);
 
-void _selectedBounds(SearchField field, num value, num? min, num? max) {
-  if (!SourceApiV1Validation.isWithinBounds(value, min, max)) {
+void _selectedBounds(SearchField field, num value, num? min, num? max, bool integerOnly) {
+  if (!SourceApiV1Validation.isWithinBounds(value, min, max, integerOnly: integerOnly)) {
     throw SearchSelectionException(SearchSelectionReason.outOfBounds, fieldId: field.id);
   }
 }

@@ -1,0 +1,27 @@
+{
+  "manifestVersion": 1,
+  "id": "com.shinga.remanga",
+  "name": "ReManga",
+  "version": "1.0.0",
+  "pluginApiVersion": 1,
+  "entry": "index.dart",
+  "icon": "https://remanga.org/favicon.ico",
+  "permissions": {
+    "network": {
+      "hosts": [
+        "api.remanga.org",
+        "api.xn--80aaig9ahr.xn--c1avg"
+      ]
+    }
+  },
+  "settings": [
+    {
+      "id": "token",
+      "label": {
+        "ru": "Токен авторизации (необязательно)"
+      },
+      "type": "secret",
+      "required": false
+    }
+  ]
+}

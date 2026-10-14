@@ -53,8 +53,8 @@ final class SourceProvider extends SourceProviderBase {
       }
     }
     if (years != null) {
-      parameters['year_from'] = years.min.toString();
-      parameters['year_to'] = years.max.toString();
+      if (years.min != null) parameters['year_from'] = years.min!.toString();
+      if (years.max != null) parameters['year_to'] = years.max!.toString();
     }
     if (request.sort != null) {
       parameters['order'] = request.sort!.id == 'chapters' ? 'chapter_count' : 'name';
@@ -90,15 +90,16 @@ final class SourceProvider extends SourceProviderBase {
         continue;
       }
       if (tags != null) {
-        if (!_matchesTags(title.tags, tags, declarations.tags.positiveMode)) {
+        if (!_matchesTags(title.tags, tags)) {
           continue;
         }
       }
-      if (allTags != null &&
-          !_matchesTags(title.tags, allTags, declarations.allTags.positiveMode)) {
+      if (allTags != null && !_matchesTags(title.tags, allTags)) {
         continue;
       }
-      if (years != null && (title.year < years.min || title.year > years.max)) {
+      if (years != null &&
+          (years.min != null && title.year < years.min! ||
+              years.max != null && title.year > years.max!)) {
         continue;
       }
       matches.add(title);
@@ -193,6 +194,7 @@ final class _SearchDeclarations {
     id: 'chapters',
     label: _label('Minimum chapters'),
     min: 0,
+    integerOnly: true,
     defaultValue: NumberValue(0),
   );
   final completed = BooleanField(
@@ -212,15 +214,15 @@ final class _SearchDeclarations {
   final tags = MultiChoiceField(
     id: 'tags',
     label: _label('Tags (ANY)'),
-    positiveMode: PositiveMatchMode.any,
+    defaultPositiveMode: PositiveMatchMode.any,
     allowExclusion: true,
     options: _tagOptions(),
-    defaultValue: MultiChoiceValue(included: ['staff']),
+    defaultValue: MultiChoiceValue(positiveMode: PositiveMatchMode.any, included: ['staff']),
   );
   final allTags = MultiChoiceField(
     id: 'tagsAll',
     label: _label('Tags (ALL)'),
-    positiveMode: PositiveMatchMode.all,
+    defaultPositiveMode: PositiveMatchMode.all,
     allowExclusion: true,
     options: _tagOptions(),
   );
@@ -229,6 +231,7 @@ final class _SearchDeclarations {
     label: _label('Publication years'),
     min: 1900,
     max: 2100,
+    integerOnly: true,
     defaultValue: RangeValue(min: 2020, max: 2026),
   );
   late final SourceSearchSchema schema = SourceSearchSchema(
@@ -273,7 +276,7 @@ List<ChoiceOption> _tagOptions() => [
   ChoiceOption.local(id: 'experimental', label: _label('Experimental')),
 ];
 
-bool _matchesTags(List<String> actual, MultiChoiceValue selected, PositiveMatchMode mode) {
+bool _matchesTags(List<String> actual, MultiChoiceValue selected) {
   for (final id in selected.excluded) {
     if (actual.contains(id)) {
       return false;
@@ -284,14 +287,14 @@ bool _matchesTags(List<String> actual, MultiChoiceValue selected, PositiveMatchM
   }
   for (final id in selected.included) {
     final matches = actual.contains(id);
-    if (mode == PositiveMatchMode.any && matches) {
+    if (selected.positiveMode == PositiveMatchMode.any && matches) {
       return true;
     }
-    if (mode == PositiveMatchMode.all && !matches) {
+    if (selected.positiveMode == PositiveMatchMode.all && !matches) {
       return false;
     }
   }
-  return mode == PositiveMatchMode.all;
+  return selected.positiveMode == PositiveMatchMode.all;
 }
 
 String _tagParameter(String id) => switch (id) {

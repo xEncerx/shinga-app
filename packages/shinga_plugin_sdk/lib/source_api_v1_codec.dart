@@ -363,14 +363,38 @@ const int _maxAlternativeNames = SourceApiV1Limits.maxAlternativeNames;
 const int _maxAuthors = SourceApiV1Limits.maxAuthors;
 const int _maxContinuationBytes = SourceApiV1Limits.maxContinuationBytes;
 
+const _selectionShapes = <String, Set<String>>{
+  'text': {'kind', 'value'},
+  'number': {'kind', 'value'},
+  'boolean': {'kind', 'value'},
+  'singleChoice': {'kind', 'optionId'},
+  'multiChoice': {'kind', 'positiveMode', 'included', 'excluded'},
+  'range': {'kind', 'min', 'max'},
+};
+const _fieldShapes = <String, Set<String>>{
+  'text': {'id', 'label', 'kind', 'defaultValue'},
+  'boolean': {'id', 'label', 'kind', 'defaultValue'},
+  'number': {'id', 'label', 'kind', 'min', 'max', 'integerOnly', 'defaultValue'},
+  'range': {'id', 'label', 'kind', 'min', 'max', 'integerOnly', 'defaultValue'},
+  'singleChoice': {'id', 'label', 'kind', 'options', 'defaultValue'},
+  'multiChoice': {
+    'id',
+    'label',
+    'kind',
+    'options',
+    'defaultPositiveMode',
+    'positiveModes',
+    'allowExclusion',
+    'defaultValue',
+  },
+};
+final Set<String> _selectionIngressKeys = _selectionShapes.values.expand((keys) => keys).toSet();
+final Set<String> _fieldIngressKeys = _fieldShapes.values.expand((keys) => keys).toSet();
+
 Object? _expectNull(Object? value) {
   if (value != null) throw const SourceApiV1CodecException('params.must_be_null');
   return null;
 }
-
-/// Matches structural positions only: local IDs never acquire transport meaning.
-
-/// Supplies preallocation ceilings only at exact method/direction wire paths.
 
 num _searchNumericJson(Object? value, String code) {
   if (value is! num || !SourceApiV1Validation.isSearchNumber(value)) {
@@ -393,9 +417,9 @@ String _canonicalId(CanonicalOptionReference value) => switch (value) {
   TypeOptionReference() => value.value.id,
 };
 
-void _checkJsonBounds(Object? value, num? min, num? max) {
+void _checkJsonBounds(Object? value, num? min, num? max, bool integerOnly) {
   final number = _searchNumericJson(value, 'number.invalid');
-  if (!SourceApiV1Validation.isWithinBounds(number, min, max)) {
+  if (!SourceApiV1Validation.isWithinBounds(number, min, max, integerOnly: integerOnly)) {
     throw const SourceApiV1CodecException('default.bounds.invalid');
   }
 }
@@ -417,10 +441,11 @@ SearchValue _decodeSearchValue(Object? value) {
     'boolean' => BooleanValue(map['value']! as bool),
     'singleChoice' => SingleChoiceValue(map['optionId']! as String),
     'multiChoice' => MultiChoiceValue(
+      positiveMode: _decodePositiveMode(map['positiveMode']),
       included: [for (final id in map['included']! as List<Object?>) id! as String],
       excluded: [for (final id in map['excluded']! as List<Object?>) id! as String],
     ),
-    'range' => RangeValue(min: map['min']! as num, max: map['max']! as num),
+    'range' => RangeValue(min: map['min'] as num?, max: map['max'] as num?),
     _ => throw const SourceApiV1CodecException('value.kind.unknown'),
   };
 }
@@ -446,17 +471,18 @@ void _writeSearchValue(_JsonObjectOutput result, SearchValue value) {
         ..addScalar('kind', 'singleChoice')
         ..addScalar('optionId', value.optionId);
     case MultiChoiceValue():
-      result.addScalar('kind', 'multiChoice');
+      result
+        ..addScalar('kind', 'multiChoice')
+        ..addScalar('positiveMode', value.positiveMode.id);
       final included = result.addList('included');
       final excluded = result.addList('excluded');
       for (final pair in [(value.included, included), (value.excluded, excluded)]) {
         pair.$1.forEach(pair.$2.addScalar);
       }
     case RangeValue():
-      result
-        ..addScalar('kind', 'range')
-        ..addScalar('min', value.min)
-        ..addScalar('max', value.max);
+      result.addScalar('kind', 'range');
+      if (value.min != null) result.addScalar('min', value.min);
+      if (value.max != null) result.addScalar('max', value.max);
   }
 }
 
@@ -480,16 +506,22 @@ void _writeSearchField(_JsonObjectOutput result, SearchField field) {
     case NumberField():
       min = field.min;
       max = field.max;
+      if (field.integerOnly) result.addScalar('integerOnly', true);
     case RangeField():
       min = field.min;
       max = field.max;
+      if (field.integerOnly) result.addScalar('integerOnly', true);
     case SingleChoiceField():
       options = field.options;
     case MultiChoiceField():
       options = field.options;
       result
-        ..addScalar('positiveMode', field.positiveMode.id)
+        ..addScalar('defaultPositiveMode', field.defaultPositiveMode.id)
         ..addScalar('allowExclusion', field.allowExclusion);
+      final modes = result.addList('positiveModes');
+      for (final mode in field.positiveModes) {
+        modes.addScalar(mode.id);
+      }
     case TextField() || BooleanField():
       break;
   }
@@ -543,6 +575,7 @@ SearchField _decodeSearchField(Object? value) {
       label: label,
       min: map['min'] as num?,
       max: map['max'] as num?,
+      integerOnly: map['integerOnly'] == true,
       defaultValue: defaultValue as NumberValue?,
     ),
     'boolean' => BooleanField(id: id, label: label, defaultValue: defaultValue as BooleanValue?),
@@ -556,7 +589,10 @@ SearchField _decodeSearchField(Object? value) {
       id: id,
       label: label,
       options: [for (final option in map['options']! as List<Object?>) _decodeChoiceOption(option)],
-      positiveMode: _decodePositiveMode(map['positiveMode']),
+      defaultPositiveMode: _decodePositiveMode(map['defaultPositiveMode']),
+      positiveModes: [
+        for (final mode in map['positiveModes']! as List<Object?>) _decodePositiveMode(mode),
+      ],
       allowExclusion: map['allowExclusion'] == true,
       defaultValue: defaultValue as MultiChoiceValue?,
     ),
@@ -565,6 +601,7 @@ SearchField _decodeSearchField(Object? value) {
       label: label,
       min: map['min'] as num?,
       max: map['max'] as num?,
+      integerOnly: map['integerOnly'] == true,
       defaultValue: defaultValue as RangeValue?,
     ),
     _ => throw const SourceApiV1CodecException('field.kind.unknown'),
@@ -1419,16 +1456,11 @@ final class _SourceValueReader {
   }
 
   void _selection(_JsonObjectOutput out, Object? raw) {
-    final map = _dynamicMap(raw, 3, 'value');
+    final map = _dynamicMap(raw, _selectionIngressKeys.length, 'value');
     final kind = _string(map['kind'], 'value.kind');
-    final keys = switch (kind) {
-      'text' || 'number' || 'boolean' => const {'kind', 'value'},
-      'singleChoice' => const {'kind', 'optionId'},
-      'multiChoice' => const {'kind', 'included', 'excluded'},
-      'range' => const {'kind', 'min', 'max'},
-      _ => throw const SourceApiV1CodecException('value.kind.unknown'),
-    };
-    _keys(map, keys, keys, 'value');
+    final keys = _selectionShapes[kind];
+    if (keys == null) throw const SourceApiV1CodecException('value.kind.unknown');
+    _keys(map, keys, kind == 'range' ? const {'kind'} : keys, 'value');
     _countMap(map, out._depth);
     _scalar(out, 'kind', map['kind'], kind);
     switch (kind) {
@@ -1451,6 +1483,12 @@ final class _SourceValueReader {
           _id(_string(map['optionId'], 'option.id'), 'option.id'),
         );
       case 'multiChoice':
+        _scalar(
+          out,
+          'positiveMode',
+          map['positiveMode'],
+          _decodePositiveMode(map['positiveMode']).id,
+        );
         final (included, inLength) = _array(
           map['included'],
           SourceApiV1Limits.maxChoiceSelections,
@@ -1482,18 +1520,29 @@ final class _SourceValueReader {
           _length(pair.$1.length, pair.$3);
         }
       case 'range':
-        final min = _searchNumericJson(map['min'], 'range.min');
-        final max = _searchNumericJson(map['max'], 'range.max');
+        final min = map['min'] == null ? null : _searchNumericJson(map['min'], 'range.min');
+        final max = map['max'] == null ? null : _searchNumericJson(map['max'], 'range.max');
+        if (min == null && max == null) {
+          throw const SourceApiV1CodecException('range.empty');
+        }
         if (!SourceApiV1Validation.areOrderedBounds(min, max)) {
           throw const SourceApiV1CodecException('range.order.invalid');
         }
-        _scalar(out, 'min', map['min'], min);
-        _scalar(out, 'max', map['max'], max);
+        for (final key in const ['min', 'max']) {
+          if (map.containsKey(key)) {
+            if (map[key] == null) {
+              _rawScalar(null);
+            } else {
+              _scalar(out, key, map[key], map[key]);
+            }
+          }
+        }
     }
     _finishMap(raw, map);
   }
 
   void _keys(Map<String, Object?> map, Set<String> allowed, Set<String> required, String code) {
+    if (map.length > allowed.length) throw SourceApiV1CodecException('$code.fields.invalid');
     for (final key in map.keys) {
       if (!allowed.contains(key)) throw SourceApiV1CodecException('$code.fields.invalid');
     }
@@ -1601,26 +1650,20 @@ final class _SourceValueReader {
   }
 
   String _field(_JsonObjectOutput out, Object? raw) {
-    final map = _dynamicMap(raw, 9, 'field');
+    final map = _dynamicMap(raw, _fieldIngressKeys.length, 'field');
     final kind = _string(map['kind'], 'field.kind');
-    final allowed = switch (kind) {
-      'text' || 'boolean' => const {'id', 'label', 'kind', 'defaultValue'},
-      'number' || 'range' => const {'id', 'label', 'kind', 'min', 'max', 'defaultValue'},
-      'singleChoice' => const {'id', 'label', 'kind', 'options', 'defaultValue'},
+    final allowed = _fieldShapes[kind];
+    if (allowed == null) throw const SourceApiV1CodecException('field.kind.unknown');
+    final required = switch (kind) {
+      'singleChoice' => const {'id', 'label', 'kind', 'options'},
       'multiChoice' => const {
         'id',
         'label',
         'kind',
         'options',
-        'positiveMode',
-        'allowExclusion',
-        'defaultValue',
+        'defaultPositiveMode',
+        'positiveModes',
       },
-      _ => throw const SourceApiV1CodecException('field.kind.unknown'),
-    };
-    final required = switch (kind) {
-      'singleChoice' => const {'id', 'label', 'kind', 'options'},
-      'multiChoice' => const {'id', 'label', 'kind', 'options', 'positiveMode'},
       _ => const {'id', 'label', 'kind'},
     };
     _keys(map, allowed, required, 'field');
@@ -1629,15 +1672,23 @@ final class _SourceValueReader {
     _scalar(out, 'id', map['id'], id);
     _localized(out, 'label', map['label']);
     _scalar(out, 'kind', map['kind'], kind);
+    final integerOnly = map['integerOnly'] == true;
+    if (map.containsKey('integerOnly')) {
+      if (map['integerOnly'] is! bool) {
+        throw const SourceApiV1CodecException('field.integerOnly.invalid');
+      }
+      _scalar(out, 'integerOnly', map['integerOnly'], integerOnly);
+    }
     final min = map['min'] == null ? null : _searchNumericJson(map['min'], 'field.min');
     final max = map['max'] == null ? null : _searchNumericJson(map['max'], 'field.max');
-    if (!SourceApiV1Validation.areOrderedBounds(min, max)) {
+    if (!SourceApiV1Validation.areOrderedBounds(min, max, integerOnly: integerOnly)) {
       throw const SourceApiV1CodecException('field.bounds.invalid');
     }
     for (final key in const ['min', 'max']) {
       if (map.containsKey(key)) _scalar(out, key, map[key], map[key]);
     }
     final optionIds = <String>{};
+    final modeIds = kind == 'multiChoice' ? <String>{} : const <String>{};
     if (kind == 'singleChoice' || kind == 'multiChoice') {
       final options = out.addList('options');
       final (values, length) = _array(
@@ -1696,10 +1747,22 @@ final class _SourceValueReader {
     if (kind == 'multiChoice') {
       _scalar(
         out,
-        'positiveMode',
-        map['positiveMode'],
-        _decodePositiveMode(map['positiveMode']).id,
+        'defaultPositiveMode',
+        map['defaultPositiveMode'],
+        _decodePositiveMode(map['defaultPositiveMode']).id,
       );
+      final modes = out.addList('positiveModes');
+      final (rawModes, modeCount) = _array(map['positiveModes'], 2, 'positiveModes', modes._depth);
+      for (var index = 0; index < modeCount; index++) {
+        final source = rawModes[index];
+        final mode = _decodePositiveMode(source).id;
+        if (!modeIds.add(mode)) throw const SourceApiV1CodecException('positiveModes.duplicate');
+        _item(modes, source, mode);
+      }
+      _length(rawModes.length, modeCount);
+      if (!modeIds.contains(map['defaultPositiveMode'])) {
+        throw const SourceApiV1CodecException('positiveModes.default.unsupported');
+      }
       if (map.containsKey('allowExclusion')) {
         if (map['allowExclusion'] is! bool) {
           throw const SourceApiV1CodecException('field.exclusion.invalid');
@@ -1712,15 +1775,21 @@ final class _SourceValueReader {
       _selection(target, map['defaultValue']);
       final selected = target.value;
       if (selected['kind'] != kind) throw const SourceApiV1CodecException('default.type.invalid');
-      if (kind == 'number') _checkJsonBounds(selected['value'], min, max);
+      if (kind == 'number') _checkJsonBounds(selected['value'], min, max, integerOnly);
       if (kind == 'range') {
-        _checkJsonBounds(selected['min'], min, max);
-        _checkJsonBounds(selected['max'], min, max);
+        if (selected['min'] != null) _checkJsonBounds(selected['min'], min, max, integerOnly);
+        if (selected['max'] != null) _checkJsonBounds(selected['max'], min, max, integerOnly);
       }
       if (kind == 'singleChoice' && !optionIds.contains(selected['optionId'])) {
         throw const SourceApiV1CodecException('default.option.unknown');
       }
       if (kind == 'multiChoice') {
+        if (selected['positiveMode'] != map['defaultPositiveMode']) {
+          throw const SourceApiV1CodecException('default.positiveMode.inconsistent');
+        }
+        if (!modeIds.contains(selected['positiveMode'])) {
+          throw const SourceApiV1CodecException('default.positiveMode.unsupported');
+        }
         final excluded = selected['excluded']! as List<Object?>;
         if (map['allowExclusion'] != true && excluded.isNotEmpty) {
           throw const SourceApiV1CodecException('default.exclusion.disabled');

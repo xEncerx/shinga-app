@@ -121,6 +121,7 @@ Future<void> main(List<String> arguments) async {
     ..writeln("const String apiV1DispatcherFunction = '__shingaDispatch';")
     ..writeln()
     ..writeln('const Map<String, String> apiV1SdkSources = {');
+  final closedAbstractSdkTypes = <String>{};
   final entries = sources.entries.toList()..sort((left, right) => left.key.compareTo(right.key));
   for (final entry in entries) {
     if (entry.key != contractUri && !entry.value.existsSync()) {
@@ -149,6 +150,7 @@ Future<void> main(List<String> arguments) async {
     if (entry.key == 'package:shinga_plugin_sdk/src/source_api_v1_limits.dart') {
       source = _delegateUtf8Counter(source);
     }
+    source = _explicitAbstractSealedClasses(source, closedAbstractSdkTypes);
     // Use the same executable, language version and analysis options as the
     // later repository formatter. Whitespace-only input formatting cannot
     // invalidate embedded sources, while substantive edits still must regenerate.
@@ -160,6 +162,14 @@ Future<void> main(List<String> arguments) async {
   output
     ..writeln('  apiV1DispatcherUri:')
     ..writeln('      ${_dartString(dispatcher)},')
+    ..writeln('};')
+    ..writeln();
+  // Preserve native closure at author admission when D4rt needs an explicit
+  // abstract modifier. Derive this boundary from the same declarations rewritten.
+  final closedNames = closedAbstractSdkTypes.toList()..sort();
+  output
+    ..writeln('const Set<String> apiV1ClosedAbstractSdkTypes = {')
+    ..writeln(closedNames.map((name) => '  ${_dartString(name)},').join('\n'))
     ..writeln('};');
 
   final generated = await _formatSource(target, output.toString());
@@ -232,6 +242,25 @@ ${_dispatcherCases(methods)}
   }
 }
 ''';
+
+// D4rt does not infer abstractness from Dart's sealed modifier. Record each
+// adapted native sealed base so the profile preserves its closed author boundary.
+String _explicitAbstractSealedClasses(String source, Set<String> closedTypes) {
+  var adapted = source;
+  final unit = parseString(content: source, featureSet: FeatureSet.latestLanguageVersion()).unit;
+  for (final owner in unit.declarations.whereType<ClassDeclaration>().toList().reversed) {
+    final sealed = owner.sealedKeyword;
+    if (sealed != null &&
+        owner.body.members.whereType<MethodDeclaration>().any(
+          (method) => method.body is EmptyFunctionBody,
+        )) {
+      final name = owner.namePart.typeName.lexeme;
+      if (!name.startsWith('_')) closedTypes.add(name);
+      adapted = adapted.replaceRange(sealed.offset, sealed.end, 'abstract');
+    }
+  }
+  return adapted;
+}
 
 String _delegateUtf8Counter(String source) {
   final unit = parseString(content: source, featureSet: FeatureSet.latestLanguageVersion()).unit;

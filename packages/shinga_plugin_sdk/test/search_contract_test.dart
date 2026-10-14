@@ -4,6 +4,260 @@ import 'package:shinga_plugin_sdk/source_api_v1_codec.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('integer domains and unilateral ranges preserve native and raw selection semantics', () {
+    final integer = RangeField(id: 'r', label: _label, min: 0, max: 10, integerOnly: true);
+    final number = NumberField(id: 'n', label: _label, min: 0, max: 10, integerOnly: true);
+    for (final selected in [
+      RangeValue(min: 0.0),
+      RangeValue(max: 10.0),
+      RangeValue(min: 0, max: 10),
+    ]) {
+      SearchSchemaValidator.validateValue(integer, selected);
+      final wire = SourceApiV1Codec.encodeSearchRequest(
+        SourceSearchRequest(values: {'r': selected}),
+      );
+      final decoded = SourceApiV1Codec.decodeSearchRequest(wire).values['r']! as RangeValue;
+      expect([decoded.min, decoded.max], [selected.min, selected.max]);
+      final entry = (wire['values']! as Map)['r']! as Map;
+      expect(entry.containsKey('min'), selected.min != null);
+      expect(entry.containsKey('max'), selected.max != null);
+    }
+    expect(integer.read(SourceSearchRequest()), isNull);
+    SearchSchemaValidator.validateValue(number, NumberValue(0.0));
+    for (final selected in [RangeValue(min: 0.5), RangeValue(max: 11), RangeValue(min: -1)]) {
+      expect(
+        () => SearchSchemaValidator.validateValue(integer, selected),
+        throwsA(isA<SearchSelectionException>()),
+      );
+    }
+    expect(
+      () => SearchSchemaValidator.validateValue(number, NumberValue(0.5)),
+      throwsA(isA<SearchSelectionException>()),
+    );
+    for (final bound in [0.5, double.nan, double.infinity, 9007199254740992.0]) {
+      expect(
+        () => RangeField(id: 'r', label: _label, min: bound, integerOnly: true),
+        throwsArgumentError,
+      );
+      expect(
+        () => NumberField(id: 'n', label: _label, max: bound, integerOnly: true),
+        throwsArgumentError,
+      );
+      expect(
+        () => SourceApiV1Codec.decodeSearchSchema(
+          _rawSchema([
+            {
+              'id': 'r',
+              'label': {'en': 'R'},
+              'kind': 'range',
+              'integerOnly': true,
+              'min': bound,
+            },
+          ]),
+        ),
+        throwsA(isA<SourceApiV1CodecException>()),
+      );
+    }
+    for (final field in [
+      {
+        'id': 'r',
+        'label': {'en': 'R'},
+        'kind': 'range',
+        'integerOnly': true,
+        'defaultValue': {'kind': 'range', 'max': 0.5},
+      },
+      {
+        'id': 'n',
+        'label': {'en': 'N'},
+        'kind': 'number',
+        'integerOnly': true,
+        'defaultValue': {'kind': 'number', 'value': 0.5},
+      },
+    ]) {
+      expect(
+        () => SourceApiV1Codec.decodeSearchSchema(_rawSchema([field])),
+        throwsA(isA<SourceApiV1CodecException>()),
+      );
+    }
+    expect(RangeValue.new, throwsArgumentError);
+    final fractional = RangeField(id: 'r', label: _label, min: 0, max: 10);
+    SearchSchemaValidator.validateValue(fractional, RangeValue(min: 1.5));
+    SearchSchemaValidator.validateValue(NumberField(id: 'n', label: _label), NumberValue(1.5));
+    final normalized = SourceApiV1Codec.canonicalizeMethodParams('search', {
+      'values': {
+        'r': {'kind': 'range', 'min': null, 'max': 0.0},
+      },
+    });
+    expect(normalized, {
+      'values': {
+        'r': {'kind': 'range', 'max': 0.0},
+      },
+    });
+    for (final range in [
+      {'kind': 'range'},
+      {'kind': 'range', 'min': null, 'max': null},
+      {'kind': 'range', 'min': 2, 'max': 1},
+      {'kind': 'range', 'min': double.nan},
+      {'kind': 'range', 'max': double.infinity},
+      {'kind': 'range', 'min': 9007199254740992.0},
+    ]) {
+      expect(
+        () => SourceApiV1Codec.decodeSearchRequest({
+          'values': {'r': range},
+        }),
+        throwsA(isA<SourceApiV1CodecException>()),
+      );
+    }
+  });
+
+  test('declared matching defaults must agree while supported active modes may differ', () {
+    final options = [ChoiceOption.local(id: 'a', label: _label)];
+    final selected = MultiChoiceValue(positiveMode: PositiveMatchMode.any, included: ['a']);
+    expect(
+      () => MultiChoiceField(
+        id: 'm',
+        label: _label,
+        options: options,
+        defaultPositiveMode: PositiveMatchMode.all,
+        positiveModes: [PositiveMatchMode.all, PositiveMatchMode.any],
+        defaultValue: selected,
+      ),
+      throwsArgumentError,
+    );
+    final field = MultiChoiceField(
+      id: 'm',
+      label: _label,
+      options: options,
+      defaultPositiveMode: PositiveMatchMode.all,
+      positiveModes: [PositiveMatchMode.all, PositiveMatchMode.any],
+      defaultValue: MultiChoiceValue(positiveMode: PositiveMatchMode.all, included: ['a']),
+    );
+    expect(field.read(SourceSearchRequest()), isNull);
+    expect(
+      field.read(SourceSearchRequest(values: {'m': selected}))!.positiveMode,
+      PositiveMatchMode.any,
+    );
+    final conflicting = {
+      'id': 'm',
+      'label': {'en': 'M'},
+      'kind': 'multiChoice',
+      'options': [
+        {
+          'id': 'a',
+          'label': {'en': 'A'},
+        },
+      ],
+      'defaultPositiveMode': 'all',
+      'positiveModes': ['all', 'any'],
+      'defaultValue': {
+        'kind': 'multiChoice',
+        'positiveMode': 'any',
+        'included': ['a'],
+        'excluded': <String>[],
+      },
+    };
+    expect(
+      () => SourceApiV1Codec.decodeSearchSchema(_rawSchema([conflicting])),
+      throwsA(isA<SourceApiV1CodecException>()),
+    );
+  });
+  test('selection owns explicit matching; declarations only initialize and constrain', () {
+    final label = _label;
+    final modes = [PositiveMatchMode.all, PositiveMatchMode.any];
+    final field = MultiChoiceField(
+      id: 'tags',
+      label: label,
+      options: [ChoiceOption.local(id: 'a', label: label)],
+      defaultPositiveMode: PositiveMatchMode.all,
+      positiveModes: modes,
+      allowExclusion: true,
+    );
+    modes.clear();
+    final selected = MultiChoiceValue(positiveMode: PositiveMatchMode.any, included: ['a']);
+    final request = SourceSearchRequest(values: {'tags': selected});
+    expect(field.read(request)!.positiveMode, PositiveMatchMode.any);
+    expect(field.read(SourceSearchRequest()), isNull);
+    expect(field.positiveModes, [PositiveMatchMode.all, PositiveMatchMode.any]);
+    final wire = SourceApiV1Codec.encodeSearchRequest(request);
+    expect((wire['values']! as Map)['tags'], {
+      'kind': 'multiChoice',
+      'positiveMode': 'any',
+      'included': ['a'],
+      'excluded': <String>[],
+    });
+    expect(
+      (SourceApiV1Codec.decodeSearchRequest(wire).values['tags']! as MultiChoiceValue).positiveMode,
+      PositiveMatchMode.any,
+    );
+    final fixed = MultiChoiceField(
+      id: 'fixed',
+      label: label,
+      options: field.options,
+      defaultPositiveMode: PositiveMatchMode.all,
+    );
+    expect(
+      () => SearchSchemaValidator.validateValue(fixed, selected),
+      throwsA(
+        isA<SearchSelectionException>().having(
+          (error) => error.reason,
+          'mode',
+          SearchSelectionReason.unsupportedPositiveMode,
+        ),
+      ),
+    );
+    expect(
+      () => MultiChoiceField(
+        id: 'bad',
+        label: label,
+        options: field.options,
+        defaultPositiveMode: PositiveMatchMode.all,
+        positiveModes: [PositiveMatchMode.any],
+      ),
+      throwsArgumentError,
+    );
+    expect(
+      () => MultiChoiceField(
+        id: 'bad',
+        label: label,
+        options: field.options,
+        defaultPositiveMode: PositiveMatchMode.all,
+        defaultValue: selected,
+      ),
+      throwsArgumentError,
+    );
+    final schema = SourceSearchSchema(
+      sections: [
+        SearchSection(id: 's', label: label, kind: SearchSectionKind.basic, fields: [field]),
+      ],
+    );
+    final decoded = SourceApiV1Codec.decodeSearchSchema(
+      SourceApiV1Codec.encodeSearchSchema(schema),
+    );
+    final decodedField = decoded.sections.single.fields.single as MultiChoiceField;
+    expect(decodedField.defaultPositiveMode, PositiveMatchMode.all);
+    expect(decodedField.positiveModes, field.positiveModes);
+    expect(
+      () => SourceApiV1Codec.decodeSearchRequest({
+        'values': {
+          'tags': {
+            'kind': 'multiChoice',
+            'positiveMode': 'future',
+            'included': <String>[],
+            'excluded': <String>[],
+          },
+        },
+      }),
+      throwsA(isA<SourceApiV1CodecException>()),
+    );
+    expect(
+      () => SourceApiV1Codec.decodeSearchRequest({
+        'values': {
+          'tags': {'kind': 'multiChoice', 'included': <String>[], 'excluded': <String>[]},
+        },
+      }),
+      throwsA(isA<SourceApiV1CodecException>()),
+    );
+  });
   test('query-only never inherits valid local defaults or a sort', () {
     final schema = _schema();
     final request = SourceSearchRequest(query: 'title');
@@ -60,7 +314,7 @@ void main() {
       (
         SourceSearchRequest(
           values: {
-            'multi': MultiChoiceValue(included: ['missing']),
+            'multi': MultiChoiceValue(positiveMode: PositiveMatchMode.all, included: ['missing']),
           },
         ),
         SearchSelectionReason.unknownOption,
@@ -71,7 +325,7 @@ void main() {
       (
         SourceSearchRequest(
           values: {
-            'multi': MultiChoiceValue(excluded: ['a']),
+            'multi': MultiChoiceValue(positiveMode: PositiveMatchMode.all, excluded: ['a']),
           },
         ),
         SearchSelectionReason.exclusionDisabled,
@@ -129,7 +383,7 @@ void main() {
       SourceSearchRequest(
         values: {
           'single': SingleChoiceValue('b'),
-          'multi': MultiChoiceValue(),
+          'multi': MultiChoiceValue(positiveMode: PositiveMatchMode.all),
           'range': RangeValue(min: 0, max: 10),
         },
         sort: SourceSortSelection(id: 'local', direction: SourceSortDirection.ascending),
@@ -161,8 +415,8 @@ void main() {
         id: 'm',
         label: _label,
         options: options,
-        positiveMode: PositiveMatchMode.any,
-        defaultValue: MultiChoiceValue(excluded: ['a']),
+        defaultPositiveMode: PositiveMatchMode.any,
+        defaultValue: MultiChoiceValue(positiveMode: PositiveMatchMode.any, excluded: ['a']),
       ),
       throwsArgumentError,
     );
@@ -170,9 +424,9 @@ void main() {
       id: 'm',
       label: _label,
       options: options,
-      positiveMode: PositiveMatchMode.any,
+      defaultPositiveMode: PositiveMatchMode.any,
       allowExclusion: true,
-      defaultValue: MultiChoiceValue(excluded: ['a']),
+      defaultValue: MultiChoiceValue(positiveMode: PositiveMatchMode.any, excluded: ['a']),
     );
     expect(field.defaultValue!.excluded, ['a']);
     for (final defaultValue in [
@@ -199,9 +453,9 @@ void main() {
 
   test('choice sets reject duplicates, intersections and unsafe closed endpoints', () {
     for (final make in <void Function()>[
-      () => MultiChoiceValue(included: ['a', 'a']),
-      () => MultiChoiceValue(excluded: ['a', 'a']),
-      () => MultiChoiceValue(included: ['a'], excluded: ['a']),
+      () => MultiChoiceValue(positiveMode: PositiveMatchMode.any, included: ['a', 'a']),
+      () => MultiChoiceValue(positiveMode: PositiveMatchMode.any, excluded: ['a', 'a']),
+      () => MultiChoiceValue(positiveMode: PositiveMatchMode.any, included: ['a'], excluded: ['a']),
       () => RangeValue(min: 2, max: 1),
       () => RangeValue(min: double.negativeInfinity, max: 1),
       () => RangeValue(min: 0, max: double.nan),
@@ -466,9 +720,10 @@ void main() {
       label: _label,
       options: options,
       allowExclusion: true,
-      positiveMode: PositiveMatchMode.any,
+      defaultPositiveMode: PositiveMatchMode.any,
     );
     final value = MultiChoiceValue(
+      positiveMode: PositiveMatchMode.any,
       included: [for (var i = 0; i < 500; i++) 'o$i'],
       excluded: [for (var i = 500; i < 1000; i++) 'o$i'],
     );
@@ -476,11 +731,20 @@ void main() {
     expect(
       SourceApiV1Codec.encodeSearchRequest(SourceSearchRequest(values: {'m': value}))['values'],
       {
-        'm': {'kind': 'multiChoice', 'included': value.included, 'excluded': value.excluded},
+        'm': {
+          'kind': 'multiChoice',
+          'positiveMode': 'any',
+          'included': value.included,
+          'excluded': value.excluded,
+        },
       },
     );
     expect(
-      () => MultiChoiceValue(included: value.included, excluded: [...value.excluded, 'extra']),
+      () => MultiChoiceValue(
+        positiveMode: PositiveMatchMode.any,
+        included: value.included,
+        excluded: [...value.excluded, 'extra'],
+      ),
       throwsArgumentError,
     );
     expect(
@@ -549,6 +813,7 @@ void main() {
           'values': {
             'm': {
               'kind': 'multiChoice',
+              'positiveMode': 'any',
               'included': [for (var i = 0; i < 128; i++) 'o$i'],
               'excluded': excluded,
             },
@@ -573,12 +838,16 @@ void main() {
     ];
     final included = ['a'];
     final excluded = ['b'];
-    final value = MultiChoiceValue(included: included, excluded: excluded);
+    final value = MultiChoiceValue(
+      positiveMode: PositiveMatchMode.all,
+      included: included,
+      excluded: excluded,
+    );
     final multi = MultiChoiceField(
       id: 'multi',
       label: _label,
       options: options,
-      positiveMode: PositiveMatchMode.all,
+      defaultPositiveMode: PositiveMatchMode.all,
       allowExclusion: true,
     );
     final fields = <SearchField>[multi, TextField(id: 'text', label: _label)];
@@ -651,7 +920,7 @@ void main() {
       id: 'm',
       label: _label,
       options: [ChoiceOption.local(id: 'a', label: _label)],
-      positiveMode: PositiveMatchMode.any,
+      defaultPositiveMode: PositiveMatchMode.any,
     );
     final range = RangeField(id: 'r', label: _label, min: 0, max: 1);
     final request = SourceSearchRequest(
@@ -660,7 +929,7 @@ void main() {
         number.id: NumberValue(0),
         boolean.id: const BooleanValue(false),
         single.id: SingleChoiceValue('a'),
-        multi.id: MultiChoiceValue(included: ['a']),
+        multi.id: MultiChoiceValue(positiveMode: PositiveMatchMode.any, included: ['a']),
         range.id: RangeValue(min: 0, max: 1),
       },
     );
@@ -716,7 +985,11 @@ void main() {
       () => SourceSearchSchema(sorts: sorts),
       () => SingleChoiceField(id: 's', label: _label, options: options),
       () => SortDefinition(id: 's', label: _label, directions: directions),
-      () => MultiChoiceValue(included: included, excluded: excluded),
+      () => MultiChoiceValue(
+        positiveMode: PositiveMatchMode.any,
+        included: included,
+        excluded: excluded,
+      ),
     ]) {
       expect(make, throwsArgumentError);
     }
@@ -730,7 +1003,10 @@ void main() {
       excluded.reads,
     ], everyElement(0));
     final growing = _GrowingTypedList<String>('a');
-    expect(() => MultiChoiceValue(included: growing), throwsArgumentError);
+    expect(
+      () => MultiChoiceValue(positiveMode: PositiveMatchMode.any, included: growing),
+      throwsArgumentError,
+    );
     expect(growing.reads, 1);
     expect(() => TextField(id: 'a' * 129, label: _label), throwsArgumentError);
     expect(TextField(id: 'é' * 64, label: _label).id, 'é' * 64);
@@ -791,7 +1067,12 @@ void main() {
     expect(
       () => SourceApiV1Codec.canonicalizeMethodParams('search', {
         'values': {
-          'm': {'kind': 'multiChoice', 'included': included, 'excluded': excluded},
+          'm': {
+            'kind': 'multiChoice',
+            'positiveMode': 'any',
+            'included': included,
+            'excluded': excluded,
+          },
         },
       }),
       throwsA(isA<SourceApiV1CodecException>()),
@@ -882,6 +1163,7 @@ void main() {
         'values': {
           'tags': {
             'kind': 'multiChoice',
+            'positiveMode': 'any',
             'included': included,
             'excluded': excluded,
           },
@@ -926,7 +1208,7 @@ SourceSearchSchema _schema() => SourceSearchSchema(
         id: 'multi',
         label: _label,
         options: [ChoiceOption.local(id: 'a', label: _label)],
-        positiveMode: PositiveMatchMode.all,
+        defaultPositiveMode: PositiveMatchMode.all,
       ),
       RangeField(
         id: 'range',

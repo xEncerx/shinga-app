@@ -10,6 +10,34 @@ import 'package:test/test.dart';
 
 void main() {
   test(
+    'one-sided years constrain only their selected endpoint and never inherit defaults',
+    () async {
+      final runtime = await _openExample();
+      for (final bound in [
+        {'min': 2020.0},
+        {'max': 2026.0},
+      ]) {
+        final response = await runtime.invoke('search', {
+          'values': {
+            'years': {'kind': 'range', ...bound},
+          },
+        });
+        expect(response.isSuccess, isTrue, reason: response.error?.code);
+        final cursor = (response.result! as Map)['nextContinuation']! as Map;
+        final parameters = Uri.parse(cursor['uri']! as String).queryParameters;
+        expect(parameters.keys, [
+          if (bound.containsKey('min')) 'year_from' else 'year_to',
+        ]);
+      }
+      final fractional = await runtime.invoke('search', {
+        'values': {
+          'years': {'kind': 'range', 'min': 2020.5},
+        },
+      });
+      expect(fractional.error?.code, 'source.invalid_request');
+    },
+  );
+  test(
     'inspected example applies all six selections, exclusion, sort and resumed continuation',
     () async {
       final runtime = await _openExample();
@@ -23,7 +51,7 @@ void main() {
         SearchSectionKind.advanced,
       ]);
       final tags = schema.sections.first.fields[2] as MultiChoiceField;
-      expect(tags.positiveMode, PositiveMatchMode.any);
+      expect(tags.defaultPositiveMode, PositiveMatchMode.any);
       expect((tags.options.first.canonical! as GenreOptionReference).value, TitleGenre.action);
       expect(tags.options[1].label!.resolve(LocaleTag.tryParse('en')!), 'Staff pick');
       final params = <String, Object?>{
@@ -35,6 +63,7 @@ void main() {
           'edition': {'kind': 'singleChoice', 'optionId': 'standard'},
           'tags': {
             'kind': 'multiChoice',
+            'positiveMode': 'any',
             'included': ['action-local', 'staff'],
             'excluded': ['experimental'],
           },
@@ -71,6 +100,7 @@ void main() {
       final values = Map<String, Object?>.of(params['values']! as Map<String, Object?>);
       values['tags'] = {
         'kind': 'multiChoice',
+        'positiveMode': 'any',
         'included': ['action-local', 'staff'],
         'excluded': <Object>[],
       };
@@ -125,6 +155,7 @@ void main() {
         'values': {
           'tags': {
             'kind': 'multiChoice',
+            'positiveMode': 'any',
             'included': ['action-local', 'experimental'],
             'excluded': <Object>[],
           },
@@ -154,6 +185,7 @@ void main() {
         'values': {
           'tags': {
             'kind': 'multiChoice',
+            'positiveMode': 'any',
             'included': <Object>[],
             'excluded': <Object>[],
           },
@@ -180,6 +212,7 @@ void main() {
       'values': {
         field: {
           'kind': 'multiChoice',
+          'positiveMode': field == 'tagsAll' ? 'all' : 'any',
           'included': ['action-local', 'experimental'],
           'excluded': excluded,
         },
@@ -193,6 +226,7 @@ void main() {
         'values': {
           'tagsAll': {
             'kind': 'multiChoice',
+            'positiveMode': 'all',
             'included': <String>[],
             'excluded': ['action-local'],
           },
@@ -224,6 +258,7 @@ void main() {
               ? {'kind': 'range', 'min': 2020, 'max': 2026}
               : {
                   'kind': 'multiChoice',
+                  'positiveMode': 'any',
                   'included': ['experimental'],
                   'excluded': ['staff'],
                 };
@@ -255,6 +290,7 @@ void main() {
             params['values'] = {
               id: {
                 'kind': 'multiChoice',
+                'positiveMode': 'any',
                 'included': ['experimental'],
                 'excluded': <String>[],
               },
@@ -345,6 +381,7 @@ void main() {
         'values': {
           'tags': {
             'kind': 'multiChoice',
+            'positiveMode': 'any',
             'included': ['staff'],
             'excluded': ['staff'],
           },

@@ -9,17 +9,17 @@
             {"id": "regular", "label": {"en": "Regular"}},
             {"id": "manga-local", "canonical": {"family": "type", "id": "manga"}}
           ], "defaultValue": {"kind": "singleChoice", "optionId": "regular"}},
-          {"id": "tags", "label": {"en": "Tags"}, "kind": "multiChoice", "positiveMode": "all", "allowExclusion": true, "options": [
+          {"id": "tags", "label": {"en": "Tags"}, "kind": "multiChoice", "defaultPositiveMode": "all", "positiveModes": ["all"], "allowExclusion": true, "options": [
             {"id": "action-local", "canonical": {"family": "genre", "id": "action"}},
             {"id": "color-local", "canonical": {"family": "category", "id": "full_color"}},
             {"id": "finished-local", "canonical": {"family": "status", "id": "finished"}},
             {"id": "staff", "label": {"en": "Staff"}}
-          ], "defaultValue": {"kind": "multiChoice", "included": ["staff"], "excluded": ["finished-local"]}}
+          ], "defaultValue": {"kind": "multiChoice", "positiveMode": "all", "included": ["staff"], "excluded": ["finished-local"]}}
         ]},
         {"id": "advanced", "label": {"en": "Advanced"}, "kind": "advanced", "fields": [
-          {"id": "chapters", "label": {"en": "Chapters"}, "kind": "number", "min": 0, "defaultValue": {"kind": "number", "value": 0}},
+          {"id": "chapters", "label": {"en": "Chapters"}, "kind": "number", "min": 0, "integerOnly": true, "defaultValue": {"kind": "number", "value": 0}},
           {"id": "completed", "label": {"en": "Completed"}, "kind": "boolean", "defaultValue": {"kind": "boolean", "value": false}},
-          {"id": "years", "label": {"en": "Years"}, "kind": "range", "max": 2100, "defaultValue": {"kind": "range", "min": 2020, "max": 2026}}
+          {"id": "years", "label": {"en": "Years"}, "kind": "range", "max": 2100, "integerOnly": true, "defaultValue": {"kind": "range", "min": 2020, "max": 2026}}
         ]}
       ],
       "sorts": [{"id": "updated-local", "label": {"en": "Updated"}, "directions": ["ascending", "descending"]}]
@@ -33,8 +33,8 @@
         "chapters": {"kind": "number", "value": 0},
         "completed": {"kind": "boolean", "value": false},
         "edition": {"kind": "singleChoice", "optionId": "regular"},
-        "tags": {"kind": "multiChoice", "included": ["action-local", "staff"], "excluded": ["finished-local"]},
-        "years": {"kind": "range", "min": 2020, "max": 2026}
+        "tags": {"kind": "multiChoice", "positiveMode": "all", "included": ["action-local", "staff"], "excluded": ["finished-local"]},
+        "years": {"kind": "range", "max": 2026}
       },
       "sort": {"id": "updated-local", "direction": "descending"},
       "continuation": {"page": 2}
