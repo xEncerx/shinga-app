@@ -369,7 +369,7 @@ final class SourceProvider extends SourceProviderBase {
     } on SourceHttpException catch (error) {
       invalidHeader = error.code;
     }
-    return SourceSearchResult(items: [SourceTitlePreview(id: SourceTitleId('fixture'), title: LocalizedText({LocaleTag.tryParse('en')!: '${data['title']} / $htmlTitle'}), cover: SourceCover(originalUrl: Uri.parse('http://images.example.net/cover.png')), status: TitleStatus.ongoing)], nextContinuation: {'cookies': json.headers['set-cookie']!.length, 'status': status.status, 'parallel': parallel.length, 'decodeFailure': decodeFailure, 'invalidMethod': invalidMethod, 'invalidInputs': invalidInputs, 'invalidHeader': invalidHeader, 'binaryBytes': binary.length, 'binaryFirst': binary.first, 'binaryImmutable': binaryImmutable});
+    return SourceSearchResult(items: [SourceTitlePreview(id: SourceTitleId('fixture'), title: LocalizedText({LocaleTag.tryParse('en')!: '${data['title']} / $htmlTitle'}), cover: SourceCover(originalUrl: Uri.parse('http://images.example.net/cover.png')), status: LocalizedText({LocaleTag.tryParse('en')!: 'Ongoing'}))], nextContinuation: {'cookies': json.headers['set-cookie']!.length, 'status': status.status, 'parallel': parallel.length, 'decodeFailure': decodeFailure, 'invalidMethod': invalidMethod, 'invalidInputs': invalidInputs, 'invalidHeader': invalidHeader, 'binaryBytes': binary.length, 'binaryFirst': binary.first, 'binaryImmutable': binaryImmutable});
   }
 }
 ''';

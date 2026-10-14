@@ -7,12 +7,12 @@
           {"id": "author", "label": {"en": "Author"}, "kind": "text", "defaultValue": {"kind": "text", "value": "Shinga"}},
           {"id": "edition", "label": {"en": "Edition"}, "kind": "singleChoice", "options": [
             {"id": "regular", "label": {"en": "Regular"}},
-            {"id": "manga-local", "canonical": {"family": "type", "id": "manga"}}
+            {"id": "manga-local", "label": {"en": "Manga"}}
           ], "defaultValue": {"kind": "singleChoice", "optionId": "regular"}},
           {"id": "tags", "label": {"en": "Tags"}, "kind": "multiChoice", "defaultPositiveMode": "all", "positiveModes": ["all"], "allowExclusion": true, "options": [
-            {"id": "action-local", "canonical": {"family": "genre", "id": "action"}},
-            {"id": "color-local", "canonical": {"family": "category", "id": "full_color"}},
-            {"id": "finished-local", "canonical": {"family": "status", "id": "finished"}},
+            {"id": "action-local", "label": {"en": "Action"}},
+            {"id": "color-local", "label": {"en": "Full color"}},
+            {"id": "finished-local", "label": {"en": "Finished"}},
             {"id": "staff", "label": {"en": "Staff"}}
           ], "defaultValue": {"kind": "multiChoice", "positiveMode": "all", "included": ["staff"], "excluded": ["finished-local"]}}
         ]},
@@ -45,7 +45,7 @@
           "id": "minimal-title",
           "title": {"en": "Minimal Title"},
           "cover": {"thumbnailUrl": "https://example.com/minimal.jpg"},
-          "status": "ongoing"
+          "status": {"en": "Ongoing"}
         }
       ],
       "nextContinuation": "cursor-3"
@@ -57,14 +57,14 @@
       "id": "minimal-title",
       "title": {"en": "Minimal Title"},
       "cover": {},
-      "status": "finished",
-      "type": "manga",
+      "status": {"en": "Finished"},
+      "type": {"en": "Manga"},
       "altNames": {"en": ["Minimal"]},
       "chapters": 1,
       "rating": 8.5,
       "releasedAt": "2024-01-01T00:00:00.000Z",
-      "genres": ["action"],
-      "categories": ["full_color"],
+      "genres": [{"en": "Action"}],
+      "categories": [{"en": "Full color"}],
       "authors": ["Shinga"],
       "description": {"en": "Fixture"}
     }

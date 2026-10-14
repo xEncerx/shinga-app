@@ -103,9 +103,6 @@ Future<void> main(List<String> arguments) async {
     'package:shinga_plugin_sdk/src/storage_operation.dart': File.fromUri(
       workspacePackages.uri.resolve('shinga_plugin_sdk/lib/src/storage_operation.dart'),
     ),
-    'package:shinga_plugin_sdk/src/taxonomy.dart': File.fromUri(
-      workspacePackages.uri.resolve('shinga_plugin_sdk/lib/src/taxonomy.dart'),
-    ),
   };
   final target = File.fromUri(packageRoot.uri.resolve('lib/src/generated/sdk_source.dart'));
   final dispatcher = await _formatSource(

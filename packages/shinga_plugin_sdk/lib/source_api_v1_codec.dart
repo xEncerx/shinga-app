@@ -3,7 +3,6 @@ import 'package:plugin_protocol/plugin_values.dart';
 import 'package:shinga_plugin_sdk/src/generated/source_provider_contract.dart';
 import 'package:shinga_plugin_sdk/src/source_api_v1_limits.dart';
 import 'package:shinga_plugin_sdk/src/source_models.dart';
-import 'package:shinga_plugin_sdk/src/taxonomy.dart';
 
 export 'package:shinga_plugin_sdk/src/generated/source_provider_contract.dart';
 
@@ -149,9 +148,8 @@ abstract final class SourceApiV1Codec {
     result.addScalar('id', encodeTitleId(value.id));
     _writeLocalizedText(result, 'title', value.title);
     _writeCover(result, 'cover', value.cover);
-    result
-      ..addScalar('status', _encodeStatus(value.status))
-      ..addScalar('type', _encodeType(value.type));
+    if (value.status != null) _writeLocalizedText(result, 'status', value.status!);
+    if (value.type != null) _writeLocalizedText(result, 'type', value.type!);
     final altNames = result.addObject('altNames');
     for (final entry in value.altNames.entries) {
       final names = altNames.addList(entry.key.value);
@@ -182,16 +180,8 @@ abstract final class SourceApiV1Codec {
     if (value.endedAt != null) {
       result.addScalar('endedAt', value.endedAt!.toUtc().toIso8601String());
     }
-    _writeStrings(
-      result.addList('genres'),
-      value.genres.map((item) => item.id),
-      code: 'genres',
-    );
-    _writeStrings(
-      result.addList('categories'),
-      value.categories.map((item) => item.id),
-      code: 'categories',
-    );
+    _writeLocalizedList(result.addList('genres'), value.genres);
+    _writeLocalizedList(result.addList('categories'), value.categories);
     _writeStrings(
       result.addList('authors'),
       value.authors,
@@ -227,8 +217,8 @@ abstract final class SourceApiV1Codec {
       id: SourceTitleId(map['id']! as String),
       title: _decodeLocalizedText(map['title']),
       cover: _decodeCover(map['cover']),
-      status: _decodeStatus(map['status']),
-      type: _decodeType(map['type']),
+      status: map['status'] == null ? null : _decodeLocalizedText(map['status']),
+      type: map['type'] == null ? null : _decodeLocalizedText(map['type']),
       altNames: altNames,
       chapters: map['chapters'] as int?,
       views: map['views'] as int?,
@@ -238,8 +228,8 @@ abstract final class SourceApiV1Codec {
       scoredBy: map['scoredBy'] as int?,
       releasedAt: map['releasedAt'] == null ? null : DateTime.parse(map['releasedAt']! as String),
       endedAt: map['endedAt'] == null ? null : DateTime.parse(map['endedAt']! as String),
-      genres: _decodeTaxonomyList(map['genres'], TitleGenre.fromId),
-      categories: _decodeTaxonomyList(map['categories'], TitleCategory.fromId),
+      genres: _decodeLocalizedList(map['genres']),
+      categories: _decodeLocalizedList(map['categories']),
       authors: _decodeStrings(map['authors']),
       description: map['description'] == null ? null : _decodeLocalizedText(map['description']),
     );
@@ -403,20 +393,6 @@ num _searchNumericJson(Object? value, String code) {
   return value;
 }
 
-String _canonicalFamily(CanonicalOptionReference value) => switch (value) {
-  GenreOptionReference() => 'genre',
-  CategoryOptionReference() => 'category',
-  StatusOptionReference() => 'status',
-  TypeOptionReference() => 'type',
-};
-
-String _canonicalId(CanonicalOptionReference value) => switch (value) {
-  GenreOptionReference() => value.value.id,
-  CategoryOptionReference() => value.value.id,
-  StatusOptionReference() => value.value.id,
-  TypeOptionReference() => value.value.id,
-};
-
 void _checkJsonBounds(Object? value, num? min, num? max, bool integerOnly) {
   final number = _searchNumericJson(value, 'number.invalid');
   if (!SourceApiV1Validation.isWithinBounds(number, min, max, integerOnly: integerOnly)) {
@@ -531,14 +507,7 @@ void _writeSearchField(_JsonObjectOutput result, SearchField field) {
     final encoded = result.addList('options');
     for (final option in options) {
       final item = encoded.addObject()..addScalar('id', option.id);
-      if (option.label != null) {
-        _writeLocalizedText(item, 'label', option.label!);
-      } else {
-        final reference = option.canonical!;
-        item.addObject('canonical')
-          ..addScalar('family', _canonicalFamily(reference))
-          ..addScalar('id', _canonicalId(reference));
-      }
+      _writeLocalizedText(item, 'label', option.label);
     }
   }
   if (field.defaultValue != null) {
@@ -548,19 +517,7 @@ void _writeSearchField(_JsonObjectOutput result, SearchField field) {
 
 ChoiceOption _decodeChoiceOption(Object? value) {
   final map = value! as Map<String, Object?>;
-  final id = map['id']! as String;
-  if (map.containsKey('label')) {
-    return ChoiceOption.local(id: id, label: _decodeLocalizedText(map['label']));
-  }
-  final reference = map['canonical']! as Map<String, Object?>;
-  final canonicalId = reference['id']! as String;
-  return switch (reference['family']) {
-    'genre' => ChoiceOption.genre(id: id, value: TitleGenre.fromId(canonicalId)!),
-    'category' => ChoiceOption.category(id: id, value: TitleCategory.fromId(canonicalId)!),
-    'status' => ChoiceOption.status(id: id, value: TitleStatus.fromId(canonicalId)!),
-    'type' => ChoiceOption.type(id: id, value: TitleType.fromId(canonicalId)!),
-    _ => throw const SourceApiV1CodecException('canonical.unknown'),
-  };
+  return ChoiceOption(id: map['id']! as String, label: _decodeLocalizedText(map['label']));
 }
 
 SearchField _decodeSearchField(Object? value) {
@@ -711,7 +668,10 @@ void _writeLocalizedText(
   LocalizedText value, {
   int valueBytes = _maxLocalizedValueBytes,
 }) {
-  final result = parent.addObject(key);
+  _writeLocalizedValues(parent.addObject(key), value, valueBytes);
+}
+
+void _writeLocalizedValues(_JsonObjectOutput result, LocalizedText value, int valueBytes) {
   var count = 0;
   for (final entry in value.values.entries) {
     if (count >= _maxLocales) {
@@ -722,6 +682,12 @@ void _writeLocalizedText(
       entry.key.value,
       _boundedString(entry.value, valueBytes, 'localized_text.value'),
     );
+  }
+}
+
+void _writeLocalizedList(_JsonListOutput out, List<LocalizedText> values) {
+  for (final value in values) {
+    _writeLocalizedValues(out.addObject(), value, _maxLocalizedValueBytes);
   }
 }
 
@@ -757,7 +723,7 @@ void _writePreview(_JsonObjectOutput result, SourceTitlePreview value) {
   result.addScalar('id', SourceApiV1Codec.encodeTitleId(value.id));
   _writeLocalizedText(result, 'title', value.title);
   _writeCover(result, 'cover', value.cover);
-  result.addScalar('status', _encodeStatus(value.status));
+  if (value.status != null) _writeLocalizedText(result, 'status', value.status!);
 }
 
 SourceTitlePreview _decodePreview(Object? value) {
@@ -766,7 +732,7 @@ SourceTitlePreview _decodePreview(Object? value) {
     id: SourceTitleId(map['id']! as String),
     title: _decodeLocalizedText(map['title']),
     cover: _decodeCover(map['cover']),
-    status: _decodeStatus(map['status']),
+    status: map['status'] == null ? null : _decodeLocalizedText(map['status']),
   );
 }
 
@@ -828,21 +794,9 @@ void _writeStrings(
 
 List<String> _decodeStrings(Object? value) => (value! as List<Object?>).cast<String>();
 
-List<T> _decodeTaxonomyList<T>(Object? value, T? Function(String) resolve) => [
-  for (final item in value! as List<Object?>) resolve(item! as String)!,
+List<LocalizedText> _decodeLocalizedList(Object? value) => [
+  for (final item in value! as List<Object?>) _decodeLocalizedText(item),
 ];
-
-String _encodeStatus(TitleStatus value) => value.id;
-
-TitleStatus _decodeStatus(Object? value) => _resolveStatus(_string(value, 'status'));
-
-TitleStatus _resolveStatus(String value) => TitleStatus.fromId(value) ?? TitleStatus.unknown;
-
-String _encodeType(TitleType value) => value.id;
-
-TitleType _decodeType(Object? value) => _resolveType(_string(value, 'type'));
-
-TitleType _resolveType(String value) => TitleType.fromId(value) ?? TitleType.other;
 
 String _encodeHomeKind(SourceHomeSectionKind value) => value.id;
 
@@ -1122,11 +1076,14 @@ final class _SourceValueReader {
     Object? raw, [
     int valueBytes = _maxLocalizedValueBytes,
   ]) {
+    _localizedObject(parent.addObject(key), raw, valueBytes);
+  }
+
+  void _localizedObject(_JsonObjectOutput out, Object? raw, int valueBytes) {
     final values = _dynamicMap(raw, _maxLocales, 'localized_text', 'localized_text.size.invalid');
     if (values.isEmpty) throw const SourceApiV1CodecException('localized_text.size.invalid');
-    _container(parent._depth + 1, values.length);
+    _container(out._depth, values.length);
     final locales = <LocaleTag>{};
-    final out = parent.addObject(key);
     for (final entry in values.entries) {
       final locale = LocaleTag.tryParse(entry.key);
       if (locale == null) throw const SourceApiV1CodecException('locale.invalid');
@@ -1140,6 +1097,15 @@ final class _SourceValueReader {
       _scalar(out, entry.key, entry.value, text);
     }
     _finishMap(raw, values);
+  }
+
+  void _optionalLocalized(_JsonObjectOutput out, Map<String, Object?> map, String key) {
+    if (!map.containsKey(key)) return;
+    if (map[key] == null) {
+      _rawScalar(null);
+    } else {
+      _localized(out, key, map[key]);
+    }
   }
 
   void _cover(_JsonObjectOutput parent, Object? raw) {
@@ -1171,7 +1137,7 @@ final class _SourceValueReader {
     final map = _map(
       raw,
       const {'id', 'title', 'cover', 'status'},
-      const {'id', 'title', 'cover', 'status'},
+      const {'id', 'title', 'cover'},
       'preview',
       out._depth,
     );
@@ -1179,7 +1145,7 @@ final class _SourceValueReader {
     _scalar(out, 'id', map['id'], id);
     _localized(out, 'title', map['title']);
     _cover(out, map['cover']);
-    _scalar(out, 'status', map['status'], _decodeStatus(map['status']).id);
+    _optionalLocalized(out, map, 'status');
     _finishMap(raw, map);
     return id;
   }
@@ -1287,24 +1253,16 @@ final class _SourceValueReader {
     _length(values.length, length);
   }
 
-  void _taxonomy(_JsonListOutput out, Object? raw, String? Function(String) resolve, String code) {
+  void _localizedList(_JsonListOutput out, Object? raw, String code) {
     final (values, length) = _array(
       raw,
       PluginProtocolLimits.maxCollectionLength,
       code,
       out._depth,
     );
-    final seen = <String>{};
     for (var index = 0; index < length; index++) {
       _length(values.length, length);
-      final source = _string(values[index], code);
-      final canonical = resolve(source);
-      if (canonical == null) {
-        _rawScalar(source);
-      } else {
-        if (!seen.add(canonical)) throw SourceApiV1CodecException('$code.duplicate');
-        _item(out, source, canonical);
-      }
+      _localizedObject(out.addObject(), values[index], _maxLocalizedValueBytes);
     }
     _length(values.length, length);
   }
@@ -1336,8 +1294,6 @@ final class _SourceValueReader {
         'id',
         'title',
         'cover',
-        'status',
-        'type',
         'altNames',
         'genres',
         'categories',
@@ -1349,8 +1305,8 @@ final class _SourceValueReader {
     _scalar(out, 'id', map['id'], _titleId(_string(map['id'], 'title.id')));
     _localized(out, 'title', map['title']);
     _cover(out, map['cover']);
-    _scalar(out, 'status', map['status'], _decodeStatus(map['status']).id);
-    _scalar(out, 'type', map['type'], _decodeType(map['type']).id);
+    _optionalLocalized(out, map, 'status');
+    _optionalLocalized(out, map, 'type');
     final names = _dynamicMap(
       map['altNames'],
       _maxLocales,
@@ -1390,13 +1346,8 @@ final class _SourceValueReader {
         _scalar(out, key, map[key], map[key]);
       }
     }
-    _taxonomy(out.addList('genres'), map['genres'], (id) => TitleGenre.fromId(id)?.id, 'genres');
-    _taxonomy(
-      out.addList('categories'),
-      map['categories'],
-      (id) => TitleCategory.fromId(id)?.id,
-      'categories',
-    );
+    _localizedList(out.addList('genres'), map['genres'], 'genres');
+    _localizedList(out.addList('categories'), map['categories'], 'categories');
     _strings(out.addList('authors'), map['authors'], _maxAuthors, 4096, 'authors');
     if (map.containsKey('description')) {
       if (map['description'] == null) {
@@ -1703,43 +1654,16 @@ final class _SourceValueReader {
         final optionSource = values[index];
         final option = _map(
           optionSource,
-          const {'id', 'label', 'canonical'},
-          const {'id'},
+          const {'id', 'label'},
+          const {'id', 'label'},
           'option',
           options._depth + 1,
         );
         final optionId = _id(_string(option['id'], 'option.id'), 'option.id');
         if (!optionIds.add(optionId)) throw const SourceApiV1CodecException('options.duplicate');
-        if (option.containsKey('label') == option.containsKey('canonical')) {
-          throw const SourceApiV1CodecException('option.label_owner.invalid');
-        }
         final target = options.addObject();
         _scalar(target, 'id', option['id'], optionId);
-        if (option.containsKey('label')) {
-          _localized(target, 'label', option['label']);
-        } else {
-          final reference = _map(
-            option['canonical'],
-            const {'family', 'id'},
-            const {'family', 'id'},
-            'canonical',
-            target._depth + 1,
-          );
-          final family = _string(reference['family'], 'canonical.family');
-          final canonicalId = _id(_string(reference['id'], 'canonical.id'), 'canonical.id');
-          final known = switch (family) {
-            'genre' => TitleGenre.fromId(canonicalId) != null,
-            'category' => TitleCategory.fromId(canonicalId) != null,
-            'status' => TitleStatus.fromId(canonicalId) != null,
-            'type' => TitleType.fromId(canonicalId) != null,
-            _ => false,
-          };
-          if (!known) throw const SourceApiV1CodecException('canonical.unknown');
-          final canonical = target.addObject('canonical');
-          _scalar(canonical, 'family', reference['family'], family);
-          _scalar(canonical, 'id', reference['id'], canonicalId);
-          _finishMap(option['canonical'], reference);
-        }
+        _localized(target, 'label', option['label']);
         _finishMap(optionSource, option);
       }
       _length(values.length, length);

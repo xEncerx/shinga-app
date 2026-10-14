@@ -22,7 +22,6 @@ void main() {
           id: id,
           title: label,
           cover: null,
-          status: TitleStatus.unknown,
         );
         final page = SourceSearchResult(items: [preview]);
         expect(
@@ -35,8 +34,6 @@ void main() {
           id: id,
           title: label,
           cover: null,
-          status: TitleStatus.unknown,
-          type: TitleType.other,
         );
         expect(
           SourceApiV1Codec.decodeTitleDetails(
@@ -79,7 +76,6 @@ void main() {
                 'id': value,
                 'title': {'ru': 'Название'},
                 'cover': null,
-                'status': 'unknown',
               },
             ],
           }),
@@ -90,8 +86,6 @@ void main() {
             'id': value,
             'title': {'ru': 'Название'},
             'cover': null,
-            'status': 'unknown',
-            'type': 'other',
             'altNames': <String, Object?>{},
             'genres': <Object>[],
             'categories': <Object>[],
@@ -107,7 +101,7 @@ void main() {
     final over = '${exact}a';
     expect(TextField(id: exact, label: label).id, exact);
     expect(() => TextField(id: over, label: label), throwsArgumentError);
-    expect(() => ChoiceOption.local(id: over, label: label), throwsArgumentError);
+    expect(() => ChoiceOption(id: over, label: label), throwsArgumentError);
     SourceHome home(String id) => SourceHome([
       SourceHomeSection(
         id: id,
@@ -211,7 +205,7 @@ void main() {
     expect(searchResult.items.single.id.value, 'minimal-title');
     expect(searchResult.nextContinuation, 'cursor-3');
     expect(details.id.value, 'minimal-title');
-    expect(details.status, TitleStatus.finished);
+    expect(details.status!.resolve(LocaleTag.tryParse('en')!), 'Finished');
     expect(home.sections.single.id, 'latest');
     expect(home.sections.single.kind, SourceHomeSectionKind.latest);
     expect(home.sections.single.layout, SourceHomeSectionLayout.carousel);
@@ -307,7 +301,7 @@ void main() {
               id: 'tags',
               label: _text('Tags'),
               defaultPositiveMode: PositiveMatchMode.any,
-              options: [ChoiceOption.local(id: 'local', label: _text('Local'))],
+              options: [ChoiceOption(id: 'local', label: _text('Local'))],
             ),
           ],
         ),
@@ -361,7 +355,7 @@ void main() {
       'id': 'same-title',
       'title': {'en': 'Title'},
       'cover': null,
-      'status': 'ongoing',
+      'status': {'en': 'Ongoing'},
     };
     expect(
       () => SourceApiV1Codec.decodeSearchResult({
@@ -389,7 +383,7 @@ void main() {
       'id': 'shared-title',
       'title': {'en': 'Title'},
       'cover': null,
-      'status': 'ongoing',
+      'status': {'en': 'Ongoing'},
     };
     Map<String, Object?> section(String id, List<Object?> items) => {
       'id': id,
@@ -565,8 +559,8 @@ void main() {
         id: SourceTitleId('id'),
         title: _text('Title'),
         cover: null,
-        status: TitleStatus.ongoing,
-        type: TitleType.manga,
+        status: _text('Ongoing'),
+        type: _text('Manga'),
         altNames: {LocaleTag.tryParse('en')!: names.cast<String>()},
       );
       final exact = SourceApiV1Codec.encodeTitleDetails(details);
@@ -580,8 +574,8 @@ void main() {
         id: SourceTitleId('id'),
         title: _text('Title'),
         cover: null,
-        status: TitleStatus.ongoing,
-        type: TitleType.manga,
+        status: _text('Ongoing'),
+        type: _text('Manga'),
         altNames: {
           LocaleTag.tryParse('en')!:
               ((over['altNames']! as Map<String, Object?>)['en']! as List<Object?>).cast<String>(),
@@ -647,16 +641,16 @@ void main() {
   );
 
   test('search result admits exactly10000 aggregate nodes without a terminal reserve', () {
-    // Root/items=2, 100 previews*(map/id/title-map/32 texts/cover/status)=3700.
-    // Continuation=1 root+7 arrays+6000+290 zeros=6298. Total=10000.
-    final exact = _nodeBoundaryResult(290);
+    // Root/items=2, 100 previews*(map/id/title-map/32 texts/cover/status-map/text)=3800.
+    // Continuation=1 root+7 arrays+6000+190 zeros=6198. Total=10000.
+    final exact = _nodeBoundaryResult(190);
     expect(SourceApiV1Codec.canonicalizeMethodResult('search', exact), exact);
     final decoded = SourceApiV1Codec.decodeSearchResult(exact);
     expect(decoded.items, hasLength(100));
-    expect((decoded.nextContinuation! as List<Object?>).last, hasLength(290));
+    expect((decoded.nextContinuation! as List<Object?>).last, hasLength(190));
     expect(PluginInvocationResponse.success(exact).result, exact);
-    expect(SourceApiV1Codec.encodeSearchResult(_typedNodeBoundaryResult(290)), exact);
-    final over = _nodeBoundaryResult(291);
+    expect(SourceApiV1Codec.encodeSearchResult(_typedNodeBoundaryResult(190)), exact);
+    final over = _nodeBoundaryResult(191);
     for (final read in <Object? Function(Object?)>[
       (value) => SourceApiV1Codec.canonicalizeMethodResult('search', value),
       SourceApiV1Codec.decodeSearchResult,
@@ -673,7 +667,7 @@ void main() {
       );
     }
     expect(
-      () => SourceApiV1Codec.encodeSearchResult(_typedNodeBoundaryResult(291)),
+      () => SourceApiV1Codec.encodeSearchResult(_typedNodeBoundaryResult(191)),
       throwsA(
         isA<SourceApiV1CodecException>().having(
           (error) => error.code,
@@ -760,38 +754,29 @@ void main() {
     },
   );
 
-  test('normalization growth is checked against the final canonical result ceiling', () {
+  test('omitted null metadata does not bypass the received result byte ceiling', () {
     const budget = 262121;
-    final atLimit = _titleResultForEncodedBytes(budget)..['status'] = 'x';
-    expect(utf8.encode(jsonEncode(atLimit)).length, budget - 6);
-    final canonical = SourceApiV1Codec.canonicalizeMethodResult('getTitle', atLimit);
-    expect((canonical! as Map<String, Object?>)['status'], 'unknown');
-    expect(utf8.encode(jsonEncode(canonical)).length, budget);
-
-    final overflow = _titleResultForEncodedBytes(budget + 6)..['status'] = 'x';
-    expect(utf8.encode(jsonEncode(overflow)).length, budget);
-    expect(
-      () => SourceApiV1Codec.canonicalizeMethodResult('getTitle', overflow),
-      throwsA(
-        isA<SourceApiV1CodecException>().having(
-          (error) => error.code,
-          'code',
-          'json.json.serialized_too_large',
-        ),
-      ),
-    );
-  });
-
-  test('materialization also rejects normalization growth beyond the canonical ceiling', () {
-    final exact = _titleResultForEncodedBytes(262121)..['status'] = 'x';
-    final decoded = SourceApiV1Codec.decodeTitleDetails(exact);
-    expect(decoded.status, TitleStatus.unknown);
-    expect(decoded.altNames[LocaleTag.tryParse('en')!], hasLength(64));
-    final over = _titleResultForEncodedBytes(262127)..['status'] = 'x';
-    expect(
-      () => SourceApiV1Codec.decodeTitleDetails(over),
-      _codecCode('json.json.serialized_too_large'),
-    );
+    final raw = _titleResultForEncodedBytes(budget)
+      ..['status'] = null
+      ..['type'] = null;
+    final names = (raw['altNames']! as Map)['en']! as List<Object?>;
+    names[names.length - 1] =
+        '${names.last}${'z' * (budget - utf8.encode(jsonEncode(raw)).length)}';
+    expect(utf8.encode(jsonEncode(raw)).length, budget);
+    final canonical = SourceApiV1Codec.canonicalizeMethodResult('getTitle', raw)! as Map;
+    expect(canonical.containsKey('status'), isFalse);
+    expect(canonical.containsKey('type'), isFalse);
+    final decoded = SourceApiV1Codec.decodeTitleDetails(raw);
+    expect(decoded.status, isNull);
+    expect(decoded.type, isNull);
+    names[names.length - 1] = '${names.last}z';
+    expect(utf8.encode(jsonEncode(raw)).length, budget + 1);
+    for (final read in <Object? Function(Object?)>[
+      (value) => SourceApiV1Codec.canonicalizeMethodResult('getTitle', value),
+      SourceApiV1Codec.decodeTitleDetails,
+    ]) {
+      expect(() => read(raw), _codecCode('json.json.serialized_too_large'));
+    }
   });
 
   test(
@@ -820,8 +805,8 @@ void main() {
         id: SourceTitleId('id'),
         title: _text('Title'),
         cover: null,
-        status: TitleStatus.ongoing,
-        type: TitleType.manga,
+        status: _text('Ongoing'),
+        type: _text('Manga'),
         chapters: 1,
         views: 2,
         volumes: 3,
@@ -962,7 +947,7 @@ void main() {
       id: SourceTitleId('original'),
       title: _text('Original'),
       cover: null,
-      status: TitleStatus.ongoing,
+      status: _text('Ongoing'),
     );
     final items = <SourceTitlePreview>[preview];
     final result = SourceSearchResult(items: items);
@@ -971,7 +956,7 @@ void main() {
       'id': 'original',
       'title': {'en': 'Original'},
       'cover': null,
-      'status': 'ongoing',
+      'status': {'en': 'Ongoing'},
     });
     expect(result.items.clear, throwsUnsupportedError);
   });
@@ -984,7 +969,7 @@ void main() {
         id: SourceTitleId('late'),
         title: _text('Late'),
         cover: null,
-        status: TitleStatus.ongoing,
+        status: _text('Ongoing'),
       ),
     );
     expect(SourceApiV1Codec.encodeSearchResult(result)['items'], isEmpty);
@@ -994,15 +979,22 @@ void main() {
     sections.addAll([section, section]);
     expect(SourceApiV1Codec.encodeSearchSchema(schema)['sections'], isEmpty);
   });
-  test('raw title reception and typed ownership preserve the same normalized metadata', () {
+  test('raw title reception and typed ownership preserve arbitrary source metadata', () {
     final names = <Object?>['First', 'Second'];
     final raw = <String, Object?>{
       ..._minimumDetails(),
-      'status': 'provider-status',
-      'type': 'provider-type',
+      'status': {'en': 'Provider status'},
+      'type': {'en': 'Provider type'},
       'altNames': {'en': names},
-      'genres': ['not-in-taxonomy', 'action'],
-      'categories': ['not-in-taxonomy', 'full_color'],
+      'genres': [
+        {'en': 'A novel genre'},
+        {'en': 'Action'},
+        {'en': 'A novel genre'},
+      ],
+      'categories': [
+        {'en': 'A novel category'},
+        {'en': 'Full color'},
+      ],
       'authors': ['Author'],
     };
     final canonical =
@@ -1012,33 +1004,47 @@ void main() {
       id: SourceTitleId('id'),
       title: _text('Title'),
       cover: null,
-      status: TitleStatus.unknown,
-      type: TitleType.other,
+      status: _text('Provider status'),
+      type: _text('Provider type'),
       altNames: {
         LocaleTag.tryParse('en')!: ['First', 'Second'],
       },
-      genres: [TitleGenre.action],
-      categories: [TitleCategory.fullColor],
+      genres: [_text('A novel genre'), _text('Action'), _text('A novel genre')],
+      categories: [_text('A novel category'), _text('Full color')],
       authors: ['Author'],
     );
     final expected = <String, Object?>{
       ..._minimumDetails(),
-      'status': 'unknown',
-      'type': 'other',
+      'status': {'en': 'Provider status'},
+      'type': {'en': 'Provider type'},
       'altNames': {
         'en': ['First', 'Second'],
       },
-      'genres': ['action'],
-      'categories': ['full_color'],
+      'genres': [
+        {'en': 'A novel genre'},
+        {'en': 'Action'},
+        {'en': 'A novel genre'},
+      ],
+      'categories': [
+        {'en': 'A novel category'},
+        {'en': 'Full color'},
+      ],
       'authors': ['Author'],
     };
     names.clear();
     raw.clear();
     expect(canonical, expected);
-    expect(decoded.status, TitleStatus.unknown);
-    expect(decoded.type, TitleType.other);
-    expect(decoded.genres, [TitleGenre.action]);
-    expect(decoded.categories, [TitleCategory.fullColor]);
+    expect(decoded.status!.values.values, ['Provider status']);
+    expect(decoded.type!.values.values, ['Provider type']);
+    expect(decoded.genres.map((label) => label.values.values.single), [
+      'A novel genre',
+      'Action',
+      'A novel genre',
+    ]);
+    expect(decoded.categories.map((label) => label.values.values.single), [
+      'A novel category',
+      'Full color',
+    ]);
     expect(decoded.altNames[LocaleTag.tryParse('en')!], ['First', 'Second']);
     expect(SourceApiV1Codec.encodeTitleDetails(direct), expected);
     expect(() => (canonical['altNames']! as Map<String, Object?>).clear(), throwsUnsupportedError);
@@ -1201,7 +1207,7 @@ void main() {
           id: SourceTitleId('late'),
           title: _text('Late'),
           cover: null,
-          status: TitleStatus.ongoing,
+          status: _text('Ongoing'),
         ),
       ),
       throwsUnsupportedError,
@@ -1211,7 +1217,7 @@ void main() {
   test('schema option fan-out observes whole-result nodes despite valid local declarations', () {
     // Root/sections/sorts=3, section map/id/label-map/text/kind/fields=6,
     // each field map/id/label-map/text/kind/options=6 and each option
-    // map/id/canonical-map/family/id=5: 9 + 8*(6+249*5) =10017.
+    // map/id/label-map/text=4: 9 + 8*(6+311*4) =10009.
     final rawFields = <Object?>[
       for (var field = 0; field < 8; field++)
         {
@@ -1219,10 +1225,10 @@ void main() {
           'label': {'en': 'Field'},
           'kind': 'singleChoice',
           'options': [
-            for (var option = 0; option < 249; option++)
+            for (var option = 0; option < 311; option++)
               {
                 'id': 'o$option',
-                'canonical': {'family': 'genre', 'id': 'action'},
+                'label': {'en': 'Action'},
               },
           ],
         },
@@ -1250,8 +1256,8 @@ void main() {
                 id: 'f$field',
                 label: _text('Field'),
                 options: [
-                  for (var option = 0; option < 249; option++)
-                    ChoiceOption.genre(id: 'o$option', value: TitleGenre.action),
+                  for (var option = 0; option < 311; option++)
+                    ChoiceOption(id: 'o$option', label: _text('Action')),
                 ],
               ),
           ],
@@ -1321,7 +1327,7 @@ Map<String, (Object?, Object)> _fixtureValues() {
     id: SourceTitleId('minimal-title'),
     title: title,
     cover: SourceCover(thumbnailUrl: Uri.parse('https://example.com/minimal.jpg')),
-    status: TitleStatus.ongoing,
+    status: _text('Ongoing'),
   );
   return {
     'getSearchSchema': (
@@ -1354,16 +1360,16 @@ Map<String, (Object?, Object)> _fixtureValues() {
         id: SourceTitleId('minimal-title'),
         title: title,
         cover: SourceCover(),
-        status: TitleStatus.finished,
-        type: TitleType.manga,
+        status: _text('Finished'),
+        type: _text('Manga'),
         altNames: {
           english: const ['Minimal'],
         },
         chapters: 1,
         rating: 8.5,
         releasedAt: DateTime.parse('2024-01-01T00:00:00.000Z'),
-        genres: const [TitleGenre.action],
-        categories: const [TitleCategory.fullColor],
+        genres: [_text('Action')],
+        categories: [_text('Full color')],
         authors: const ['Shinga'],
         description: LocalizedText({english: 'Fixture'}),
       ),
@@ -1401,8 +1407,8 @@ SourceSearchSchema _fixtureSchema() => SourceSearchSchema(
           id: 'edition',
           label: _text('Edition'),
           options: [
-            ChoiceOption.local(id: 'regular', label: _text('Regular')),
-            ChoiceOption.type(id: 'manga-local', value: TitleType.manga),
+            ChoiceOption(id: 'regular', label: _text('Regular')),
+            ChoiceOption(id: 'manga-local', label: _text('Manga')),
           ],
           defaultValue: SingleChoiceValue('regular'),
         ),
@@ -1412,10 +1418,10 @@ SourceSearchSchema _fixtureSchema() => SourceSearchSchema(
           defaultPositiveMode: PositiveMatchMode.all,
           allowExclusion: true,
           options: [
-            ChoiceOption.genre(id: 'action-local', value: TitleGenre.action),
-            ChoiceOption.category(id: 'color-local', value: TitleCategory.fullColor),
-            ChoiceOption.status(id: 'finished-local', value: TitleStatus.finished),
-            ChoiceOption.local(id: 'staff', label: _text('Staff')),
+            ChoiceOption(id: 'action-local', label: _text('Action')),
+            ChoiceOption(id: 'color-local', label: _text('Full color')),
+            ChoiceOption(id: 'finished-local', label: _text('Finished')),
+            ChoiceOption(id: 'staff', label: _text('Staff')),
           ],
           defaultValue: MultiChoiceValue(
             positiveMode: PositiveMatchMode.all,
@@ -1468,8 +1474,8 @@ Map<String, Object?> _minimumDetails() => const {
   'id': 'id',
   'title': {'en': 'Title'},
   'cover': null,
-  'status': 'ongoing',
-  'type': 'manga',
+  'status': {'en': 'Ongoing'},
+  'type': {'en': 'Manga'},
   'altNames': {},
   'genres': [],
   'categories': [],
@@ -1619,7 +1625,7 @@ Map<String, Object?> _nodeBoundaryResult(int tail) => {
         'id': 't$index',
         'title': {for (final locale in _budgetLocales) locale: 'Title'},
         'cover': null,
-        'status': 'ongoing',
+        'status': {'en': 'Ongoing'},
       },
   ],
   'nextContinuation': _resultNodeContinuation(tail),
@@ -1634,7 +1640,7 @@ SourceSearchResult _typedNodeBoundaryResult(int tail) => SourceSearchResult(
           for (final locale in _budgetLocales) LocaleTag.tryParse(locale)!: 'Title',
         }),
         cover: null,
-        status: TitleStatus.ongoing,
+        status: _text('Ongoing'),
       ),
   ],
   nextContinuation: _resultNodeContinuation(tail),

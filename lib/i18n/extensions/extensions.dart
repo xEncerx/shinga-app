@@ -2,7 +2,6 @@ export 'app_failure_i18n.dart';
 export 'app_language_i18n.dart';
 export 'bookmark_i18n.dart';
 export 'locale_extensions.dart';
-export 'taxonomy_i18n.dart';
 export 'title_category_i18n.dart';
 export 'title_description_i18n.dart';
 export 'title_genre_i18n.dart';

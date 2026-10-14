@@ -2,7 +2,6 @@ import 'dart:collection';
 import 'package:plugin_protocol/plugin_limits.dart';
 import 'package:plugin_protocol/plugin_values.dart';
 import 'package:shinga_plugin_sdk/src/source_api_v1_limits.dart';
-import 'package:shinga_plugin_sdk/src/taxonomy.dart';
 
 /// A provider-local stable title identifier.
 final class SourceTitleId {
@@ -42,8 +41,10 @@ final class SourceTitlePreview {
     required this.id,
     required this.title,
     required this.cover,
-    required this.status,
-  });
+    this.status,
+  }) {
+    if (status != null) _validateMetadataLabel(status!);
+  }
 
   /// The provider-local title identity.
   final SourceTitleId id;
@@ -54,19 +55,22 @@ final class SourceTitlePreview {
   /// Remote cover metadata when available.
   final SourceCover? cover;
 
-  /// The canonical publication status.
-  final TitleStatus status;
+  /// Source-owned publication status when supplied.
+  final LocalizedText? status;
 }
 
 /// Complete provider-owned metadata for one title.
+///
+/// Status and type are absent when the source supplies no label. Genre and
+/// category labels preserve source order and multiplicity without search IDs.
 final class SourceTitleDetails {
   /// Captures read-only collections, including every alternative-name list.
   SourceTitleDetails({
     required this.id,
     required this.title,
     required this.cover,
-    required this.status,
-    required this.type,
+    this.status,
+    this.type,
     Map<LocaleTag, List<String>> altNames = const {},
     this.chapters,
     this.views,
@@ -76,22 +80,16 @@ final class SourceTitleDetails {
     this.scoredBy,
     this.releasedAt,
     this.endedAt,
-    List<TitleGenre> genres = const [],
-    List<TitleCategory> categories = const [],
+    List<LocalizedText> genres = const [],
+    List<LocalizedText> categories = const [],
     List<String> authors = const [],
     this.description,
   }) : altNames = _validateAlternativeNames(altNames),
-       genres = _validateUnique<TitleGenre>(
-         genres,
-         'genres',
-         PluginProtocolLimits.maxCollectionLength,
-       ),
-       categories = _validateUnique<TitleCategory>(
-         categories,
-         'categories',
-         PluginProtocolLimits.maxCollectionLength,
-       ),
+       genres = _validateMetadataLabels(genres),
+       categories = _validateMetadataLabels(categories),
        authors = _validateUnique<String>(authors, 'authors', SourceApiV1Limits.maxAuthors) {
+    if (status != null) _validateMetadataLabel(status!);
+    if (type != null) _validateMetadataLabel(type!);
     for (final value in [chapters, views, volumes, favorites, scoredBy]) {
       if (value != null && value < 0) {
         throw ArgumentError.value(value, 'count', 'must not be negative');
@@ -111,11 +109,11 @@ final class SourceTitleDetails {
   /// Remote cover metadata when available.
   final SourceCover? cover;
 
-  /// The canonical publication status.
-  final TitleStatus status;
+  /// Source-owned publication status when supplied.
+  final LocalizedText? status;
 
-  /// The canonical title type.
-  final TitleType type;
+  /// Source-owned title type when supplied.
+  final LocalizedText? type;
 
   /// Owned read-only alternative names grouped by locale.
   final Map<LocaleTag, List<String>> altNames;
@@ -144,11 +142,11 @@ final class SourceTitleDetails {
   /// Publication end time when supplied.
   final DateTime? endedAt;
 
-  /// Owned read-only canonical genres in provider order.
-  final List<TitleGenre> genres;
+  /// Owned read-only genre labels in provider order, including repeated labels.
+  final List<LocalizedText> genres;
 
-  /// Owned read-only canonical categories in provider order.
-  final List<TitleCategory> categories;
+  /// Owned read-only category labels in provider order, including repeated labels.
+  final List<LocalizedText> categories;
 
   /// Owned read-only author names in provider order.
   final List<String> authors;
@@ -353,7 +351,7 @@ final class SingleChoiceValue extends SearchValue {
     _searchId(optionId);
   }
 
-  /// Selected local option ID, not a taxonomy ID or site parameter.
+  /// Selected field-local option ID, not a display label or site parameter.
   final String optionId;
 }
 
@@ -481,91 +479,22 @@ enum PositiveMatchMode {
   }
 }
 
-/// Application-owned taxonomy label reference, never a search binding.
-sealed class CanonicalOptionReference {
-  /// Creates an application-owned canonical label reference.
-  const CanonicalOptionReference();
-}
-
-/// A canonical genre label.
-final class GenreOptionReference extends CanonicalOptionReference {
-  /// References the application's canonical translation.
-  const GenreOptionReference(this.value);
-
-  /// Canonical genre.
-  final TitleGenre value;
-}
-
-/// A canonical category label.
-final class CategoryOptionReference extends CanonicalOptionReference {
-  /// References the application's canonical translation.
-  const CategoryOptionReference(this.value);
-
-  /// Canonical category.
-  final TitleCategory value;
-}
-
-/// A canonical publication status label.
-final class StatusOptionReference extends CanonicalOptionReference {
-  /// References the application's canonical translation.
-  const StatusOptionReference(this.value);
-
-  /// Canonical status.
-  final TitleStatus value;
-}
-
-/// A canonical title type label.
-final class TypeOptionReference extends CanonicalOptionReference {
-  /// References the application's canonical translation.
-  const TypeOptionReference(this.value);
-
-  /// Canonical type.
-  final TitleType value;
-}
-
-/// A local option ID with exactly one owner of its display label.
+/// A field-local option identity with a source-owned display label.
+///
+/// IDs are unique within a field, not across sources. Equal labels may describe
+/// distinct options; selecting an option uses its ID, never its label.
 final class ChoiceOption {
-  /// Creates a provider-owned label.
-  ChoiceOption.local({required this.id, required LocalizedText this.label}) : canonical = null {
+  /// Creates an option with a nonblank, bounded localized label.
+  ChoiceOption({required this.id, required this.label}) {
     _searchId(id);
-  }
-
-  /// Uses a canonical genre label without allowing an override.
-  ChoiceOption.genre({required this.id, required TitleGenre value})
-    : label = null,
-      canonical = GenreOptionReference(value) {
-    _searchId(id);
-  }
-
-  /// Uses a canonical category label without allowing an override.
-  ChoiceOption.category({required this.id, required TitleCategory value})
-    : label = null,
-      canonical = CategoryOptionReference(value) {
-    _searchId(id);
-  }
-
-  /// Uses a canonical status label without allowing an override.
-  ChoiceOption.status({required this.id, required TitleStatus value})
-    : label = null,
-      canonical = StatusOptionReference(value) {
-    _searchId(id);
-  }
-
-  /// Uses a canonical type label without allowing an override.
-  ChoiceOption.type({required this.id, required TitleType value})
-    : label = null,
-      canonical = TypeOptionReference(value) {
-    _searchId(id);
+    _validateMetadataLabel(label);
   }
 
   /// Stable field-local option ID used by selections.
   final String id;
 
-  /// Provider-owned label, only for local options.
-  final LocalizedText? label;
-
-  /// Strict canonical label reference, only for canonical options.
-  final CanonicalOptionReference? canonical;
+  /// Source-owned localized display label, independent of the option identity.
+  final LocalizedText label;
 }
 
 /// Common identity of a typed search declaration, not a presentation hint.
@@ -654,7 +583,7 @@ final class SingleChoiceField extends SearchField {
   }
   final Set<String> _optionIds = <String>{};
 
-  /// Ordered field-local options, including mixed canonical/local labels.
+  /// Ordered field-local options with source-owned localized display labels.
   final List<ChoiceOption> options;
   @override
   final SingleChoiceValue? defaultValue;
@@ -959,6 +888,25 @@ void _validateRemoteUri(Uri? value, String name) {
     throw ArgumentError.value(value, name, 'must be an absolute HTTP(S) URI');
   }
 }
+
+void _validateMetadataLabel(LocalizedText value) {
+  if (value.values.length > SourceApiV1Limits.maxLocales) {
+    throw ArgumentError('Metadata label contains too many locales.');
+  }
+  for (final text in value.values.values) {
+    if (!SourceApiV1Validation.isBoundedText(
+      text,
+      SourceApiV1Limits.maxLocalizedValueBytes,
+      allowEmpty: false,
+    )) {
+      throw ArgumentError('Metadata label must be nonblank and bounded.');
+    }
+  }
+}
+
+List<LocalizedText> _validateMetadataLabels(List<LocalizedText> values) =>
+    _captureList<LocalizedText>(values, PluginProtocolLimits.maxCollectionLength)
+      ..forEach(_validateMetadataLabel);
 
 List<T> _validateUnique<T>(List<T> values, String name, int maxLength) {
   final captured = _captureList<T>(values, maxLength);

@@ -10,4 +10,3 @@ export 'src/source_settings_exception.dart';
 export 'src/source_storage.dart';
 export 'src/source_storage_exception.dart';
 export 'src/storage_operation.dart';
-export 'src/taxonomy.dart';

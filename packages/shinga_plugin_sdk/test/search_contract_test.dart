@@ -111,7 +111,7 @@ void main() {
   });
 
   test('declared matching defaults must agree while supported active modes may differ', () {
-    final options = [ChoiceOption.local(id: 'a', label: _label)];
+    final options = [ChoiceOption(id: 'a', label: _label)];
     final selected = MultiChoiceValue(positiveMode: PositiveMatchMode.any, included: ['a']);
     expect(
       () => MultiChoiceField(
@@ -167,7 +167,7 @@ void main() {
     final field = MultiChoiceField(
       id: 'tags',
       label: label,
-      options: [ChoiceOption.local(id: 'a', label: label)],
+      options: [ChoiceOption(id: 'a', label: label)],
       defaultPositiveMode: PositiveMatchMode.all,
       positiveModes: modes,
       allowExclusion: true,
@@ -392,7 +392,7 @@ void main() {
   });
 
   test('invalid defaults fail as declarations, including unknown and disabled exclusions', () {
-    final options = [ChoiceOption.local(id: 'a', label: _label)];
+    final options = [ChoiceOption(id: 'a', label: _label)];
     expect(
       () => NumberField(id: 'n', label: _label, min: 1, defaultValue: NumberValue(0)),
       throwsArgumentError,
@@ -483,67 +483,52 @@ void main() {
     );
   });
 
-  test('canonical option references are strict in every family, unlike title metadata', () {
-    for (final family in ['genre', 'category', 'status', 'type']) {
-      expect(
-        () => SourceApiV1Codec.canonicalizeMethodResult(
-          'getSearchSchema',
-          _rawSchema([
-            {
-              'id': 's',
-              'label': {'en': 'S'},
-              'kind': 'singleChoice',
-              'options': [
-                {
-                  'id': 'local',
-                  'canonical': {'family': family, 'id': 'not-a-canonical-id'},
-                },
-              ],
-            },
-          ]),
-        ),
-        throwsA(
-          isA<SourceApiV1CodecException>().having(
-            (error) => error.code,
-            'code',
-            'canonical.unknown',
-          ),
-        ),
-      );
-    }
+  test('options require only local identity and a valid source-owned label', () {
     for (final option in [
       {'id': 'a'},
+      {'id': 'a', 'label': null},
+      {'id': 'a', 'label': <String, Object?>{}},
       {
         'id': 'a',
-        'label': {'en': 'Override'},
+        'label': {'ru': ' '},
+      },
+      {
+        'id': 'a',
+        'label': {'bad_locale!': 'Label'},
+      },
+      {
+        'id': 'a',
+        'label': {'en': 'Label', 'EN': 'Collision'},
+      },
+      {
+        'id': 'a',
         'canonical': {'family': 'genre', 'id': 'action'},
       },
       {
         'id': 'a',
-        'canonical': {
-          'family': 'genre',
-          'id': 'action',
-          'label': {'en': 'Override'},
-        },
+        'label': {'ru': 'Экшен'},
+        'canonical': {'family': 'genre', 'id': 'action'},
       },
       {
         'id': 'a',
-        'canonical': {'family': 'unknown', 'id': 'action'},
+        'label': {'ru': 'Экшен'},
+        'unknown': true,
       },
     ]) {
-      expect(
-        () => SourceApiV1Codec.decodeSearchSchema(
-          _rawSchema([
-            {
-              'id': 's',
-              'label': {'en': 'S'},
-              'kind': 'singleChoice',
-              'options': [option],
-            },
-          ]),
-        ),
-        throwsA(isA<SourceApiV1CodecException>()),
-      );
+      final raw = _rawSchema([
+        {
+          'id': 's',
+          'label': {'en': 'S'},
+          'kind': 'singleChoice',
+          'options': [option],
+        },
+      ]);
+      for (final read in <Object? Function(Object?)>[
+        SourceApiV1Codec.decodeSearchSchema,
+        (value) => SourceApiV1Codec.canonicalizeMethodResult('getSearchSchema', value),
+      ]) {
+        expect(() => read(raw), throwsA(isA<SourceApiV1CodecException>()));
+      }
     }
     final mixed = SourceApiV1Codec.decodeSearchSchema(
       _rawSchema([
@@ -554,24 +539,25 @@ void main() {
           'options': [
             {
               'id': 'local-action',
-              'canonical': {'family': 'genre', 'id': 'action'},
+              'label': {'ru': 'Термин источника'},
             },
             {
               'id': 'staff',
-              'label': {'en': 'Staff'},
+              'label': {'ru': 'Термин источника'},
             },
           ],
         },
       ]),
     );
     final options = (mixed.sections.single.fields.single as SingleChoiceField).options;
-    expect((options.first.canonical! as GenreOptionReference).value, TitleGenre.action);
-    expect(options.first.label, isNull);
-    expect(options.last.label!.resolve(LocaleTag.tryParse('en')!), 'Staff');
+    expect(options.map((option) => option.label.resolve(LocaleTag.tryParse('en')!)), [
+      'Термин источника',
+      'Термин источника',
+    ]);
     expect(
       () => SearchSchemaValidator.validateRequest(
         mixed,
-        SourceSearchRequest(values: {'s': SingleChoiceValue('action')}),
+        SourceSearchRequest(values: {'s': SingleChoiceValue('Термин источника')}),
       ),
       throwsA(
         isA<SearchSelectionException>().having(
@@ -605,8 +591,8 @@ void main() {
         id: 's',
         label: _label,
         options: [
-          ChoiceOption.local(id: 'a', label: _label),
-          ChoiceOption.local(id: 'a', label: _label),
+          ChoiceOption(id: 'a', label: _label),
+          ChoiceOption(id: 'a', label: _label),
         ],
       ),
       throwsArgumentError,
@@ -618,12 +604,12 @@ void main() {
           SingleChoiceField(
             id: 'one',
             label: _label,
-            options: [ChoiceOption.local(id: 'a', label: _label)],
+            options: [ChoiceOption(id: 'a', label: _label)],
           ),
           SingleChoiceField(
             id: 'two',
             label: _label,
-            options: [ChoiceOption.local(id: 'a', label: _label)],
+            options: [ChoiceOption(id: 'a', label: _label)],
           ),
         ]),
       ],
@@ -714,7 +700,7 @@ void main() {
       () => SourceSearchRequest(values: {...selections, 'extra': const TextValue('x')}),
       throwsArgumentError,
     );
-    final options = [for (var i = 0; i < 1000; i++) ChoiceOption.local(id: 'o$i', label: _label)];
+    final options = [for (var i = 0; i < 1000; i++) ChoiceOption(id: 'o$i', label: _label)];
     final field = MultiChoiceField(
       id: 'm',
       label: _label,
@@ -753,7 +739,7 @@ void main() {
         label: _label,
         options: [
           ...options,
-          ChoiceOption.local(id: 'extra', label: _label),
+          ChoiceOption(id: 'extra', label: _label),
         ],
       ),
       throwsArgumentError,
@@ -833,8 +819,8 @@ void main() {
 
   test('completed declarations and selections own immutable ordered snapshots', () {
     final options = [
-      ChoiceOption.local(id: 'a', label: _label),
-      ChoiceOption.local(id: 'b', label: _label),
+      ChoiceOption(id: 'a', label: _label),
+      ChoiceOption(id: 'b', label: _label),
     ];
     final included = ['a'];
     final excluded = ['b'];
@@ -914,12 +900,12 @@ void main() {
     final single = SingleChoiceField(
       id: 's',
       label: _label,
-      options: [ChoiceOption.local(id: 'a', label: _label)],
+      options: [ChoiceOption(id: 'a', label: _label)],
     );
     final multi = MultiChoiceField(
       id: 'm',
       label: _label,
-      options: [ChoiceOption.local(id: 'a', label: _label)],
+      options: [ChoiceOption(id: 'a', label: _label)],
       defaultPositiveMode: PositiveMatchMode.any,
     );
     final range = RangeField(id: 'r', label: _label, min: 0, max: 1);
@@ -1199,15 +1185,15 @@ SourceSearchSchema _schema() => SourceSearchSchema(
         id: 'single',
         label: _label,
         options: [
-          ChoiceOption.local(id: 'a', label: _label),
-          ChoiceOption.local(id: 'b', label: _label),
+          ChoiceOption(id: 'a', label: _label),
+          ChoiceOption(id: 'b', label: _label),
         ],
         defaultValue: SingleChoiceValue('a'),
       ),
       MultiChoiceField(
         id: 'multi',
         label: _label,
-        options: [ChoiceOption.local(id: 'a', label: _label)],
+        options: [ChoiceOption(id: 'a', label: _label)],
         defaultPositiveMode: PositiveMatchMode.all,
       ),
       RangeField(

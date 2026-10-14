@@ -24,8 +24,8 @@ void main() {
         id: SourceTitleId('id'),
         title: _text('Title'),
         cover: null,
-        status: TitleStatus.ongoing,
-        type: TitleType.manga,
+        status: _text('Ongoing'),
+        type: _text('Manga'),
         chapters: -1,
       ),
       throwsArgumentError,
@@ -59,15 +59,16 @@ void main() {
     final locale = LocaleTag.tryParse('en')!;
     final names = ['Original alternative'];
     final alternatives = {locale: names};
-    final genres = [TitleGenre.action];
-    final categories = <TitleCategory>[];
+    final genre = _text('A provider genre');
+    final genres = [genre, genre, _text('A provider genre')];
+    final categories = <LocalizedText>[];
     final authors = ['Original author'];
     final details = SourceTitleDetails(
       id: SourceTitleId('owned'),
       title: _text('Original title'),
       cover: null,
-      status: TitleStatus.ongoing,
-      type: TitleType.manga,
+      status: _text('Ongoing'),
+      type: _text('Manga'),
       altNames: alternatives,
       genres: genres,
       categories: categories,
@@ -77,7 +78,7 @@ void main() {
       id: SourceTitleId('owned'),
       title: _text('Original title'),
       cover: null,
-      status: TitleStatus.ongoing,
+      status: _text('Ongoing'),
     );
     final items = [preview];
     final section = SourceHomeSection(
@@ -93,7 +94,7 @@ void main() {
     names[0] = 'Changed alternative';
     alternatives.clear();
     genres.clear();
-    categories.add(TitleCategory.values.first);
+    categories.add(_text('Changed category'));
     authors[0] = 'Changed author';
     items.clear();
     sections.clear();
@@ -101,7 +102,11 @@ void main() {
     expect(details.altNames, {
       locale: ['Original alternative'],
     });
-    expect(details.genres, [TitleGenre.action]);
+    expect(details.genres.map((label) => label.resolve(locale)), [
+      'A provider genre',
+      'A provider genre',
+      'A provider genre',
+    ]);
     expect(details.categories, isEmpty);
     expect(details.authors, ['Original author']);
     expect(home.sections.single.id, 'original-section');
@@ -118,8 +123,8 @@ void main() {
     final locales = _AlternativeMap(33, const []);
     final names = _ControlledList<String>(65);
     final authors = _ControlledList<String>(65);
-    final genres = _ControlledList<TitleGenre>(1001);
-    final categories = _ControlledList<TitleCategory>(1001);
+    final genres = _ControlledList<LocalizedText>(1001);
+    final categories = _ControlledList<LocalizedText>(1001);
     final items = _ControlledList<SourceTitlePreview>(101);
     final sections = _ControlledList<SourceHomeSection>(33);
     final locale = LocaleTag.tryParse('en')!;
@@ -234,14 +239,14 @@ final class _UnreadablePreviewList extends ListBase<SourceTitlePreview> {
 SourceTitleDetails _details({
   Map<LocaleTag, List<String>> altNames = const {},
   List<String> authors = const [],
-  List<TitleGenre> genres = const [],
-  List<TitleCategory> categories = const [],
+  List<LocalizedText> genres = const [],
+  List<LocalizedText> categories = const [],
 }) => SourceTitleDetails(
   id: SourceTitleId('owned'),
   title: _text('Title'),
   cover: null,
-  status: TitleStatus.ongoing,
-  type: TitleType.manga,
+  status: _text('Ongoing'),
+  type: _text('Manga'),
   altNames: altNames,
   authors: authors,
   genres: genres,

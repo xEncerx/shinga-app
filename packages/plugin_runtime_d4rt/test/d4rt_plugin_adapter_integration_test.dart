@@ -19,11 +19,11 @@ final class SourceProvider extends SourceProviderBase {
   Future<SourceSearchResult> search(SourceSearchRequest request) async => SourceSearchResult(items: []);
   Future<SourceTitleDetails> getTitle(SourceTitleId id) async => SourceTitleDetails(
     id: id, title: _text('Title'), cover: SourceCover(originalUrl: Uri.parse('https://example.com/cover')),
-    status: TitleStatus.ongoing, type: TitleType.manga,
+    status: _text('Ongoing'), type: _text('Manga'),
     altNames: {LocaleTag.tryParse('en')!: ['Alternate']},
     chapters: 1, views: 2, volumes: 3, favorites: 4, rating: 5.5, scoredBy: 6,
     releasedAt: DateTime.utc(2020), endedAt: DateTime.utc(2021),
-    genres: [TitleGenre.action], categories: [TitleCategory.fullColor],
+    genres: [_text('Action')], categories: [_text('Full color')],
     authors: ['Author'], description: _text('Description'),
   );
 }
@@ -203,10 +203,10 @@ import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
 final class SourceProvider extends SourceProviderBase {
   Future<SourceSearchSchema> getSearchSchema() async => SourceSearchSchema();
   Future<SourceTitleDetails> getTitle(SourceTitleId id) async => SourceTitleDetails(
-    id: id, title: _label(), cover: null, status: TitleStatus.unknown, type: TitleType.other);
+    id: id, title: _label(), cover: null);
   Future<SourceSearchResult> search(SourceSearchRequest request) async => SourceSearchResult(items: [
     SourceTitlePreview(id: SourceTitleId(request.query ?? ('é' * 512)),
-      title: _label(), cover: null, status: TitleStatus.unknown),
+      title: _label(), cover: null),
   ]);
   Future<Uri> getInitialReadUrl(SourceTitleId id) async =>
     Uri.parse('https://example.com/read/${Uri.encodeComponent(id.value)}/main');
@@ -346,7 +346,7 @@ final class SourceProvider extends SourceProviderBase {
       id: SourceTitleId('title-1'),
       title: LocalizedText({LocaleTag.tryParse('en')!: 'Title'}),
       cover: null,
-      status: TitleStatus.ongoing,
+      status: LocalizedText({LocaleTag.tryParse('en')!: 'Ongoing'}),
     ),
   ]);
   Future<SourceTitleDetails> getTitle(SourceTitleId id) async => throw const SourceNotFoundException();
@@ -377,7 +377,7 @@ final class SourceProvider extends SourceProviderBase {
           'id': 'title-1',
           'title': {'en': 'Title'},
           'cover': null,
-          'status': 'ongoing',
+          'status': {'en': 'Ongoing'},
         },
       ],
     });
@@ -397,7 +397,8 @@ final class SourceProvider extends SourceProviderBase {
   }
   Future<SourceTitleDetails> getTitle(SourceTitleId id) async =>
       SourceTitleDetails(id: id, title: LocalizedText({LocaleTag.tryParse('en')!: 'Title'}),
-        cover: null, status: TitleStatus.ongoing, type: TitleType.manga,
+        cover: null, status: LocalizedText({LocaleTag.tryParse('en')!: 'Ongoing'}),
+        type: LocalizedText({LocaleTag.tryParse('en')!: 'Manga'}),
         altNames: {LocaleTag.tryParse('en')!: []}, genres: [], categories: [], authors: []);
   Future<SourceHome> getHome() async => SourceHome([]);
 }
@@ -613,8 +614,8 @@ final class SourceProvider extends SourceProviderBase {
             'id': 'fixture-title',
             'title': {'en': 'Title'},
             'cover': null,
-            'status': 'ongoing',
-            'type': 'manga',
+            'status': {'en': 'Ongoing'},
+            'type': {'en': 'Manga'},
             'altNames': <String, Object?>{},
             'genres': <Object?>[],
             'categories': <Object?>[],
@@ -1020,11 +1021,11 @@ final class SourceProvider extends SourceProviderBase {
       sections: [
         SearchSection(id: 'basic', label: _text('Basic'), kind: SearchSectionKind.basic, fields: [
           MultiChoiceField(id: 'any-tags', label: _text('Any'), defaultPositiveMode: PositiveMatchMode.any,
-            options: [ChoiceOption.local(id: 'a', label: _text('A'))]),
+            options: [ChoiceOption(id: 'a', label: _text('A'))]),
         ]),
         SearchSection(id: 'advanced', label: _text('Advanced'), kind: SearchSectionKind.advanced, fields: [
           MultiChoiceField(id: 'all-tags', label: _text('All'), defaultPositiveMode: PositiveMatchMode.all,
-            allowExclusion: true, options: [ChoiceOption.local(id: 'b', label: _text('B'))]),
+            allowExclusion: true, options: [ChoiceOption(id: 'b', label: _text('B'))]),
         ]),
       ],
       sorts: [SortDefinition(id: 'order', label: _text('Order'),
@@ -1041,7 +1042,7 @@ final class SourceProvider extends SourceProviderBase {
   }
 
   Future<SourceTitleDetails> getTitle(SourceTitleId id) async => SourceTitleDetails(
-    id: id, title: _text('Title'), cover: null, status: TitleStatus.ongoing, type: TitleType.manga,
+    id: id, title: _text('Title'), cover: null, status: _text('Ongoing'), type: _text('Manga'),
   );
 
   Future<SourceHome> getHome() async {

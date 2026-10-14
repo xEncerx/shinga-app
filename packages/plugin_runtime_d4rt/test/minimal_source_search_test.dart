@@ -52,8 +52,8 @@ void main() {
       ]);
       final tags = schema.sections.first.fields[2] as MultiChoiceField;
       expect(tags.defaultPositiveMode, PositiveMatchMode.any);
-      expect((tags.options.first.canonical! as GenreOptionReference).value, TitleGenre.action);
-      expect(tags.options[1].label!.resolve(LocaleTag.tryParse('en')!), 'Staff pick');
+      expect(tags.options.first.label.resolve(LocaleTag.tryParse('en')!), 'Action');
+      expect(tags.options[1].label.resolve(LocaleTag.tryParse('en')!), 'Staff pick');
       final params = <String, Object?>{
         'query': 'minimal',
         'values': {
