@@ -133,15 +133,15 @@ final class SourceProvider extends SourceProviderBase {
       title: preview.title,
       cover: preview.cover,
       status: preview.status,
-      type: TitleType.manga,
+      type: _label('Manga'),
       altNames: <LocaleTag, List<String>>{
         _english(): const ['Minimal Source Title'],
       },
       chapters: entry.chapters,
       rating: 8.5,
       releasedAt: DateTime.utc(entry.year),
-      genres: const [TitleGenre.action],
-      categories: const [TitleCategory.fullColor],
+      genres: [_label('Action')],
+      categories: [_label('Full color')],
       authors: const ['Shinga'],
       description: LocalizedText(
         <LocaleTag, String>{_english(): 'A complete Plugin API v1 example.'},
@@ -179,7 +179,7 @@ SourceTitlePreview _preview() => SourceTitlePreview(
   cover: SourceCover(
     thumbnailUrl: Uri.parse('https://example.com/minimal-thumb.jpg'),
   ),
-  status: TitleStatus.ongoing,
+  status: _label('Ongoing'),
 );
 
 LocalizedText _label(String text) => LocalizedText({_english(): text});
@@ -206,8 +206,8 @@ final class _SearchDeclarations {
     id: 'edition',
     label: _label('Edition'),
     options: [
-      ChoiceOption.local(id: 'standard', label: _label('Standard')),
-      ChoiceOption.local(id: 'collector', label: _label('Collector')),
+      ChoiceOption(id: 'standard', label: _label('Standard')),
+      ChoiceOption(id: 'collector', label: _label('Collector')),
     ],
     defaultValue: SingleChoiceValue('standard'),
   );
@@ -271,9 +271,9 @@ final class _SearchDeclarations {
 }
 
 List<ChoiceOption> _tagOptions() => [
-  ChoiceOption.genre(id: 'action-local', value: TitleGenre.action),
-  ChoiceOption.local(id: 'staff', label: _label('Staff pick')),
-  ChoiceOption.local(id: 'experimental', label: _label('Experimental')),
+  ChoiceOption(id: 'action-local', label: _label('Action')),
+  ChoiceOption(id: 'staff', label: _label('Staff pick')),
+  ChoiceOption(id: 'experimental', label: _label('Experimental')),
 ];
 
 bool _matchesTags(List<String> actual, MultiChoiceValue selected) {
@@ -382,5 +382,5 @@ SourceTitlePreview _catalogPreview(_CatalogTitle title) => SourceTitlePreview(
   id: SourceTitleId(title.id),
   title: _label(title.name),
   cover: SourceCover(thumbnailUrl: Uri.https('example.com', '/${title.id}-thumb.jpg')),
-  status: title.completed ? TitleStatus.finished : TitleStatus.ongoing,
+  status: _label(title.completed ? 'Finished' : 'Ongoing'),
 );
