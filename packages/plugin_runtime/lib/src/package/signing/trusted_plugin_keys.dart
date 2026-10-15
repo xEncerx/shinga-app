@@ -1,7 +1,9 @@
 part of 'plugin_signing_service.dart';
 
 /// App-maintained Shinga developer public keys; currently no keys are approved.
-const List<String> shingaDeveloperPublicKeys = <String>[];
+const List<String> shingaDeveloperPublicKeys = <String>[
+  'AIs7bEGAH1oi561BCrVfCHbMqSXEWt8gdKwmAo3D-ZU',
+];
 
 /// App-maintained third-party publisher public keys; currently none are approved.
 const List<String> trustedPublisherPublicKeys = <String>[];
