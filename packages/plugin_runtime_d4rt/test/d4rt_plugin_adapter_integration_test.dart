@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
+
 import 'package:d4rt/d4rt.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
-import 'package:plugin_runtime/plugin_runtime_testing.dart';
 import 'package:plugin_runtime_d4rt/plugin_runtime_d4rt.dart';
 import 'package:plugin_runtime_d4rt/src/d4rt_bounded_json_bridge.dart';
 import 'package:plugin_runtime_d4rt/src/generated/sdk_source.dart';
@@ -924,7 +924,7 @@ Future<PluginInvocationResponse> _invoke(
       pluginManifestPath: utf8.encode(
         jsonEncode({
           'manifestVersion': 1,
-          'id': 'dev.shinga.d4rt-fixture',
+          'id': 'dev.example.d4rt-fixture',
           'name': 'D4rt Fixture',
           'version': '1.0.0',
           'pluginApiVersion': 1,

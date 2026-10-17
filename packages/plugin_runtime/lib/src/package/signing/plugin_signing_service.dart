@@ -144,6 +144,20 @@ final class PluginSigningService {
     );
   }
 
+  /// Computes the canonical exact-content identity without signing a local draft.
+  Future<String> contentDigest({
+    required List<int> manifestBytes,
+    required String entryPath,
+    required List<int> entryBytes,
+  }) async {
+    if (_validateManifestAndPath(manifestBytes, entryPath) != null) {
+      throw ArgumentError('Invalid plugin content');
+    }
+    return encodeSignatureBinary(
+      await _formats.formatForVersion(1)!.contentDigest(manifestBytes, entryPath, entryBytes),
+    );
+  }
+
   /// Signs exact bytes of the manifest and the explicitly identified entry.
   ///
   /// [privateKeySeed] is a raw 32-byte Ed25519 seed. Unsupported exact

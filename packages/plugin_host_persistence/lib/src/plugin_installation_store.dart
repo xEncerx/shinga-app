@@ -44,6 +44,8 @@ final class PluginInstallationStore {
   /// Location of installation databases and durable device metadata.
   final Directory directory;
   final Map<String, _InstallationLifetime> _entries = {};
+  final Set<String> _retired = {};
+  final Map<String, Future<void>> _retirements = {};
   Future<void>? _disposal;
 
   /// Rejects untrusted installation identities before any filesystem access.
@@ -70,6 +72,7 @@ final class PluginInstallationStore {
   }) {
     validateIdentity(id);
     if (_disposal != null) throw StateError('Installation store is disposed');
+    if (_retired.contains(id)) throw StateError('Installation is retired');
     _checkWorkCancellation(cancellationToken);
     final entry = _entries.putIfAbsent(
       id,
@@ -95,6 +98,29 @@ final class PluginInstallationStore {
     }
   }
 
+  /// Revokes new work, drains started transactions and physically removes SQLite.
+  ///
+  /// Failed closure retains its lifetime and prevents deletion on every retry.
+  /// Failed deletion stays retired and can be retried during registry recovery.
+  Future<void> retire(String id) {
+    validateIdentity(id);
+    if (_disposal != null) return Future.error(StateError('Installation store is disposed'));
+    _retired.add(id);
+    return _retirements.putIfAbsent(id, () async {
+      try {
+        final entry = _entries[id];
+        await entry?.dispose();
+        if (identical(_entries[id], entry)) _entries.remove(id);
+        for (final suffix in ['', '-wal', '-shm', '-journal']) {
+          final file = File(path.join(directory.path, 'plugin_$id.sqlite$suffix'));
+          if (file.existsSync()) await file.delete();
+        }
+      } finally {
+        unawaited(_retirements.remove(id));
+      }
+    });
+  }
+
   /// Rejects new operations and awaits admitted work and physical database closure.
   ///
   /// Repeated calls return the same future, including when closure fails.
@@ -102,7 +128,10 @@ final class PluginInstallationStore {
 
   Future<void> _dispose() async {
     final entries = _entries.values.toList(growable: false);
-    await Future.wait(entries.map((entry) => entry.dispose()));
+    await Future.wait([
+      ...entries.map((entry) => entry.dispose()),
+      ..._retirements.values,
+    ]);
     _entries.clear();
   }
 }
@@ -191,12 +220,17 @@ final class _InstallationLifetime {
       File(path.join(directory.path, 'plugin_$id.sqlite')),
       interceptor: Zone.current[#pluginHostStorageTransaction] as QueryInterceptor?,
     );
+    final handle = PluginInstallationHandle(database);
     try {
-      final handle = PluginInstallationHandle(database);
       await handle.settings.ensureReady();
       return handle;
     } on Object {
-      await database.close();
+      _handle = handle;
+      _beginClose();
+      await _closing;
+      if (_closeFailure case final failure?) {
+        Error.throwWithStackTrace(failure, _closeStack!);
+      }
       rethrow;
     }
   }

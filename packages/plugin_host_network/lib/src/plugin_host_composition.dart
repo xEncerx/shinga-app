@@ -14,8 +14,8 @@ typedef PluginStoragePreparation =
 
 /// Composes host capabilities without making persistence a transport owner.
 final class PluginHostComposition implements PluginHostCapabilities {
-  /// Uses the same binding map as persistence; there is no second artifact map.
-  const PluginHostComposition({
+  /// Shares persistence bindings for installations and isolates admitted draft scopes.
+  PluginHostComposition({
     required this.bindings,
     required this.prepareStorage,
     required this.network,
@@ -29,6 +29,36 @@ final class PluginHostComposition implements PluginHostCapabilities {
 
   /// Independent transport owner; it never reads settings/secrets/backend clients.
   final PluginNetworkService network;
+
+  final Map<PluginExecutableArtifact, PluginInstallationBindings> _drafts = Map.identity();
+
+  /// Admits a distinct inspected authoring artifact without rebinding installations.
+  PluginDraftAdmission bindDraft(
+    PluginExecutableArtifact artifact,
+    PluginManifest manifest,
+    String testInstallationId, {
+    required String platform,
+    required Iterable<NetworkHostPattern> grantedHosts,
+  }) {
+    if (_drafts.containsKey(artifact)) throw StateError('Draft is already admitted');
+    final bindings = PluginInstallationBindings();
+    final http = network.bindInstallation(
+      testInstallationId,
+      requestedHosts: manifest.permissions.network?.hosts ?? const [],
+      grantedHosts: grantedHosts,
+    );
+    try {
+      bindings.bind(artifact, manifest, testInstallationId, platform: platform, http: http);
+      _drafts[artifact] = bindings;
+    } on Object {
+      unawaited(http.stop());
+      rethrow;
+    }
+    return PluginDraftAdmission._(() async {
+      _drafts.remove(artifact);
+      await bindings.dispose();
+    });
+  }
 
   /// Binds one identity with explicit host approval; omitted approvals deny HTTP.
   void bind(
@@ -56,11 +86,21 @@ final class PluginHostComposition implements PluginHostCapabilities {
     PluginExecutableArtifact artifact,
     PluginCancellationToken? cancellationToken,
   ) async {
-    final binding = bindings.lookup(artifact);
+    final binding = _drafts[artifact]?.lookup(artifact) ?? bindings.lookup(artifact);
     if (binding == null) return null;
     final storage = await prepareStorage(binding, cancellationToken);
     return storage == null ? null : _CompositeSession(storage, binding.http);
   }
+}
+
+/// Revocable authoring authority distinct from the durable installation map.
+final class PluginDraftAdmission {
+  PluginDraftAdmission._(this._release);
+  final Future<void> Function() _release;
+  Future<void>? _disposal;
+
+  /// Revokes draft admission and stops outstanding draft HTTP operations.
+  Future<void> dispose() => _disposal ??= _release();
 }
 
 final class _CompositeSession implements PluginHostSession {

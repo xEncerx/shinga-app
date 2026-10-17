@@ -9,7 +9,6 @@ import 'package:plugin_host_persistence/plugin_host_persistence.dart';
 import 'package:plugin_host_persistence/src/device_secret_vault.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
-import 'package:plugin_runtime/plugin_runtime_testing.dart';
 import 'package:plugin_runtime_d4rt/plugin_runtime_d4rt.dart';
 
 const _deadline = Duration(seconds: 5);
@@ -588,7 +587,7 @@ final _manifestSources = Expando<String>();
 PluginManifest _manifest(List<Map<String, Object?>> settings) {
   final source = jsonEncode({
     'manifestVersion': 1,
-    'id': 'dev.shinga.vault-settings',
+    'id': 'dev.example.vault-settings',
     'name': 'Vault settings',
     'version': '1.0.0',
     'pluginApiVersion': 1,

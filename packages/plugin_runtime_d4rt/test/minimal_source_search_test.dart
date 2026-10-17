@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
-import 'package:plugin_runtime/plugin_runtime_testing.dart';
 import 'package:plugin_runtime_d4rt/plugin_runtime_d4rt.dart';
 import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
 import 'package:shinga_plugin_sdk/source_api_v1_codec.dart';
@@ -57,7 +57,7 @@ void main() {
       final params = <String, Object?>{
         'query': 'minimal',
         'values': {
-          'author': {'kind': 'text', 'value': 'Shinga'},
+          'author': {'kind': 'text', 'value': 'Example Author'},
           'chapters': {'kind': 'number', 'value': 10},
           'completed': {'kind': 'boolean', 'value': false},
           'edition': {'kind': 'singleChoice', 'optionId': 'standard'},
@@ -80,7 +80,7 @@ void main() {
       expect(cursor['offset'], 1);
       expect(Uri.parse(cursor['uri']! as String).queryParameters, {
         'q': 'minimal',
-        'by': 'Shinga',
+        'by': 'Example Author',
         'chapters_from': '10',
         'finished': '0',
         'edition': 'regular',

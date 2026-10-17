@@ -5,7 +5,6 @@ import 'package:plugin_host_network/plugin_host_network.dart';
 import 'package:plugin_protocol/plugin_http.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
-import 'package:plugin_runtime/plugin_runtime_testing.dart';
 import 'package:plugin_runtime_d4rt/plugin_runtime_d4rt.dart';
 import 'package:test/test.dart';
 
@@ -125,7 +124,7 @@ Future<Map<String, Object?>> runInterpretedHttpScenario({bool hostile = false}) 
           pluginManifestPath: utf8.encode(
             jsonEncode({
               'manifestVersion': 1,
-              'id': 'dev.shinga.http-fixture',
+              'id': 'dev.example.http-fixture',
               'name': 'HTTP Fixture',
               'version': '1.0.0',
               'pluginApiVersion': 1,

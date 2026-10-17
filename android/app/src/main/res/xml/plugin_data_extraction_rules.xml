@@ -5,11 +5,17 @@
         <exclude domain="sharedpref" path="shinga_plugin_key.xml" />
         <exclude domain="sharedpref" path="FlutterSecureKeyStorage:shinga_plugin_key.xml" />
         <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:shinga_plugin_key.xml" />
+        <exclude domain="sharedpref" path="shinga_plugin_signing.xml" />
+        <exclude domain="sharedpref" path="FlutterSecureKeyStorage:shinga_plugin_signing.xml" />
+        <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:shinga_plugin_signing.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="plugin_host_state/" />
         <exclude domain="sharedpref" path="shinga_plugin_key.xml" />
         <exclude domain="sharedpref" path="FlutterSecureKeyStorage:shinga_plugin_key.xml" />
         <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:shinga_plugin_key.xml" />
+        <exclude domain="sharedpref" path="shinga_plugin_signing.xml" />
+        <exclude domain="sharedpref" path="FlutterSecureKeyStorage:shinga_plugin_signing.xml" />
+        <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:shinga_plugin_signing.xml" />
     </device-transfer>
 </data-extraction-rules>

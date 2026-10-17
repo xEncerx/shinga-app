@@ -61,12 +61,12 @@ final class D4rtPluginApiV1Profile implements PluginApiAdapter {
         .where((item) => item.namePart.typeName.lexeme == 'SourceProvider')
         .toList();
     if (publicDeclarations.length != 1 || providers.length != 1) {
-      return [_failure('plugin.api.provider_count_invalid', relativePath)];
+      return [_failure('plugin.api.provider_count_invalid', relativePath, authorUnit)];
     }
     final provider = providers.single;
     final diagnostics = <PackageDiagnostic>[];
     if (_inheritsClosedSdkType(authorUnit)) {
-      diagnostics.add(_failure('plugin.api.closed_sdk_type_inheritance', relativePath));
+      diagnostics.add(_failure('plugin.api.closed_sdk_type_inheritance', relativePath, authorUnit));
     }
     final superclass = provider.extendsClause?.superclass;
     if (provider.finalKeyword == null ||
@@ -77,7 +77,7 @@ final class D4rtPluginApiV1Profile implements PluginApiAdapter {
         superclass.typeArguments != null ||
         provider.withClause != null ||
         provider.implementsClause != null) {
-      diagnostics.add(_failure('plugin.api.provider_declaration_invalid', relativePath));
+      diagnostics.add(_failure('plugin.api.provider_declaration_invalid', relativePath, provider));
     }
     final constructors = provider.body.members.whereType<ConstructorDeclaration>().toList();
     if (constructors.length > 1 ||
@@ -87,7 +87,7 @@ final class D4rtPluginApiV1Profile implements PluginApiAdapter {
               constructor.factoryKeyword != null ||
               constructor.parameters.parameters.isNotEmpty,
         )) {
-      diagnostics.add(_failure('plugin.api.constructor_invalid', relativePath));
+      diagnostics.add(_failure('plugin.api.constructor_invalid', relativePath, provider));
     }
     final methods = <String>{};
     for (final member in provider.body.members) {
@@ -97,25 +97,25 @@ final class D4rtPluginApiV1Profile implements PluginApiAdapter {
             member.fields.variables.every((variable) => variable.name.lexeme.startsWith('_'))) {
           continue;
         }
-        diagnostics.add(_failure('plugin.api.provider_member_forbidden', relativePath));
+        diagnostics.add(_failure('plugin.api.provider_member_forbidden', relativePath, member));
         continue;
       }
       final name = member.name.lexeme;
       if (name.startsWith('_')) continue;
       if (name == 'context' || name.startsWith(r'$')) {
-        diagnostics.add(_failure('plugin.api.reserved_member_override', relativePath));
+        diagnostics.add(_failure('plugin.api.reserved_member_override', relativePath, member));
         continue;
       }
       final contract = contracts[name];
       if (contract == null || !methods.add(name)) {
-        diagnostics.add(_failure('plugin.api.provider_member_forbidden', relativePath));
+        diagnostics.add(_failure('plugin.api.provider_member_forbidden', relativePath, member));
       } else if (!_matchesMethod(member, contract)) {
-        diagnostics.add(_failure('plugin.api.method_signature_invalid', relativePath));
+        diagnostics.add(_failure('plugin.api.method_signature_invalid', relativePath, member));
       }
     }
     for (final name in requiredMethodNames) {
       if (!methods.contains(name)) {
-        diagnostics.add(_failure('plugin.api.method_missing', relativePath));
+        diagnostics.add(_failure('plugin.api.method_missing', relativePath, provider));
       }
     }
     return diagnostics;
@@ -256,8 +256,9 @@ String? _contractType(TypeAnnotation? type) {
   return '${type.name.lexeme}${types.isEmpty ? '' : '<${types.join(',')}>'}';
 }
 
-PackageDiagnostic _failure(String code, String path) => PackageDiagnostic.error(
+PackageDiagnostic _failure(String code, String path, AstNode node) => PackageDiagnostic.error(
   code: code,
   message: 'Entry does not conform to the selected Plugin API profile.',
   relativePath: path,
+  sourceSpan: PluginSourceSpan(offset: node.offset, length: node.length),
 );

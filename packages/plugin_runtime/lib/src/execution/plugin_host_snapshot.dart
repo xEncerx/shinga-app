@@ -93,6 +93,7 @@ final class PluginHostSnapshot {
     required Map<String, PluginSettingSnapshot> settings,
     required this.platform,
     required this.locale,
+    this.settingsRevision = 0,
   }) : settings = _captureSettings(settings);
 
   /// Known declarations, each owning its category and optional value together.
@@ -103,6 +104,9 @@ final class PluginHostSnapshot {
 
   /// The effective application locale at admission.
   final LocaleTag locale;
+
+  /// Durable settings revision captured with the actual post-admission values.
+  final int settingsRevision;
 
   static Map<String, PluginSettingSnapshot> _captureSettings(
     Map<String, PluginSettingSnapshot> source,

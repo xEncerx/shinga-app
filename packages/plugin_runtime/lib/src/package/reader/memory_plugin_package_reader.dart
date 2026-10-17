@@ -5,7 +5,7 @@ import 'package:plugin_runtime/src/package/reader/plugin_package_entry.dart';
 import 'package:plugin_runtime/src/package/reader/plugin_package_read_exception.dart';
 import 'package:plugin_runtime/src/package/reader/plugin_package_reader.dart';
 
-/// Reads an in-memory plugin package for deterministic tests.
+/// Reads a defensively captured in-memory plugin package without filesystem races.
 final class MemoryPluginPackageReader implements PluginPackageReader {
   /// Creates a reader from defensive copies of [files] and [directories].
   MemoryPluginPackageReader({

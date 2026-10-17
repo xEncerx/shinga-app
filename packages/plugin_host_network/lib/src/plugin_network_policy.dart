@@ -39,6 +39,13 @@ abstract final class PluginNetworkPolicy {
         : normalized == pattern.host;
   }
 
+  /// Whether an approval covers every destination of a requested pattern.
+  static bool covers(NetworkHostPattern approved, NetworkHostPattern requested) {
+    if (!requested.includeSubdomains) return matches(approved, requested.host);
+    return approved.includeSubdomains &&
+        (approved.host == requested.host || requested.host.endsWith('.${approved.host}'));
+  }
+
   /// Requires both requested permission and explicit live approval on every hop.
   static void requireGrant(
     Uri uri,

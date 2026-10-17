@@ -142,7 +142,7 @@ final class SourceProvider extends SourceProviderBase {
       releasedAt: DateTime.utc(entry.year),
       genres: [_label('Action')],
       categories: [_label('Full color')],
-      authors: const ['Shinga'],
+      authors: const ['Example Author'],
       description: LocalizedText(
         <LocaleTag, String>{_english(): 'A complete Plugin API v1 example.'},
       ),
@@ -188,7 +188,7 @@ final class _SearchDeclarations {
   final author = TextField(
     id: 'author',
     label: _label('Author'),
-    defaultValue: const TextValue('Shinga'),
+    defaultValue: const TextValue('Example Author'),
   );
   final chapters = NumberField(
     id: 'chapters',
@@ -328,18 +328,18 @@ final class _CatalogTitle {
 }
 
 List<_CatalogTitle> _catalog() => const [
-  _CatalogTitle('minimal-title', 'Minimal Title', 'Shinga', 12, false, 'standard', [
+  _CatalogTitle('minimal-title', 'Minimal Title', 'Example Author', 12, false, 'standard', [
     'action-local',
     'staff',
   ], 2024),
-  _CatalogTitle('second-title', 'Minimal Second Title', 'Shinga', 18, false, 'standard', [
+  _CatalogTitle('second-title', 'Minimal Second Title', 'Example Author', 18, false, 'standard', [
     'action-local',
     'staff',
   ], 2023),
   _CatalogTitle(
     'experimental-title',
     'Minimal Experimental Title',
-    'Shinga',
+    'Example Author',
     15,
     false,
     'standard',
@@ -350,26 +350,44 @@ List<_CatalogTitle> _catalog() => const [
     'action-local',
     'staff',
   ], 2024),
-  _CatalogTitle('short-title', 'Minimal Short Title', 'Shinga', 5, false, 'standard', [
+  _CatalogTitle('short-title', 'Minimal Short Title', 'Example Author', 5, false, 'standard', [
     'action-local',
     'staff',
   ], 2024),
-  _CatalogTitle('finished-title', 'Minimal Finished Title', 'Shinga', 16, true, 'standard', [
-    'action-local',
-    'staff',
-  ], 2024),
-  _CatalogTitle('collector-title', 'Minimal Collector Title', 'Shinga', 17, false, 'collector', [
-    'action-local',
-    'staff',
-  ], 2024),
-  _CatalogTitle('old-title', 'Minimal Old Title', 'Shinga', 19, false, 'standard', [
+  _CatalogTitle(
+    'finished-title',
+    'Minimal Finished Title',
+    'Example Author',
+    16,
+    true,
+    'standard',
+    [
+      'action-local',
+      'staff',
+    ],
+    2024,
+  ),
+  _CatalogTitle(
+    'collector-title',
+    'Minimal Collector Title',
+    'Example Author',
+    17,
+    false,
+    'collector',
+    [
+      'action-local',
+      'staff',
+    ],
+    2024,
+  ),
+  _CatalogTitle('old-title', 'Minimal Old Title', 'Example Author', 19, false, 'standard', [
     'action-local',
     'staff',
   ], 2010),
   _CatalogTitle(
     'untagged-title',
     'Minimal Untagged Title',
-    'Shinga',
+    'Example Author',
     20,
     false,
     'standard',

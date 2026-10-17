@@ -10,11 +10,12 @@ import 'package:http_cache_drift_store/http_cache_drift_store.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:plugin_host_network/plugin_host_network.dart';
 import 'package:plugin_host_persistence/plugin_host_persistence.dart';
+import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:shinga/core/core.dart';
 import 'package:shinga/data/data.dart';
 import 'package:shinga/features/features.dart';
+import 'package:shinga/features/plugins/plugins.dart';
 import 'package:shinga/i18n/strings.g.dart';
-import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
 import 'package:system_proxy_reader/system_proxy_reader.dart';
 import 'package:talker/talker.dart';
 import 'package:talker_bloc_logger/talker_bloc_logger.dart';
@@ -117,21 +118,6 @@ final Map<String, FutureOr<void> Function($MutableDependencies deps)> _initializ
         stackTrace,
       );
     }
-    final pluginHost = await PluginHostPersistence.open(
-      currentLocale: () =>
-          LocaleTag.tryParse(LocaleSettings.currentLocale.flutterLocale.toLanguageTag())!,
-    );
-    deps
-      ..pluginHostPersistence = pluginHost
-      ..addDisposer(pluginHost.dispose);
-    final pluginNetwork = PluginNetworkService();
-    deps
-      ..pluginHost = PluginHostComposition(
-        bindings: pluginHost.bindings,
-        prepareStorage: pluginHost.prepareBinding,
-        network: pluginNetwork,
-      )
-      ..addDisposer(pluginNetwork.dispose);
 
     final cacheDirectory = await getApplicationCacheDirectory();
     final httpCache = DriftCacheStore(
@@ -157,6 +143,32 @@ final Map<String, FutureOr<void> Function($MutableDependencies deps)> _initializ
     final localizationService = LocalizationService(deps.appSettingsRepository);
     await localizationService.initialize();
     deps.addDisposer(localizationService.dispose);
+  },
+
+  'Initialize plugins': (deps) async {
+    final pluginHost = await PluginHostPersistence.open(
+      currentLocale: () =>
+          LocaleTag.tryParse(LocaleSettings.currentLocale.flutterLocale.toLanguageTag())!,
+    );
+    deps.addDisposer(pluginHost.dispose);
+    final pluginNetwork = PluginNetworkService();
+    deps.addDisposer(pluginNetwork.dispose);
+    final signingIdentity = PluginSigningIdentity();
+    deps.addDisposer(signingIdentity.dispose);
+    final plugins = await PluginApplication.open(
+      persistence: pluginHost,
+      network: pluginNetwork,
+      signingIdentity: signingIdentity,
+      currentLocale: () =>
+          LocaleTag.tryParse(LocaleSettings.currentLocale.flutterLocale.toLanguageTag())!,
+      platform: Platform.operatingSystem,
+    );
+    deps
+      ..pluginManager = plugins.manager
+      ..sourceCatalog = plugins.catalog
+      ..pluginAuthoring = plugins.authoring
+      ..pluginSigningIdentity = signingIdentity
+      ..addDisposer(plugins.dispose);
   },
 
   'Initialize network': (deps) async {

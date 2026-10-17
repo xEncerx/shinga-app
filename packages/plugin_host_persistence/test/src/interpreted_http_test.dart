@@ -7,7 +7,6 @@ import 'package:plugin_host_persistence/plugin_host_persistence.dart';
 import 'package:plugin_protocol/plugin_http.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
-import 'package:plugin_runtime/plugin_runtime_testing.dart';
 import 'package:plugin_runtime_d4rt/plugin_runtime_d4rt.dart';
 
 void main() {
@@ -56,7 +55,7 @@ void main() {
                   pluginManifestPath: utf8.encode(
                     jsonEncode({
                       'manifestVersion': 1,
-                      'id': 'dev.shinga.http-storage',
+                      'id': 'dev.example.http-storage',
                       'name': 'HTTP Storage',
                       'version': '1.0.0',
                       'pluginApiVersion': 1,

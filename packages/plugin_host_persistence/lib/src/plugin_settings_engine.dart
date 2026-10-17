@@ -181,6 +181,7 @@ final class PluginSettingsEngine {
             settings: settings,
             platform: platform,
             locale: locale,
+            settingsRevision: plan.view.revision,
           );
           _logs.retainSecrets(id, plaintexts);
           return snapshot;

@@ -43,6 +43,12 @@ final class PluginRuntimeExecutor {
   final PluginHostCapabilities? hostCapabilities;
 
   /// Canonicalizes and executes one method through the artifact's exact profile.
+  ///
+  /// [validateEnvironment] observes actual immutable post-admission values before
+  /// spawn and may reject the call without starting a worker. It is synchronous
+  /// and must not retain a lease while recursively scheduling schema work.
+  /// [awaitSettlement] additionally awaits confirmed worker exit and admitted
+  /// host work, for lifecycle owners that must close or retire persistence.
   Future<PluginInvocationResponse> invoke({
     required PluginExecutableArtifact artifact,
     required String invocationId,
@@ -50,6 +56,8 @@ final class PluginRuntimeExecutor {
     required Object? params,
     required PluginInvocationLimits limits,
     PluginCancellationToken? cancellationToken,
+    PluginError? Function(PluginHostSnapshot snapshot)? validateEnvironment,
+    bool awaitSettlement = false,
   }) async {
     if (cancellationToken?.isCancelled ?? false) return _cancelledFailure();
     final profile = artifact.profile;
@@ -94,7 +102,7 @@ final class PluginRuntimeExecutor {
       );
     }
 
-    final response = await _InvocationSupervisor(
+    final supervisor = _InvocationSupervisor(
       artifact: artifact,
       limits: limits,
       cancellationToken: cancellationToken,
@@ -106,7 +114,10 @@ final class PluginRuntimeExecutor {
       lease: lease,
       hostCapabilities: hostCapabilities,
       currentLocale: currentLocale,
-    ).run();
+      validateEnvironment: validateEnvironment,
+    );
+    final response = await supervisor.run();
+    if (awaitSettlement) await supervisor.settled;
     if (!response.isSuccess) return response;
     try {
       return PluginInvocationResponse.success(
@@ -131,6 +142,7 @@ final class _InvocationSupervisor {
     required this.hostCapabilities,
     required this.currentLocale,
     required PluginSchedulerLease lease,
+    required this.validateEnvironment,
   }) : _lifetime = _WorkerLifetime(lease);
 
   final PluginExecutableArtifact artifact;
@@ -144,6 +156,14 @@ final class _InvocationSupervisor {
   final _WorkerLifetime _lifetime;
   final PluginHostCapabilities? hostCapabilities;
   final LocaleTag Function() currentLocale;
+  final PluginError? Function(PluginHostSnapshot snapshot)? validateEnvironment;
+  final List<Future<void>> _hostWork = [];
+
+  Future<void> get settled async {
+    await _lifetime.settled;
+    await Future.wait(_hostWork);
+  }
+
   PluginHostSession? _hostSession;
   SendPort? _workerReplyPort;
   final Set<int> _pendingHostCalls = {};
@@ -190,14 +210,14 @@ final class _InvocationSupervisor {
       final continuation = _PreparationContinuation(this);
       _preparation = continuation;
       try {
-        unawaited(
-          host
-              .prepare(artifact, _hostCancellation.token)
-              .then<void>(
-                continuation.complete,
-                onError: continuation.reject,
-              ),
-        );
+        final work = host
+            .prepare(artifact, _hostCancellation.token)
+            .then<void>(
+              continuation.complete,
+              onError: continuation.reject,
+            );
+        _hostWork.add(work);
+        unawaited(work);
       } on Object catch (error, stack) {
         continuation.reject(error, stack);
       }
@@ -217,7 +237,19 @@ final class _InvocationSupervisor {
       return;
     }
     _hostSession = session;
+    if (!_validateEnvironment(session.snapshot)) return;
     _startWorker();
+  }
+
+  bool _validateEnvironment(PluginHostSnapshot snapshot) {
+    try {
+      final error = validateEnvironment?.call(snapshot);
+      if (error == null) return true;
+      _claimTerminal(PluginInvocationResponse.failure(error));
+    } on Object {
+      _claimTerminal(_engineFailure('host.environment_validation_failed'));
+    }
+    return false;
   }
 
   void _startWorker() {
@@ -243,6 +275,7 @@ final class _InvocationSupervisor {
           ),
       supportedCapabilities,
     );
+    if (_hostSession == null && !_validateEnvironment(snapshot.host)) return;
     final message = PluginWorkerStart(
       supervisorPort: _messages.sendPort,
       workerEntrypoint: workerEntrypoint,
@@ -361,6 +394,7 @@ final class _InvocationSupervisor {
       callId,
     );
     _hostContinuations.add(continuation);
+    _hostWork.add(continuation.settled);
     if (message is PluginWorkerHttpCall) {
       continuation.dispatchHttp(message.command, _hostCancellation.token);
     } else {
@@ -450,6 +484,8 @@ final class _HostContinuation {
   final String invocationId;
   final int callId;
   bool _http = false;
+  final Completer<void> _settled = Completer<void>();
+  Future<void> get settled => _settled.future;
 
   void dispatchHttp(PluginHttpCommand command, PluginCancellationToken token) {
     _http = true;
@@ -468,6 +504,7 @@ final class _HostContinuation {
   }
 
   void completeHttp(PluginHttpOutcome result) {
+    if (!_settled.isCompleted) _settled.complete();
     final owner = _owner;
     _owner = null;
     final session = _session;
@@ -491,6 +528,7 @@ final class _HostContinuation {
   }
 
   void complete(PluginStorageOutcome result) {
+    if (!_settled.isCompleted) _settled.complete();
     final owner = _owner;
     _owner = null;
     final session = _session;
@@ -509,7 +547,10 @@ final class _HostContinuation {
   }
 
   void reject(Object error, StackTrace stack) {
-    if (_owner == null) return;
+    if (_owner == null) {
+      if (!_settled.isCompleted) _settled.complete();
+      return;
+    }
     if (_http) {
       completeHttp(const PluginHttpFailure(PluginHttpErrorCode.transportFailed));
       return;
@@ -532,6 +573,8 @@ final class _WorkerLifetime {
   }
 
   final PluginSchedulerLease _lease;
+  final Completer<void> _settled = Completer<void>();
+  Future<void> get settled => _settled.future;
   final ReceivePort _exits = ReceivePort();
   late final StreamSubscription<Object?> _subscription;
   PluginWorkerStart? _message;
@@ -625,6 +668,7 @@ final class _WorkerLifetime {
     _errorPort = null;
     _worker = null;
     _lease.releaseConfirmed();
+    _settled.complete();
     _exits.close();
     unawaited(_subscription.cancel());
   }

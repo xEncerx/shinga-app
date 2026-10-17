@@ -1,0 +1,519 @@
+part of 'package:shinga/features/plugins/data/plugin_application.dart';
+
+/// Current state of one source load, including unavailable sources and failures.
+final class SourceLoadState<T> {
+  /// Retains source identity while individual operations settle incrementally.
+  const SourceLoadState({required this.source, required this.loading, this.result});
+
+  /// Concrete source installation.
+  final SourceReference source;
+
+  /// Whether this source still has unfinished work.
+  final bool loading;
+
+  /// Last explicit outcome, absent only before its first completion.
+  final SourceResult<T>? result;
+}
+
+/// One source's accumulated search flow; continuation authority remains private.
+final class SourceSearchState {
+  /// Owns accumulated items without discarding earlier pages on failure.
+  SourceSearchState({
+    required this.source,
+    required List<CatalogTitlePreview> items,
+    required this.loading,
+    required this.hasMore,
+    this.failure,
+    this.environment,
+  }) : items = List.unmodifiable(items);
+
+  /// Concrete source installation.
+  final SourceReference source;
+
+  /// Successful items from this flow in source page order.
+  final List<CatalogTitlePreview> items;
+
+  /// Whether one page is currently pending.
+  final bool loading;
+
+  /// Whether the flow has an initial or continuation page to request.
+  final bool hasMore;
+
+  /// Last failed request; successful siblings and pages remain available.
+  final SourceFailure<void>? failure;
+
+  /// Actual attribution of the last successful page.
+  final SourceEnvironment? environment;
+}
+
+/// Typed source-domain facade over the one production execution composition.
+final class SourceCatalog {
+  SourceCatalog._(this._app);
+
+  final PluginApplication _app;
+  final Map<SourceEnvironment, _Schema> _schemas = {};
+  final Set<SourceSearchSession> _sessions = {};
+  final Set<PluginCancellationController> _homeLoads = {};
+  final Set<Future<void>> _homeWork = {};
+  bool _closed = false;
+
+  /// Loads source-local home with its section order/layout and optional outcome.
+  Future<SourceResult<CatalogHome>> getHome(
+    SourceReference source, {
+    PluginCancellationToken? cancellation,
+  }) => _call(
+    source,
+    PluginSourceMethod.home,
+    null,
+    (value) => _SourceProfileAdapter.home(source, value),
+    cancellation: cancellation,
+  );
+
+  /// Loads and caches a schema under the actual post-admission environment.
+  Future<SourceResult<CatalogSearchSchema>> getSearchSchema(
+    SourceReference source, {
+    PluginCancellationToken? cancellation,
+  }) async {
+    final result = await _schema(source, cancellation);
+    return switch (result) {
+      SourceSuccess<_Schema>(:final value, :final environment) => SourceSuccess(
+        value.domain,
+        environment,
+      ),
+      SourceFailure<_Schema>(:final code) => SourceFailure(code),
+      SourceUnsupported<_Schema>() => const SourceUnsupported(),
+    };
+  }
+
+  /// Resolves complete source-owned details without touching the legacy backend.
+  Future<SourceResult<CatalogTitleDetails>> getTitle(
+    SourceTitleReference title, {
+    PluginCancellationToken? cancellation,
+  }) => _call(
+    title.source,
+    PluginSourceMethod.title,
+    title.titleId,
+    (value) => _SourceProfileAdapter.title(title.source, value),
+    cancellation: cancellation,
+  );
+
+  /// Resolves the optional initial reader URL without implementing reader UI.
+  Future<SourceResult<Uri>> getInitialReadUrl(
+    SourceTitleReference title, {
+    PluginCancellationToken? cancellation,
+  }) => _call(
+    title.source,
+    PluginSourceMethod.initialReadUrl,
+    title.titleId,
+    _SourceProfileAdapter.initialReadUrl,
+    cancellation: cancellation,
+  );
+
+  /// Loads each enabled ready source once per subscription and emits partial state.
+  ///
+  /// Unavailable reasons remain visible. Custom sections are filtered only here,
+  /// never from source-local home; cancelling the subscription cancels work.
+  Stream<List<SourceLoadState<CatalogHome>>> watchGlobalHome() => Stream.multi((events) {
+    if (_closed || _app._closed) {
+      events.closeSync();
+      return;
+    }
+    final cancellation = PluginCancellationController();
+    _homeLoads.add(cancellation);
+    final sources = _app.manager.installed;
+    final states = <SourceReference, SourceLoadState<CatalogHome>>{};
+    for (final source in sources) {
+      final unavailable = _unavailable(source);
+      states[source.reference] = SourceLoadState(
+        source: source.reference,
+        loading: unavailable == null,
+        result: unavailable == null ? null : SourceFailure(unavailable),
+      );
+    }
+    var cancelled = false;
+    void emit() {
+      if (!cancelled) events.addSync(List.unmodifiable(states.values));
+    }
+
+    emit();
+    final work = Future.wait(
+      sources.where((source) => _unavailable(source) == null).map((source) async {
+        final result = await getHome(source.reference, cancellation: cancellation.token);
+        final filtered = switch (result) {
+          SourceSuccess<CatalogHome>(:final value, :final environment) => SourceSuccess(
+            CatalogHome(
+              value.sections.where((section) => section.kind != CatalogHomeKind.custom).toList(),
+            ),
+            environment,
+          ),
+          _ => result,
+        };
+        states[source.reference] = SourceLoadState(
+          source: source.reference,
+          loading: false,
+          result: filtered,
+        );
+        emit();
+      }),
+    ).then<void>((_) {});
+    _homeWork.add(work);
+    unawaited(
+      work.whenComplete(() {
+        _homeWork.remove(work);
+        _homeLoads.remove(cancellation);
+        if (!cancelled) events.closeSync();
+      }),
+    );
+    events.onCancel = () {
+      cancelled = true;
+      cancellation.cancel();
+    };
+  });
+
+  /// Opens a fixed query-only global flow; no local fields, sorts or defaults apply.
+  SourceSearchSession openGlobalSearch(String query) {
+    _requireOpen();
+    final input = CatalogSearchInput(query: query);
+    _SourceProfileAdapter.request(input, null);
+    return _open(
+      _app.manager.installed.map((entry) => entry.reference).toList(),
+      input,
+      local: false,
+    );
+  }
+
+  /// Opens one fixed typed local flow; changing any inputs requires a new session.
+  SourceSearchSession openLocalSearch(SourceReference source, CatalogSearchInput input) {
+    _requireOpen();
+    _SourceProfileAdapter.request(input, null);
+    return _open([source], input, local: true);
+  }
+
+  /// Creates a caller-owned query boundary that closes the previous flow on replace.
+  SourceSearchController createSearchController() {
+    _requireOpen();
+    return SourceSearchController._(this);
+  }
+
+  SourceSearchSession _open(
+    List<SourceReference> sources,
+    CatalogSearchInput input, {
+    required bool local,
+  }) {
+    final session = SourceSearchSession._(this, sources, input, local);
+    _sessions.add(session);
+    session._start();
+    return session;
+  }
+
+  String? _unavailable(InstalledPlugin entry) => switch (entry.readiness) {
+    PluginReadiness.ready => null,
+    PluginReadiness.disabled => 'source.disabled',
+    PluginReadiness.configurationRequired => 'configuration-required',
+    PluginReadiness.incompatible => 'source.incompatible',
+  };
+  void _requireOpen() {
+    if (_closed || _app._closed) throw StateError('Source catalog is closed');
+  }
+
+  Future<SourceResult<T>> _call<T>(
+    SourceReference source,
+    PluginSourceMethod method,
+    Object? params,
+    T Function(Object?) decode, {
+    PluginCancellationToken? cancellation,
+    PluginError? Function(PluginHostSnapshot)? validate,
+  }) async {
+    if (_closed || _app._closed) return const SourceFailure('source.closed');
+    final entry = _app.manager._installed[source.pluginId];
+    if (entry == null || entry.record.installationId != source.installationId) {
+      return const SourceFailure('source.stale_installation');
+    }
+    final unavailable = _unavailable(entry.descriptor);
+    if (unavailable != null) return SourceFailure(unavailable);
+    SourceEnvironment? environment;
+    final result = await entry.execution!.invoke(
+      _SourceProfileAdapter.methodName(method),
+      params,
+      cancellation: cancellation,
+      validateEnvironment: (snapshot) {
+        environment = SourceEnvironment(
+          source: source,
+          digest: entry.record.digest,
+          settingsRevision: snapshot.settingsRevision,
+          locale: snapshot.locale,
+        );
+        return validate?.call(snapshot);
+      },
+    );
+    if (cancellation?.isCancelled ?? false) return const SourceFailure('invocation.cancelled');
+    if (!result.isSuccess) {
+      if (result.error!.code == 'source.unsupported') return const SourceUnsupported();
+      return SourceFailure(result.error!.code);
+    }
+    try {
+      return SourceSuccess(decode(result.result), environment!);
+    } on Object {
+      return const SourceFailure('source.result_invalid');
+    }
+  }
+
+  Future<SourceResult<_Schema>> _schema(
+    SourceReference source,
+    PluginCancellationToken? cancellation,
+  ) async {
+    final result = await _call(
+      source,
+      PluginSourceMethod.searchSchema,
+      null,
+      _SourceProfileAdapter.schema,
+      cancellation: cancellation,
+    );
+    if (result case SourceSuccess<_Schema>(:final value, :final environment)) {
+      _schemas.remove(environment);
+      _schemas[environment] = value;
+      while (_schemas.length > 64) {
+        _schemas.remove(_schemas.keys.first);
+      }
+    }
+    return result;
+  }
+
+  Future<SourceResult<_SearchPage>> _search(
+    SourceReference source,
+    CatalogSearchInput input,
+    Object? continuation,
+    bool local,
+    PluginCancellationToken cancellation,
+  ) async {
+    Object? params;
+    try {
+      params = _SourceProfileAdapter.encodeSearch(input, continuation);
+    } on Object {
+      return const SourceFailure('search.input_invalid');
+    }
+    while (!cancellation.isCancelled && !_closed && !_app._closed) {
+      final result = await _call(
+        source,
+        PluginSourceMethod.search,
+        params,
+        (value) => _SourceProfileAdapter.page(source, value),
+        cancellation: cancellation,
+        validate: !local
+            ? null
+            : (snapshot) {
+                final entry = _app.manager._installed[source.pluginId];
+                final environment = SourceEnvironment(
+                  source: source,
+                  digest: entry!.record.digest,
+                  settingsRevision: snapshot.settingsRevision,
+                  locale: snapshot.locale,
+                );
+                final schema = _schemas[environment];
+                final failure = schema == null
+                    ? 'search.schema_pending'
+                    : _SourceProfileAdapter.validate(schema, input, continuation);
+                return failure == null
+                    ? null
+                    : PluginError(category: PluginErrorCategory.hostDenied, code: failure);
+              },
+      );
+      if (result is! SourceFailure<_SearchPage> || result.code != 'search.schema_pending') {
+        return result;
+      }
+      // The rejected unspawned call has already released its physical lease.
+      // Fetch a schema separately, then validate again at actual search admission.
+      // No recursive invocation can occupy all scheduler permits waiting on itself.
+      final schema = await _schema(source, cancellation);
+      if (schema case SourceFailure<_Schema>(:final code)) return SourceFailure(code);
+      if (schema is SourceUnsupported<_Schema>) {
+        return const SourceFailure('search.schema_unsupported');
+      }
+    }
+    return const SourceFailure('invocation.cancelled');
+  }
+
+  void _invalidate(String pluginId) {
+    _schemas.removeWhere((key, _) => key.source.pluginId == pluginId);
+    for (final session in _sessions.toList()) {
+      session._retireSource(pluginId);
+    }
+  }
+
+  Future<void> _dispose() async {
+    _closed = true;
+    for (final scope in _homeLoads.toList()) {
+      scope.cancel();
+    }
+    await Future.wait(_sessions.toList().map((session) => session.close()));
+    await Future.wait(_homeWork);
+    _schemas.clear();
+  }
+}
+
+/// Owns continuations, cancellation and at-most-one pagination call per source.
+final class SourceSearchSession {
+  SourceSearchSession._(this._catalog, List<SourceReference> sources, this.input, this._local)
+    : _flows = {for (final source in sources) source: _SearchFlow(source)};
+
+  final SourceCatalog _catalog;
+  final bool _local;
+  final Map<SourceReference, _SearchFlow> _flows;
+  final _changes = StreamController<List<SourceSearchState>>.broadcast(sync: true);
+  bool _closed = false;
+  Future<void>? _closure;
+
+  /// Immutable query/selections/sort fixed for the lifetime of this flow.
+  final CatalogSearchInput input;
+
+  /// Current per-source states, including unavailable reasons.
+  List<SourceSearchState> get states => List.unmodifiable(_flows.values.map((flow) => flow.state));
+
+  /// Emits the current flow snapshot and incremental source page transitions.
+  Stream<List<SourceSearchState>> watch() => Stream.multi((events) {
+    final subscription = _changes.stream.listen(events.addSync, onDone: events.closeSync);
+    events
+      ..addSync(states)
+      ..onCancel = subscription.cancel;
+  });
+  void _start() {
+    for (final source in _flows.keys) {
+      unawaited(loadMore(source));
+    }
+  }
+
+  void _emit() {
+    if (!_closed) _changes.add(states);
+  }
+
+  void _retireSource(String pluginId) {
+    if (_closed) return;
+    var changed = false;
+    for (final flow in _flows.values.where((flow) => flow.source.pluginId == pluginId)) {
+      changed = true;
+      flow.retired = true;
+      flow.cancellation.cancel();
+      flow
+        ..continuation = null
+        ..hasMore = false
+        ..failure = const SourceFailure('source.changed');
+    }
+    if (changed) _emit();
+  }
+
+  /// Requests at most one next page for the named source; siblings are untouched.
+  Future<void> loadMore(SourceReference source) {
+    if (_closed) return Future.error(StateError('Search session is closed'));
+    final flow = _flows[source];
+    if (flow == null) return Future.error(ArgumentError('Source is not in this session'));
+    if (flow.retired) return Future.error(StateError('Source changed; open a new search session'));
+    if (flow.pending != null) return flow.pending!;
+    if (!flow.hasMore) return Future<void>.value();
+    final completion = Completer<void>();
+    flow
+      ..pending = completion.future
+      ..failure = null;
+    _emit();
+    unawaited(() async {
+      try {
+        final result = await _catalog._search(
+          source,
+          input,
+          flow.continuation,
+          _local,
+          flow.cancellation.token,
+        );
+        if (_closed || flow.retired) return;
+        switch (result) {
+          case SourceSuccess<_SearchPage>(:final value, :final environment):
+            flow.items.addAll(value.items);
+            flow
+              ..continuation = value.continuation
+              ..hasMore = value.continuation != null
+              ..environment = environment;
+          case SourceFailure<_SearchPage>(:final code):
+            flow.failure = SourceFailure(code);
+          case SourceUnsupported<_SearchPage>():
+            flow.failure = const SourceFailure('search.unsupported');
+        }
+      } finally {
+        flow.pending = null;
+        _emit();
+        completion.complete();
+      }
+    }());
+    return completion.future;
+  }
+
+  /// Cancels queued/active calls, drains them and prevents late event delivery.
+  Future<void> close() => _closure ??= _close();
+
+  Future<void> _close() async {
+    _closed = true;
+    for (final flow in _flows.values) {
+      flow.cancellation.cancel();
+    }
+    await Future.wait(_flows.values.map((flow) => flow.pending).whereType<Future<void>>());
+    for (final flow in _flows.values) {
+      flow.continuation = null;
+    }
+    _catalog._sessions.remove(this);
+    unawaited(_changes.close());
+  }
+}
+
+/// A caller-owned input replacement boundary, independent of other consumers.
+final class SourceSearchController {
+  SourceSearchController._(this._catalog);
+
+  final SourceCatalog _catalog;
+  SourceSearchSession? _current;
+  Future<void> _tail = Future<void>.value();
+  bool _closed = false;
+
+  /// Closes the previous query before starting a new global session.
+  Future<SourceSearchSession> replaceGlobal(String query) =>
+      _replace(() => _catalog.openGlobalSearch(query));
+
+  /// Closes the previous inputs before starting a new local session.
+  Future<SourceSearchSession> replaceLocal(SourceReference source, CatalogSearchInput input) =>
+      _replace(() => _catalog.openLocalSearch(source, input));
+  Future<SourceSearchSession> _replace(SourceSearchSession Function() create) {
+    final result = _tail.then((_) async {
+      if (_closed) throw StateError('Search controller is closed');
+      await _current?.close();
+      return _current = create();
+    });
+    _tail = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return result;
+  }
+
+  /// Prevents replacement and releases the current flow.
+  Future<void> close() async {
+    _closed = true;
+    await _tail;
+    await _current?.close();
+  }
+}
+
+final class _SearchFlow {
+  _SearchFlow(this.source);
+
+  final SourceReference source;
+  final List<CatalogTitlePreview> items = [];
+  final cancellation = PluginCancellationController();
+  bool retired = false;
+  Object? continuation;
+  bool hasMore = true;
+  Future<void>? pending;
+  SourceFailure<void>? failure;
+  SourceEnvironment? environment;
+  SourceSearchState get state => SourceSearchState(
+    source: source,
+    items: items,
+    loading: pending != null,
+    hasMore: hasMore,
+    failure: failure,
+    environment: environment,
+  );
+}

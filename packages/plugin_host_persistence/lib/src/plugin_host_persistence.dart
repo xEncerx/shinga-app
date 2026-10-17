@@ -5,6 +5,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 import 'package:plugin_host_persistence/src/device_secret_vault.dart';
+import 'package:plugin_host_persistence/src/plugin_installation_registry.dart';
 import 'package:plugin_host_persistence/src/plugin_installation_store.dart';
 import 'package:plugin_host_persistence/src/plugin_log_store.dart';
 import 'package:plugin_host_persistence/src/plugin_setting_change.dart';
@@ -36,6 +37,7 @@ final class PluginHostPersistence implements PluginHostCapabilities {
     );
     _storage = PluginStorageService(_store);
     _settings = PluginSettingsEngine(_store, _vault, _logs);
+    registry = PluginInstallationRegistry(directory, _store);
   }
 
   /// Creates the service in app support storage, independently of AppDatabase.
@@ -54,6 +56,9 @@ final class PluginHostPersistence implements PluginHostCapabilities {
   /// Package-owned plugin files and recovery metadata location.
   final Directory directory;
   final PluginInstallationStore _store;
+
+  /// Package-owned durable installation activation and recovery.
+  late final PluginInstallationRegistry registry;
   late final DeviceSecretVault _vault;
   late final PluginStorageService _storage;
   late final PluginSettingsEngine _settings;
@@ -159,6 +164,23 @@ final class PluginHostPersistence implements PluginHostCapabilities {
   /// Clears plugin diagnostics and the dropped-entry count.
   void clearLogs(String installationId) => _logs.clear(installationId);
 
+  /// Observes live host-redacted diagnostics for one isolated installation.
+  Stream<PluginLogEntry> watchLogs(String installationId) => _logs.watch(installationId);
+
+  /// Releases diagnostics and secret vocabulary after revoking/draining sessions.
+  ///
+  /// This is terminal cleanup, not an ordinary user-requested journal clear.
+  void retireLogs(String installationId) => _logs.retire(installationId);
+
+  /// Retires isolated draft data and secrets after revoking/draining its sessions.
+  Future<void> retireTestState(String installationId) async {
+    try {
+      await _store.retire(installationId);
+    } finally {
+      _logs.retire(installationId);
+    }
+  }
+
   /// Closes every active database and releases all in-memory diagnostics.
   Future<void> dispose() => _disposal ??= _dispose();
 
@@ -166,6 +188,7 @@ final class PluginHostPersistence implements PluginHostCapabilities {
 
   Future<void> _dispose() async {
     _disposed = true;
+    await registry.dispose();
     final networkSettlement = bindings.dispose();
     _storage.stop();
     await _settings.dispose();

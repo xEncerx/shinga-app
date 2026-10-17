@@ -35,7 +35,7 @@ void main() {
         .parse(
           jsonEncode({
             'manifestVersion': 1,
-            'id': 'dev.shinga.persistence',
+            'id': 'dev.example.persistence',
             'name': 'Persistence fixture',
             'version': '1.0.0',
             'pluginApiVersion': 1,
@@ -258,7 +258,7 @@ void main() {
     () async {
       final oldData = <String, Object?>{
         'manifestVersion': 1,
-        'id': 'dev.shinga.migrate',
+        'id': 'dev.example.migrate',
         'name': 'Migration fixture',
         'version': '1.0.0',
         'pluginApiVersion': 1,
@@ -385,7 +385,7 @@ void main() {
         .parse(
           jsonEncode({
             'manifestVersion': 1,
-            'id': 'dev.shinga.cas-migration',
+            'id': 'dev.example.cas-migration',
             'name': 'CAS migration',
             'version': '1.0.0',
             'pluginApiVersion': 1,
@@ -440,7 +440,7 @@ void main() {
     const ids = ['partial', 'defaulted', 'no-default', 'explicit-empty'];
     final oldData = {
       'manifestVersion': 1,
-      'id': 'dev.shinga.selection-migration',
+      'id': 'dev.example.selection-migration',
       'name': 'Selection migration',
       'version': '1.0.0',
       'pluginApiVersion': 1,
@@ -1149,13 +1149,55 @@ void main() {
     expect(logs.read(first).entries, isEmpty);
     expect(logs.read(first).droppedCount, 0);
   });
+
+  test('ordinary clear retains redaction while drained retirement releases it', () {
+    final logs = PluginLogStore();
+    addTearDown(logs.dispose);
+    PluginHostLog message(String value) => PluginHostLog.tryCreate(
+      level: PluginHostLogLevel.info,
+      message: value,
+      details: {'credential': value},
+    )!;
+    void append(String id, String value) {
+      expect(logs.add(id, 'plugin', '1', 'invocation', message(value)), isTrue);
+    }
+
+    logs
+      ..retainSecrets(first, ['old-credential'])
+      ..retainSecrets(second, ['sibling-credential']);
+    append(first, 'old-credential');
+    append(second, 'sibling-credential');
+    logs
+      ..drop(first, 3)
+      ..clear(first);
+    append(first, 'old-credential');
+    expect(logs.read(first).entries.single.message, '[REDACTED]');
+    expect(logs.read(first).entries.single.details, {'credential': '[REDACTED]'});
+    logs
+      ..drop(first, 2)
+      ..retire(first)
+      ..retire(first);
+    expect(logs.read(first).entries, isEmpty);
+    expect(logs.read(first).droppedCount, 0);
+    expect(logs.read(second).entries.single.message, '[REDACTED]');
+
+    // A new, independently admitted diagnostic lifetime must not inherit old
+    // plaintext vocabulary. Ordinary clear above must retain it for old work.
+    logs.retainSecrets(first, ['new-credential']);
+    append(first, 'old-credential new-credential');
+    expect(logs.read(first).entries.single.message, 'old-credential [REDACTED]');
+    logs.retire(first);
+    append(second, 'sibling-credential');
+    expect(logs.read(second).entries, hasLength(2));
+    expect(logs.read(second).entries.every((entry) => entry.message == '[REDACTED]'), isTrue);
+  });
   test('journal rejects metadata-over-limit entries and evicts oldest globally at 8 MiB', () {
     final logs = PluginLogStore();
     final rejectedId = host.newInstallationId();
     expect(
       logs.add(
         rejectedId,
-        'dev.shinga.long-log',
+        'dev.example.long-log',
         '1.0.0',
         'invocation',
         PluginHostLog.tryCreate(
@@ -1175,7 +1217,7 @@ void main() {
         expect(
           logs.add(
             id,
-            'dev.shinga.log-$id',
+            'dev.example.log-$id',
             '1.0.0',
             'invocation',
             PluginHostLog.tryCreate(

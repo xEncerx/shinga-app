@@ -1,0 +1,1586 @@
+[
+  {
+    "file": "aes128-ae1-method0-ascii.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 1,
+    "method": 0,
+    "password": "secret",
+    "outcome": "valid"
+  },
+  {
+    "file": "aes128-ae1-method0-ascii-badmac.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 1,
+    "method": 0,
+    "password": "secret",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes128-ae1-method0-ascii-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 1,
+    "method": 0,
+    "password": "secret",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes128-ae1-method0-ascii-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 1,
+    "method": 0,
+    "password": "secret",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "aes128-ae1-method0-unicode.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 1,
+    "method": 0,
+    "password": "пароль🔑",
+    "outcome": "valid"
+  },
+  {
+    "file": "aes128-ae1-method0-unicode-badmac.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 1,
+    "method": 0,
+    "password": "пароль🔑",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes128-ae1-method0-unicode-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 1,
+    "method": 0,
+    "password": "пароль🔑",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes128-ae1-method0-unicode-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 1,
+    "method": 0,
+    "password": "пароль🔑",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "aes128-ae1-method0-empty.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 1,
+    "method": 0,
+    "password": "",
+    "outcome": "valid"
+  },
+  {
+    "file": "aes128-ae1-method0-empty-badmac.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 1,
+    "method": 0,
+    "password": "",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes128-ae1-method0-empty-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 1,
+    "method": 0,
+    "password": "",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes128-ae1-method0-empty-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 1,
+    "method": 0,
+    "password": "",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "aes128-ae1-method8-ascii.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 1,
+    "method": 8,
+    "password": "secret",
+    "outcome": "valid"
+  },
+  {
+    "file": "aes128-ae1-method8-ascii-badmac.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 1,
+    "method": 8,
+    "password": "secret",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes128-ae1-method8-ascii-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 1,
+    "method": 8,
+    "password": "secret",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes128-ae1-method8-ascii-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 1,
+    "method": 8,
+    "password": "secret",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "aes128-ae1-method8-unicode.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 1,
+    "method": 8,
+    "password": "пароль🔑",
+    "outcome": "valid"
+  },
+  {
+    "file": "aes128-ae1-method8-unicode-badmac.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 1,
+    "method": 8,
+    "password": "пароль🔑",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes128-ae1-method8-unicode-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 1,
+    "method": 8,
+    "password": "пароль🔑",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes128-ae1-method8-unicode-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 1,
+    "method": 8,
+    "password": "пароль🔑",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "aes128-ae1-method8-empty.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 1,
+    "method": 8,
+    "password": "",
+    "outcome": "valid"
+  },
+  {
+    "file": "aes128-ae1-method8-empty-badmac.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 1,
+    "method": 8,
+    "password": "",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes128-ae1-method8-empty-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 1,
+    "method": 8,
+    "password": "",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes128-ae1-method8-empty-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 1,
+    "method": 8,
+    "password": "",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "aes128-ae2-method0-ascii.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 2,
+    "method": 0,
+    "password": "secret",
+    "outcome": "valid"
+  },
+  {
+    "file": "aes128-ae2-method0-ascii-badmac.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 2,
+    "method": 0,
+    "password": "secret",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes128-ae2-method0-ascii-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 2,
+    "method": 0,
+    "password": "secret",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes128-ae2-method0-ascii-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 2,
+    "method": 0,
+    "password": "secret",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "aes128-ae2-method0-unicode.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 2,
+    "method": 0,
+    "password": "пароль🔑",
+    "outcome": "valid"
+  },
+  {
+    "file": "aes128-ae2-method0-unicode-badmac.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 2,
+    "method": 0,
+    "password": "пароль🔑",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes128-ae2-method0-unicode-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 2,
+    "method": 0,
+    "password": "пароль🔑",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes128-ae2-method0-unicode-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 2,
+    "method": 0,
+    "password": "пароль🔑",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "aes128-ae2-method0-empty.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 2,
+    "method": 0,
+    "password": "",
+    "outcome": "valid"
+  },
+  {
+    "file": "aes128-ae2-method0-empty-badmac.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 2,
+    "method": 0,
+    "password": "",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes128-ae2-method0-empty-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 2,
+    "method": 0,
+    "password": "",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes128-ae2-method0-empty-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 2,
+    "method": 0,
+    "password": "",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "aes128-ae2-method8-ascii.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 2,
+    "method": 8,
+    "password": "secret",
+    "outcome": "valid"
+  },
+  {
+    "file": "aes128-ae2-method8-ascii-badmac.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 2,
+    "method": 8,
+    "password": "secret",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes128-ae2-method8-ascii-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 2,
+    "method": 8,
+    "password": "secret",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes128-ae2-method8-ascii-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 2,
+    "method": 8,
+    "password": "secret",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "aes128-ae2-method8-unicode.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 2,
+    "method": 8,
+    "password": "пароль🔑",
+    "outcome": "valid"
+  },
+  {
+    "file": "aes128-ae2-method8-unicode-badmac.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 2,
+    "method": 8,
+    "password": "пароль🔑",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes128-ae2-method8-unicode-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 2,
+    "method": 8,
+    "password": "пароль🔑",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes128-ae2-method8-unicode-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 2,
+    "method": 8,
+    "password": "пароль🔑",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "aes128-ae2-method8-empty.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 2,
+    "method": 8,
+    "password": "",
+    "outcome": "valid"
+  },
+  {
+    "file": "aes128-ae2-method8-empty-badmac.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 2,
+    "method": 8,
+    "password": "",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes128-ae2-method8-empty-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 2,
+    "method": 8,
+    "password": "",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes128-ae2-method8-empty-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 128,
+    "vendorVersion": 2,
+    "method": 8,
+    "password": "",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "aes192-ae1-method0-ascii.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 1,
+    "method": 0,
+    "password": "secret",
+    "outcome": "valid"
+  },
+  {
+    "file": "aes192-ae1-method0-ascii-badmac.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 1,
+    "method": 0,
+    "password": "secret",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes192-ae1-method0-ascii-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 1,
+    "method": 0,
+    "password": "secret",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes192-ae1-method0-ascii-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 1,
+    "method": 0,
+    "password": "secret",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "aes192-ae1-method0-unicode.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 1,
+    "method": 0,
+    "password": "пароль🔑",
+    "outcome": "valid"
+  },
+  {
+    "file": "aes192-ae1-method0-unicode-badmac.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 1,
+    "method": 0,
+    "password": "пароль🔑",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes192-ae1-method0-unicode-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 1,
+    "method": 0,
+    "password": "пароль🔑",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes192-ae1-method0-unicode-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 1,
+    "method": 0,
+    "password": "пароль🔑",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "aes192-ae1-method0-empty.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 1,
+    "method": 0,
+    "password": "",
+    "outcome": "valid"
+  },
+  {
+    "file": "aes192-ae1-method0-empty-badmac.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 1,
+    "method": 0,
+    "password": "",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes192-ae1-method0-empty-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 1,
+    "method": 0,
+    "password": "",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes192-ae1-method0-empty-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 1,
+    "method": 0,
+    "password": "",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "aes192-ae1-method8-ascii.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 1,
+    "method": 8,
+    "password": "secret",
+    "outcome": "valid"
+  },
+  {
+    "file": "aes192-ae1-method8-ascii-badmac.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 1,
+    "method": 8,
+    "password": "secret",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes192-ae1-method8-ascii-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 1,
+    "method": 8,
+    "password": "secret",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes192-ae1-method8-ascii-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 1,
+    "method": 8,
+    "password": "secret",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "aes192-ae1-method8-unicode.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 1,
+    "method": 8,
+    "password": "пароль🔑",
+    "outcome": "valid"
+  },
+  {
+    "file": "aes192-ae1-method8-unicode-badmac.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 1,
+    "method": 8,
+    "password": "пароль🔑",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes192-ae1-method8-unicode-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 1,
+    "method": 8,
+    "password": "пароль🔑",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes192-ae1-method8-unicode-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 1,
+    "method": 8,
+    "password": "пароль🔑",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "aes192-ae1-method8-empty.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 1,
+    "method": 8,
+    "password": "",
+    "outcome": "valid"
+  },
+  {
+    "file": "aes192-ae1-method8-empty-badmac.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 1,
+    "method": 8,
+    "password": "",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes192-ae1-method8-empty-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 1,
+    "method": 8,
+    "password": "",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes192-ae1-method8-empty-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 1,
+    "method": 8,
+    "password": "",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "aes192-ae2-method0-ascii.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 2,
+    "method": 0,
+    "password": "secret",
+    "outcome": "valid"
+  },
+  {
+    "file": "aes192-ae2-method0-ascii-badmac.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 2,
+    "method": 0,
+    "password": "secret",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes192-ae2-method0-ascii-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 2,
+    "method": 0,
+    "password": "secret",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes192-ae2-method0-ascii-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 2,
+    "method": 0,
+    "password": "secret",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "aes192-ae2-method0-unicode.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 2,
+    "method": 0,
+    "password": "пароль🔑",
+    "outcome": "valid"
+  },
+  {
+    "file": "aes192-ae2-method0-unicode-badmac.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 2,
+    "method": 0,
+    "password": "пароль🔑",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes192-ae2-method0-unicode-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 2,
+    "method": 0,
+    "password": "пароль🔑",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes192-ae2-method0-unicode-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 2,
+    "method": 0,
+    "password": "пароль🔑",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "aes192-ae2-method0-empty.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 2,
+    "method": 0,
+    "password": "",
+    "outcome": "valid"
+  },
+  {
+    "file": "aes192-ae2-method0-empty-badmac.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 2,
+    "method": 0,
+    "password": "",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes192-ae2-method0-empty-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 2,
+    "method": 0,
+    "password": "",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes192-ae2-method0-empty-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 2,
+    "method": 0,
+    "password": "",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "aes192-ae2-method8-ascii.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 2,
+    "method": 8,
+    "password": "secret",
+    "outcome": "valid"
+  },
+  {
+    "file": "aes192-ae2-method8-ascii-badmac.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 2,
+    "method": 8,
+    "password": "secret",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes192-ae2-method8-ascii-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 2,
+    "method": 8,
+    "password": "secret",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes192-ae2-method8-ascii-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 2,
+    "method": 8,
+    "password": "secret",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "aes192-ae2-method8-unicode.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 2,
+    "method": 8,
+    "password": "пароль🔑",
+    "outcome": "valid"
+  },
+  {
+    "file": "aes192-ae2-method8-unicode-badmac.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 2,
+    "method": 8,
+    "password": "пароль🔑",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes192-ae2-method8-unicode-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 2,
+    "method": 8,
+    "password": "пароль🔑",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes192-ae2-method8-unicode-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 2,
+    "method": 8,
+    "password": "пароль🔑",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "aes192-ae2-method8-empty.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 2,
+    "method": 8,
+    "password": "",
+    "outcome": "valid"
+  },
+  {
+    "file": "aes192-ae2-method8-empty-badmac.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 2,
+    "method": 8,
+    "password": "",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes192-ae2-method8-empty-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 2,
+    "method": 8,
+    "password": "",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes192-ae2-method8-empty-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 192,
+    "vendorVersion": 2,
+    "method": 8,
+    "password": "",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "aes256-ae1-method0-ascii.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 1,
+    "method": 0,
+    "password": "secret",
+    "outcome": "valid"
+  },
+  {
+    "file": "aes256-ae1-method0-ascii-badmac.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 1,
+    "method": 0,
+    "password": "secret",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes256-ae1-method0-ascii-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 1,
+    "method": 0,
+    "password": "secret",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes256-ae1-method0-ascii-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 1,
+    "method": 0,
+    "password": "secret",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "aes256-ae1-method0-unicode.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 1,
+    "method": 0,
+    "password": "пароль🔑",
+    "outcome": "valid"
+  },
+  {
+    "file": "aes256-ae1-method0-unicode-badmac.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 1,
+    "method": 0,
+    "password": "пароль🔑",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes256-ae1-method0-unicode-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 1,
+    "method": 0,
+    "password": "пароль🔑",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes256-ae1-method0-unicode-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 1,
+    "method": 0,
+    "password": "пароль🔑",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "aes256-ae1-method0-empty.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 1,
+    "method": 0,
+    "password": "",
+    "outcome": "valid"
+  },
+  {
+    "file": "aes256-ae1-method0-empty-badmac.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 1,
+    "method": 0,
+    "password": "",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes256-ae1-method0-empty-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 1,
+    "method": 0,
+    "password": "",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes256-ae1-method0-empty-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 1,
+    "method": 0,
+    "password": "",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "aes256-ae1-method8-ascii.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 1,
+    "method": 8,
+    "password": "secret",
+    "outcome": "valid"
+  },
+  {
+    "file": "aes256-ae1-method8-ascii-badmac.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 1,
+    "method": 8,
+    "password": "secret",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes256-ae1-method8-ascii-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 1,
+    "method": 8,
+    "password": "secret",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes256-ae1-method8-ascii-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 1,
+    "method": 8,
+    "password": "secret",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "aes256-ae1-method8-unicode.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 1,
+    "method": 8,
+    "password": "пароль🔑",
+    "outcome": "valid"
+  },
+  {
+    "file": "aes256-ae1-method8-unicode-badmac.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 1,
+    "method": 8,
+    "password": "пароль🔑",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes256-ae1-method8-unicode-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 1,
+    "method": 8,
+    "password": "пароль🔑",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes256-ae1-method8-unicode-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 1,
+    "method": 8,
+    "password": "пароль🔑",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "aes256-ae1-method8-empty.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 1,
+    "method": 8,
+    "password": "",
+    "outcome": "valid"
+  },
+  {
+    "file": "aes256-ae1-method8-empty-badmac.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 1,
+    "method": 8,
+    "password": "",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes256-ae1-method8-empty-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 1,
+    "method": 8,
+    "password": "",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes256-ae1-method8-empty-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 1,
+    "method": 8,
+    "password": "",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "aes256-ae2-method0-ascii.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 2,
+    "method": 0,
+    "password": "secret",
+    "outcome": "valid"
+  },
+  {
+    "file": "aes256-ae2-method0-ascii-badmac.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 2,
+    "method": 0,
+    "password": "secret",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes256-ae2-method0-ascii-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 2,
+    "method": 0,
+    "password": "secret",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes256-ae2-method0-ascii-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 2,
+    "method": 0,
+    "password": "secret",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "aes256-ae2-method0-unicode.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 2,
+    "method": 0,
+    "password": "пароль🔑",
+    "outcome": "valid"
+  },
+  {
+    "file": "aes256-ae2-method0-unicode-badmac.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 2,
+    "method": 0,
+    "password": "пароль🔑",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes256-ae2-method0-unicode-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 2,
+    "method": 0,
+    "password": "пароль🔑",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes256-ae2-method0-unicode-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 2,
+    "method": 0,
+    "password": "пароль🔑",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "aes256-ae2-method0-empty.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 2,
+    "method": 0,
+    "password": "",
+    "outcome": "valid"
+  },
+  {
+    "file": "aes256-ae2-method0-empty-badmac.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 2,
+    "method": 0,
+    "password": "",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes256-ae2-method0-empty-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 2,
+    "method": 0,
+    "password": "",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes256-ae2-method0-empty-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 2,
+    "method": 0,
+    "password": "",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "aes256-ae2-method8-ascii.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 2,
+    "method": 8,
+    "password": "secret",
+    "outcome": "valid"
+  },
+  {
+    "file": "aes256-ae2-method8-ascii-badmac.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 2,
+    "method": 8,
+    "password": "secret",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes256-ae2-method8-ascii-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 2,
+    "method": 8,
+    "password": "secret",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes256-ae2-method8-ascii-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 2,
+    "method": 8,
+    "password": "secret",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "aes256-ae2-method8-unicode.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 2,
+    "method": 8,
+    "password": "пароль🔑",
+    "outcome": "valid"
+  },
+  {
+    "file": "aes256-ae2-method8-unicode-badmac.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 2,
+    "method": 8,
+    "password": "пароль🔑",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes256-ae2-method8-unicode-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 2,
+    "method": 8,
+    "password": "пароль🔑",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes256-ae2-method8-unicode-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 2,
+    "method": 8,
+    "password": "пароль🔑",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "aes256-ae2-method8-empty.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 2,
+    "method": 8,
+    "password": "",
+    "outcome": "valid"
+  },
+  {
+    "file": "aes256-ae2-method8-empty-badmac.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 2,
+    "method": 8,
+    "password": "",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes256-ae2-method8-empty-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 2,
+    "method": 8,
+    "password": "",
+    "outcome": "authentication-failure"
+  },
+  {
+    "file": "aes256-ae2-method8-empty-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "aes",
+    "strength": 256,
+    "vendorVersion": 2,
+    "method": 8,
+    "password": "",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "zipcrypto-method0-ascii.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "zipcrypto",
+    "method": 0,
+    "password": "secret",
+    "outcome": "valid"
+  },
+  {
+    "file": "zipcrypto-method0-ascii-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "zipcrypto",
+    "method": 0,
+    "password": "secret",
+    "outcome": "corruption"
+  },
+  {
+    "file": "zipcrypto-method0-ascii-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "zipcrypto",
+    "method": 0,
+    "password": "secret",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "zipcrypto-method0-unicode.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "zipcrypto",
+    "method": 0,
+    "password": "пароль🔑",
+    "outcome": "valid"
+  },
+  {
+    "file": "zipcrypto-method0-unicode-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "zipcrypto",
+    "method": 0,
+    "password": "пароль🔑",
+    "outcome": "corruption"
+  },
+  {
+    "file": "zipcrypto-method0-unicode-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "zipcrypto",
+    "method": 0,
+    "password": "пароль🔑",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "zipcrypto-method0-empty.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "zipcrypto",
+    "method": 0,
+    "password": "",
+    "outcome": "valid"
+  },
+  {
+    "file": "zipcrypto-method0-empty-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "zipcrypto",
+    "method": 0,
+    "password": "",
+    "outcome": "corruption"
+  },
+  {
+    "file": "zipcrypto-method0-empty-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "zipcrypto",
+    "method": 0,
+    "password": "",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "zipcrypto-method8-ascii.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "zipcrypto",
+    "method": 8,
+    "password": "secret",
+    "outcome": "valid"
+  },
+  {
+    "file": "zipcrypto-method8-ascii-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "zipcrypto",
+    "method": 8,
+    "password": "secret",
+    "outcome": "corruption"
+  },
+  {
+    "file": "zipcrypto-method8-ascii-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "zipcrypto",
+    "method": 8,
+    "password": "secret",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "zipcrypto-method8-unicode.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "zipcrypto",
+    "method": 8,
+    "password": "пароль🔑",
+    "outcome": "valid"
+  },
+  {
+    "file": "zipcrypto-method8-unicode-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "zipcrypto",
+    "method": 8,
+    "password": "пароль🔑",
+    "outcome": "corruption"
+  },
+  {
+    "file": "zipcrypto-method8-unicode-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "zipcrypto",
+    "method": 8,
+    "password": "пароль🔑",
+    "outcome": "invalid-framing"
+  },
+  {
+    "file": "zipcrypto-method8-empty.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "zipcrypto",
+    "method": 8,
+    "password": "",
+    "outcome": "valid"
+  },
+  {
+    "file": "zipcrypto-method8-empty-badcipher.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "zipcrypto",
+    "method": 8,
+    "password": "",
+    "outcome": "corruption"
+  },
+  {
+    "file": "zipcrypto-method8-empty-truncated.zip",
+    "plaintext": "Independent encrypted archive payload.\n",
+    "encryption": "zipcrypto",
+    "method": 8,
+    "password": "",
+    "outcome": "invalid-framing"
+  }
+]

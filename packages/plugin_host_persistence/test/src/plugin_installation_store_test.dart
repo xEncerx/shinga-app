@@ -16,6 +16,73 @@ const _otherInstallation = '00000000000000000000000000000002';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('cold initialization failure retains a terminal physical close failure', () async {
+    final fixture = await _StoreFixture.create();
+    final initialization = StateError('initialization query failed');
+    final closure = StateError('physical cleanup failed');
+    fixture.database.initializationFailure = initialization;
+    fixture.database.closeFailure = closure;
+    await fixture.run(() async {
+      await expectLater(fixture.store.execute(_installation, (_) async {}), throwsA(same(closure)));
+      expect(fixture.database.liveCount, 1);
+      final sidecar = File('${fixture.file(_installation).path}-journal');
+      await sidecar.writeAsString('live resource sentinel');
+      fixture.database.closeFailure = null;
+      await expectLater(fixture.store.execute(_installation, (_) async {}), throwsA(same(closure)));
+      await expectLater(fixture.store.retire(_installation), throwsA(same(closure)));
+      await expectLater(fixture.store.retire(_installation), throwsA(same(closure)));
+      await expectLater(fixture.store.dispose(), throwsA(same(closure)));
+      expect(fixture.database.openStarts, 1);
+      expect(fixture.database.closeStarts, 1);
+      expect(fixture.database.liveCount, 1);
+      expect(fixture.file(_installation).existsSync(), isTrue);
+      expect(sidecar.readAsStringSync(), 'live resource sentinel');
+      fixture.database.closeFailure = closure;
+    });
+  });
+
+  test('initialization failure with confirmed cleanup permits a later cold open', () async {
+    final fixture = await _StoreFixture.create();
+    final failure = StateError('initialization query failed');
+    fixture.database.initializationFailure = failure;
+    await fixture.run(() async {
+      await expectLater(fixture.store.execute(_installation, (_) async {}), throwsA(same(failure)));
+      expect(fixture.database.liveCount, 0);
+      await fixture.store.execute(
+        _installation,
+        (handle) => _write(handle, 'journal', 'recovered'),
+      );
+      expect(
+        await fixture.store.execute(_installation, (handle) => _read(handle, 'journal')),
+        'recovered',
+      );
+    });
+  });
+
+  test('failed retirement close retains authority across retry and shutdown', () async {
+    final fixture = await _StoreFixture.create();
+    final failure = StateError('physical close failed');
+    await fixture.run(() async {
+      await fixture.store.execute(_installation, (handle) => _write(handle, 'journal', 'durable'));
+      final sidecar = File('${fixture.file(_installation).path}-journal');
+      await sidecar.writeAsString('retained until confirmed close');
+      fixture.database.closeFailure = failure;
+
+      await expectLater(fixture.store.retire(_installation), throwsA(same(failure)));
+      expect(fixture.database.liveCount, 1);
+      expect(fixture.file(_installation).existsSync(), isTrue);
+      expect(sidecar.existsSync(), isTrue);
+      expect(() => fixture.store.execute(_installation, (_) async {}), throwsStateError);
+
+      await expectLater(fixture.store.retire(_installation), throwsA(same(failure)));
+      await expectLater(fixture.store.dispose(), throwsA(same(failure)));
+      expect(fixture.database.closeStarts, 1);
+      expect(fixture.database.closeFinishes, 0);
+      expect(fixture.database.liveCount, 1);
+      expect(fixture.file(_installation).existsSync(), isTrue);
+      expect(sidecar.readAsStringSync(), 'retained until confirmed close');
+    });
+  });
   test('concurrent cold admissions share one initialized SQLite lifetime', () async {
     final fixture = await _StoreFixture.create();
     final opening = fixture.pauseOpen();
@@ -343,7 +410,10 @@ final class _StoreFixture {
       }
       try {
         await fixture.store.dispose();
+      } on Object catch (error) {
+        expect(error, same(fixture.database.closeFailure));
       } finally {
+        await fixture.database.releaseFailedClose();
         await fixture.directory.delete(recursive: true);
       }
     });
@@ -393,6 +463,9 @@ final class _DatabaseBoundary extends QueryInterceptor {
   final events = <String>[];
   _Barrier? nextOpen;
   _Barrier? nextClose;
+  StateError? closeFailure;
+  StateError? initializationFailure;
+  QueryExecutor? _failedClose;
   int openStarts = 0;
   int closeStarts = 0;
   int closeFinishes = 0;
@@ -401,6 +474,14 @@ final class _DatabaseBoundary extends QueryInterceptor {
   int get liveCount => _live.length;
   Future<void> waitForFirstClose() =>
       _firstCloseFinished.future.timeout(const Duration(seconds: 5));
+
+  Future<void> releaseFailedClose() async {
+    final inner = _failedClose;
+    if (inner == null) return;
+    await inner.close();
+    _live.remove(inner);
+    _failedClose = null;
+  }
 
   @override
   Future<bool> ensureOpen(QueryExecutor executor, QueryExecutorUser user) async {
@@ -420,6 +501,21 @@ final class _DatabaseBoundary extends QueryInterceptor {
   }
 
   @override
+  Future<List<Map<String, Object?>>> runSelect(
+    QueryExecutor executor,
+    String statement,
+    List<Object?> args,
+  ) async {
+    if (statement == 'SELECT revision FROM plugin_revisions WHERE id = 1' &&
+        initializationFailure != null) {
+      final failure = initializationFailure!;
+      initializationFailure = null;
+      throw failure;
+    }
+    return await executor.runSelect(statement, args);
+  }
+
+  @override
   Future<void> close(QueryExecutor inner) async {
     if (inner is TransactionExecutor) return await inner.close();
     closeStarts++;
@@ -427,6 +523,10 @@ final class _DatabaseBoundary extends QueryInterceptor {
     final pause = nextClose;
     nextClose = null;
     if (pause != null) await pause.hold();
+    if (closeFailure case final failure?) {
+      _failedClose = inner;
+      throw failure;
+    }
     await inner.close();
     _live.remove(inner);
     closeFinishes++;

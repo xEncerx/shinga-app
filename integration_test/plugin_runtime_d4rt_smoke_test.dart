@@ -5,7 +5,6 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:plugin_host_persistence/plugin_host_persistence.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
-import 'package:plugin_runtime/plugin_runtime_testing.dart';
 import 'package:plugin_runtime_d4rt/plugin_runtime_d4rt.dart';
 import 'package:test/test.dart';
 
@@ -40,7 +39,7 @@ void main() {
       'search': {
         'query': 'minimal',
         'values': {
-          'author': {'kind': 'text', 'value': 'Shinga'},
+          'author': {'kind': 'text', 'value': 'Example Author'},
           'chapters': {'kind': 'number', 'value': 10},
           'completed': {'kind': 'boolean', 'value': false},
           'edition': {'kind': 'singleChoice', 'optionId': 'standard'},
@@ -89,7 +88,7 @@ void main() {
     final cursor = firstPage['nextContinuation']! as Map<String, Object?>;
     expect(Uri.parse(cursor['uri']! as String).queryParameters, {
       'q': 'minimal',
-      'by': 'Shinga',
+      'by': 'Example Author',
       'chapters_from': '10',
       'finished': '0',
       'edition': 'regular',
@@ -165,7 +164,7 @@ void main() {
                   pluginManifestPath: utf8.encode(
                     jsonEncode({
                       'manifestVersion': 1,
-                      'id': 'dev.shinga.windows-host-smoke',
+                      'id': 'dev.example.windows-host-smoke',
                       'name': 'Windows Host Smoke',
                       'version': '1.0.0',
                       'pluginApiVersion': 1,
@@ -311,7 +310,7 @@ final class SourceProvider extends SourceProviderBase {
                   pluginManifestPath: utf8.encode(
                     jsonEncode({
                       'manifestVersion': 1,
-                      'id': 'dev.shinga.android-host-smoke',
+                      'id': 'dev.example.android-host-smoke',
                       'name': 'Android Host Smoke',
                       'version': '1.0.0',
                       'pluginApiVersion': 1,

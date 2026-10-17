@@ -1,7 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
+
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
-import 'package:plugin_runtime/plugin_runtime_testing.dart';
 import 'package:plugin_runtime_d4rt/plugin_runtime_d4rt.dart';
 import 'package:plugin_runtime_d4rt/src/d4rt_plugin_conformance.dart';
 import 'package:plugin_runtime_d4rt/src/generated/sdk_source.dart';
@@ -206,6 +207,193 @@ enum _UntrustedField implements SearchField {
       result.diagnostics.map((diagnostic) => diagnostic.code),
       contains('plugin.source.top_level_state_forbidden'),
     );
+  });
+
+  test(
+    'inspection rejects executable initialization across declaration forms without host effects',
+    () async {
+      const trap = "(() { print('AUTHOR_INITIALIZER'); return 1; })()";
+      final sources = [
+        _validSource.replaceFirst(
+          'extends SourceProviderBase {',
+          'extends SourceProviderBase { static final _first = 0, _second = $trap;',
+        ),
+        for (final modifier in ['static final', 'static late final', 'static const'])
+          for (final declaration in [
+            'class _Helper',
+            'mixin _Helper',
+            'extension _Helper on String',
+            'extension on String',
+            'extension type _Helper(int value)',
+          ])
+            '$_validSource\n$declaration { $modifier first = 0, second = $trap; }',
+        '$_validSource\nclass _Helper { static final value = $trap; }',
+        '$_validSource\nmixin _Helper { static late final value = $trap; }',
+        '$_validSource\nenum _Helper { value; static final extra = $trap; }',
+        '$_validSource\nextension _Helper on String { static late final value = $trap; }',
+        '$_validSource\nextension on String { static final value = $trap; }',
+        '$_validSource\nenum _Helper { value($trap); const _Helper(this.number); final int number; }',
+        '$_validSource\nenum _Helper { value; final number = $trap; }',
+        '$_validSource\nenum _Helper { value; const _Helper() : number = $trap; final int number; }',
+        '$_validSource\nenum _Helper { value; const _Helper([this.number = $trap]); final int number; }',
+        '$_validSource\nclass _Helper { static final _value = "\${$trap}"; }',
+        '$_validSource\nclass _Helper { static const _value = _Other(); } class _Other { const _Other(); }',
+      ];
+      final printed = <String>[];
+      await runZoned(
+        () async {
+          for (final source in sources) {
+            final result = await _inspect(source);
+            expect(result, isA<InvalidPluginPackage>());
+            expect(
+              result.diagnostics.map((item) => item.code),
+              contains('plugin.source.declaration_initialization_forbidden'),
+            );
+          }
+        },
+        zoneSpecification: ZoneSpecification(
+          print: (self, parent, zone, text) => printed.add(text),
+        ),
+      );
+      expect(printed, isEmpty);
+    },
+  );
+
+  test('ambiguous top-level declarations are rejected before helper binding', () async {
+    final declarations = {
+      'class': 'class _Shared {}',
+      'mixin': 'mixin _Shared {}',
+      'enum': 'enum _Shared { value }',
+      'extension': 'extension _Shared on String {}',
+      'extension type': 'extension type _Shared(int value) {}',
+      'generic alias': 'typedef _Shared = int;',
+      'function alias': 'typedef int _Shared();',
+      'class alias': 'class _Shared = Object with _Marker;',
+      'function': 'int _Shared() => 1;',
+      'getter': 'int get _Shared => 1;',
+      'setter': 'set _Shared(int value) {}',
+      'variable': 'final _Shared = 1;',
+    };
+    for (final first in declarations.entries) {
+      for (final second in declarations.entries) {
+        if ({first.key, second.key}.containsAll({'getter', 'setter'})) continue;
+        final result = await _inspect(
+          '$_validSource\nmixin _Marker {}\n${first.value}\n${second.value}',
+        );
+        expect(result, isA<InvalidPluginPackage>());
+        expect(
+          result.diagnostics.map((item) => item.code),
+          contains('plugin.source.declaration_name_conflict'),
+          reason: '${first.key} followed by ${second.key}',
+        );
+      }
+    }
+    final prefixConflict = await _inspect(
+      "import 'dart:math' as _Shared;\n$_validSource\nclass _Shared {}",
+    );
+    expect(
+      prefixConflict.diagnostics.map((item) => item.code),
+      contains('plugin.source.declaration_name_conflict'),
+    );
+  });
+
+  test('distinct helper bindings and a paired property preserve safe enum inspection', () async {
+    final result = await _inspect('''
+$_validSource
+class _First { int get label => 1; }
+mixin _Second { int get label => 2; }
+enum _Third with _Second { value; final samples = <int>[1]; }
+int _helper() => 3;
+int get _property => 4;
+set _property(int value) {}
+set _otherProperty(int value) {}
+int get _otherProperty => 5;
+''');
+    expect(result, isA<ValidPluginPackage>(), reason: _diagnostics(result));
+  });
+
+  test('inspection type resolution cannot invoke enum or inherited author members', () async {
+    const getter = "static get _Payload { print('AUTHOR_TYPE_LOOKUP'); return int; }";
+    final declarations = [
+      for (final literal in [
+        '<_Payload>[]',
+        '<_Payload>{}',
+        '<String, _Payload>{}',
+        '<String, List<_Payload>>{}',
+        '<_Payload Function()>[]',
+        '<(_Payload, int)>[]',
+      ])
+        'enum _Probe { value; final _items = $literal; $getter }',
+      'enum _Probe { value(0); const _Probe(_Payload ignored); $getter }',
+      'enum _Probe { value(0); const _Probe(this.field); final _Payload field; $getter }',
+      'enum _Probe { value(null); const _Probe(_Payload callback()); $getter }',
+      'enum _Probe { value; final (_Payload, int)? field = null; $getter }',
+      'enum _Probe { value; T method<T extends _Payload>() => throw StateError("unused"); $getter }',
+      'enum _Probe<T> { value<_Payload>(); const _Probe(); $getter }',
+      '''
+enum _Probe with _ProbeMixin { value; final _items = <_Payload>[]; }
+mixin _ProbeMixin { get _Payload { print('AUTHOR_TYPE_LOOKUP'); return int; } }
+''',
+      'enum _Probe implements _Payload { value; $getter }',
+      for (final name in ['List', 'Set', 'Map', 'int', 'double', 'bool', 'String', 'Null', 'num'])
+        "enum _Probe { value; final _items = [1, 2.0, true, 'value', null]; static get $name { print('AUTHOR_TYPE_LOOKUP'); return Object; } }",
+    ];
+    final printed = <String>[];
+    await runZoned(
+      () async {
+        for (final declaration in declarations) {
+          final result = await _inspect('$_validSource\n$declaration');
+          expect(result, isA<InvalidPluginPackage>());
+          expect(
+            result.diagnostics.map((item) => item.code),
+            contains('plugin.source.declaration_initialization_forbidden'),
+          );
+        }
+      },
+      zoneSpecification: ZoneSpecification(
+        print: (self, parent, zone, text) => printed.add(text),
+      ),
+    );
+    expect(printed, isEmpty);
+  });
+
+  test('safe typed enum initialization and unrelated getters remain supported', () async {
+    final result = await _inspect('''
+$_validSource
+class _Payload {}
+mixin _Description { String get description => 'fixture'; }
+enum _Typed with _Description {
+  value(<int>[0]);
+  const _Typed(this.numbers);
+  final List<int> numbers;
+  final _payloads = <_Payload>[];
+  final _nested = <String, List<int>>{'fixture': <int>[1]};
+  final _set = <int>{1, 2};
+  static int get unused => 1;
+}
+enum _Callback {
+  value(null);
+  const _Callback(this.callback);
+  final int Function(String)? callback;
+}
+''');
+    expect(result, isA<ValidPluginPackage>(), reason: _diagnostics(result));
+  });
+
+  test('safe private helpers and inert static literals remain inspectable', () async {
+    final result = await _inspect('''
+$_validSource
+class _Helper {
+  static const _values = [1, -2, true, null, 'literal'];
+  final int value = 1;
+  int read() => value;
+}
+mixin _Marker { static final value = 0; }
+enum _Kind { one, two }
+enum _Bound { low(0), high(10); const _Bound(this.value); final int value; }
+extension _Length on String { int get doubled => length * 2; }
+''');
+    expect(result, isA<ValidPluginPackage>(), reason: _diagnostics(result));
   });
 
   test('substituted SDK declarations are rejected before interpreter loading', () {
@@ -520,7 +708,7 @@ Future<PluginPackageInspection> _inspect(
             pluginManifestPath: utf8.encode(
               jsonEncode({
                 'manifestVersion': 1,
-                'id': 'dev.shinga.conformance-fixture',
+                'id': 'dev.example.conformance-fixture',
                 'name': 'Conformance Fixture',
                 'version': '1.0.0',
                 'pluginApiVersion': 1,
@@ -545,7 +733,7 @@ final class _UnreadableEntryReader implements PluginPackageReader {
   final PluginPackageReader _manifest = MemoryPluginPackageReader(
     files: {
       pluginManifestPath: utf8.encode(
-        '{"manifestVersion":1,"id":"dev.shinga.conformance-fixture","name":"Conformance Fixture","version":"1.0.0","pluginApiVersion":1,"entry":"index.dart"}',
+        '{"manifestVersion":1,"id":"dev.example.conformance-fixture","name":"Conformance Fixture","version":"1.0.0","pluginApiVersion":1,"entry":"index.dart"}',
       ),
       'index.dart': const [],
     },

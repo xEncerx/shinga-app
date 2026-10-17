@@ -7,7 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plugin_host_persistence/plugin_host_persistence.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
-import 'package:plugin_runtime/plugin_runtime_testing.dart';
 import 'package:plugin_runtime_d4rt/plugin_runtime_d4rt.dart';
 
 void main() {
@@ -158,7 +157,7 @@ final class SourceProvider extends SourceProviderBase {
 ''';
         final manifestJson = jsonEncode({
           'manifestVersion': 1,
-          'id': 'dev.shinga.host-fixture',
+          'id': 'dev.example.host-fixture',
           'name': 'Host Fixture',
           'version': '1.0.0',
           'pluginApiVersion': 1,
@@ -645,11 +644,11 @@ final class SourceProvider extends SourceProviderBase {
             .singleWhere((entry) => entry.message == 'bound-owner');
         expect(
           (oldLog.pluginId, oldLog.version, oldLog.invocationId, oldLog.callId),
-          ('dev.shinga.host-fixture', '1.0.0', 'old-session', 41),
+          ('dev.example.host-fixture', '1.0.0', 'old-session', 41),
         );
         expect(
           (newLog.pluginId, newLog.version, newLog.invocationId, newLog.callId),
-          ('dev.shinga.host-fixture', '2.0.0', 'new-session', 42),
+          ('dev.example.host-fixture', '2.0.0', 'new-session', 42),
         );
         expect(host.readLogs(installation).droppedCount, 2);
         expect(host.readLogs(nextInstallation).droppedCount, 3);
@@ -743,7 +742,7 @@ final class SourceProvider extends SourceProviderBase {
               pluginManifestPath: utf8.encode(
                 jsonEncode({
                   'manifestVersion': 1,
-                  'id': 'dev.shinga.$name',
+                  'id': 'dev.example.$name',
                   'name': name,
                   'version': '1.0.0',
                   'pluginApiVersion': 1,
@@ -868,7 +867,7 @@ final class SourceProvider extends SourceProviderBase {
                   pluginManifestPath: utf8.encode(
                     jsonEncode({
                       'manifestVersion': 1,
-                      'id': 'dev.shinga.native-spoof',
+                      'id': 'dev.example.native-spoof',
                       'name': 'Native spoof fixture',
                       'version': '1.0.0',
                       'pluginApiVersion': 1,

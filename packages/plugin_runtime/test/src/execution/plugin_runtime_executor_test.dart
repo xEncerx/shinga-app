@@ -8,7 +8,6 @@ import 'package:plugin_protocol/plugin_http.dart';
 import 'package:plugin_protocol/plugin_limits.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
-import 'package:plugin_runtime/plugin_runtime_testing.dart';
 import 'package:plugin_runtime/src/execution/plugin_host_bridge.dart';
 import 'package:test/test.dart';
 
@@ -961,7 +960,7 @@ void main() {
         .parse(
           jsonEncode({
             'manifestVersion': 1,
-            'id': 'dev.shinga.setting-types',
+            'id': 'dev.example.setting-types',
             'name': 'Setting types',
             'version': '1.0.0',
             'pluginApiVersion': 1,
@@ -1608,7 +1607,7 @@ MemoryPluginPackageReader _fixturePackage({
 String _fixtureManifest({String entry = 'index.dart', int pluginApiVersion = 1}) {
   return jsonEncode({
     'manifestVersion': 1,
-    'id': 'dev.shinga.fixture',
+    'id': 'dev.example.fixture',
     'name': 'Fixture',
     'version': '1.0.0',
     'pluginApiVersion': pluginApiVersion,
@@ -1991,7 +1990,7 @@ final class _DirectRequest implements PluginInvocationRequest {
   @override
   String get invocationId => 'snapshot-test';
   @override
-  String get pluginId => 'dev.shinga.snapshot-test';
+  String get pluginId => 'dev.example.snapshot-test';
   @override
   String get pluginVersion => '1.0.0';
   @override

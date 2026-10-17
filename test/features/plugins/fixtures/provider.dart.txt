@@ -1,0 +1,243 @@
+import 'dart:async';
+
+import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
+
+final class SourceProvider extends SourceProviderBase {
+  static const _statePrefix = 'state';
+  @override
+  Future<SourceSearchSchema> getSearchSchema() async {
+    final option = await context.settings.get<String>('option');
+    final suffix = context.runtimeInfo.locale.value;
+    return SourceSearchSchema(
+      sections: [
+        SearchSection(
+          id: 'main',
+          label: _label('Fields'),
+          kind: SearchSectionKind.basic,
+          fields: [
+            TextField(
+              id: 'text',
+              label: _label('Text'),
+              defaultValue: const TextValue('not-active'),
+            ),
+            NumberField(id: 'number', label: _label('Number'), min: 0, max: 10, integerOnly: true),
+            BooleanField(id: 'boolean', label: _label('Boolean')),
+            SingleChoiceField(
+              id: 'single',
+              label: _label('Single'),
+              options: [
+                ChoiceOption(id: '$option-$suffix', label: _label('Option')),
+                ChoiceOption(id: 'other', label: _label('Option')),
+              ],
+            ),
+            MultiChoiceField(
+              id: 'multi',
+              label: _label('Multi'),
+              options: [
+                ChoiceOption(id: 'a', label: _label('A')),
+                ChoiceOption(id: 'b', label: _label('B')),
+              ],
+              defaultPositiveMode: PositiveMatchMode.any,
+              positiveModes: [PositiveMatchMode.any, PositiveMatchMode.all],
+              allowExclusion: true,
+            ),
+            RangeField(id: 'range', label: _label('Range'), min: 0, max: 10),
+          ],
+        ),
+      ],
+      sorts: [
+        SortDefinition(
+          id: 'order',
+          label: _label('Order'),
+          directions: [SourceSortDirection.ascending],
+        ),
+      ],
+    );
+  }
+
+  @override
+  Future<SourceSearchResult> search(SourceSearchRequest request) async {
+    context.logger.info('started');
+    if (await context.settings.get<bool>('failSearch') == true)
+      throw const SourceInvalidRequestException();
+    if (request.query == 'fail') throw const SourceInvalidRequestException();
+    if (request.query == 'slow') await Future<void>.delayed(const Duration(seconds: 2));
+    if (request.query == 'held')
+      await context.http.request(
+        method: 'GET',
+        url: Uri.parse('http://barrier.example.com/hold'),
+        responseKind: SourceHttpResponseKind.text,
+      );
+    if (request.query == 'http')
+      await context.http.request(
+        method: 'GET',
+        url: Uri.parse('https://example.com'),
+        responseKind: SourceHttpResponseKind.text,
+      );
+    final saved = await context.storage.get('counter');
+    final counter = saved == null ? 1 : (saved as int) + 1;
+    await context.storage.set('counter', counter);
+    final secret = await context.settings.get<String>('token');
+    context.logger.info('counter=$counter secret=$secret');
+    final page = request.continuation == null ? 1 : (request.continuation as Map)['page'] as int;
+    final label = await context.settings.get<String>('label');
+    if (request.query == 'catalog') return _catalogSearch(request);
+    return SourceSearchResult(
+      items: [
+        SourceTitlePreview(
+          id: SourceTitleId('item-$page'),
+          title: _label('$label:$counter:${context.runtimeInfo.locale.value}'),
+          cover: null,
+        ),
+      ],
+      nextContinuation: page == 1 ? {'page': 2} : null,
+    );
+  }
+
+  @override
+  Future<SourceTitleDetails> getTitle(SourceTitleId id) async {
+    final counter = await context.storage.get('counter');
+    return SourceTitleDetails(
+      id: id,
+      title: _label('$_statePrefix:$counter'),
+      cover: null,
+      authors: ['Author'],
+    );
+  }
+
+  @override
+  Future<SourceHome> getHome() async {
+    final fail = await context.settings.get<bool>('failHome');
+    if (fail == true) throw const SourceInvalidRequestException();
+    return SourceHome([
+      SourceHomeSection(
+        id: 'private',
+        title: _label('Custom'),
+        kind: SourceHomeSectionKind.custom,
+        layout: SourceHomeSectionLayout.grid,
+        items: [_preview()],
+      ),
+      SourceHomeSection(
+        id: 'latest',
+        title: _label('Latest'),
+        kind: SourceHomeSectionKind.latest,
+        layout: SourceHomeSectionLayout.carousel,
+        items: [_preview()],
+      ),
+    ]);
+  }
+
+  @override
+  Future<Uri> getInitialReadUrl(SourceTitleId id) async =>
+      Uri.parse('https://example.com/read/${id.value}');
+}
+
+LocalizedText _label(String value) => LocalizedText({LocaleTag.tryParse('en')!: value});
+SourceTitlePreview _preview() =>
+    SourceTitlePreview(id: SourceTitleId('item-1'), title: _label('Fixture'), cover: null);
+
+SourceSearchResult _catalogSearch(SourceSearchRequest request) {
+  final rows = <Map<String, Object>>[
+    {
+      'id': 'b',
+      'text': '',
+      'number': 0,
+      'boolean': false,
+      'single': 'allowed-en',
+      'tags': ['a'],
+      'year': 5,
+      'rank': 2,
+    },
+    {
+      'id': 'a',
+      'text': '',
+      'number': 0,
+      'boolean': false,
+      'single': 'allowed-en',
+      'tags': ['a', 'b'],
+      'year': 0,
+      'rank': 1,
+    },
+    {
+      'id': 'c',
+      'text': 'named',
+      'number': 3,
+      'boolean': true,
+      'single': 'other',
+      'tags': ['b'],
+      'year': 8,
+      'rank': 3,
+    },
+    {
+      'id': 'd',
+      'text': '',
+      'number': 1,
+      'boolean': false,
+      'single': 'other',
+      'tags': ['b'],
+      'year': 3,
+      'rank': 4,
+    },
+    {
+      'id': 'e',
+      'text': '',
+      'number': 0,
+      'boolean': true,
+      'single': 'allowed-en',
+      'tags': [],
+      'year': 7,
+      'rank': 5,
+    },
+    {
+      'id': 'f',
+      'text': 'not-active',
+      'number': 0,
+      'boolean': false,
+      'single': 'allowed-en',
+      'tags': ['a'],
+      'year': 10,
+      'rank': 0,
+    },
+  ];
+  final selected = <Map<String, Object>>[];
+  for (final row in rows) {
+    final text = request.values['text'];
+    if (text is TextValue && row['text'] != text.value) continue;
+    final number = request.values['number'];
+    if (number is NumberValue && row['number'] != number.value) continue;
+    final boolean = request.values['boolean'];
+    if (boolean is BooleanValue && row['boolean'] != boolean.value) continue;
+    final single = request.values['single'];
+    if (single is SingleChoiceValue && row['single'] != single.optionId) continue;
+    final range = request.values['range'];
+    final year = row['year'] as int;
+    if (range is RangeValue &&
+        ((range.min != null && year < range.min!) || (range.max != null && year > range.max!)))
+      continue;
+    final multi = request.values['multi'];
+    final tags = row['tags'] as List;
+    if (multi is MultiChoiceValue) {
+      if (multi.excluded.any((id) => tags.contains(id))) continue;
+      if (multi.included.isNotEmpty) {
+        final matches = multi.positiveMode == PositiveMatchMode.all
+            ? multi.included.every((id) => tags.contains(id))
+            : multi.included.any((id) => tags.contains(id));
+        if (!matches) continue;
+      }
+    }
+    selected.add(row);
+  }
+  if (request.sort != null)
+    selected.sort((left, right) => (left['rank'] as int).compareTo(right['rank'] as int));
+  return SourceSearchResult(
+    items: selected
+        .map(
+          (row) => SourceTitlePreview(
+            id: SourceTitleId(row['id'] as String),
+            title: _label('Fixture ${row['id']}'),
+            cover: null,
+          ),
+        )
+        .toList(),
+  );
+}

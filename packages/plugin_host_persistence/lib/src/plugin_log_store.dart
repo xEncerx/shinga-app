@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:plugin_protocol/plugin_limits.dart';
 import 'package:plugin_runtime/plugin_runtime.dart' show PluginHostLog;
 
@@ -66,8 +68,13 @@ final class PluginLogStore {
   int _globalBytes = 0;
   int _nextSequence = 0;
   bool _disposed = false;
+  final _events = StreamController<(String, PluginLogEntry)>.broadcast(sync: true);
 
-  /// Retains snapshot secrets until disposal, including across journal clears.
+  /// Observes only redacted admitted entries for one host installation.
+  Stream<PluginLogEntry> watch(String id) =>
+      _events.stream.where((entry) => entry.$1 == id).map((entry) => entry.$2);
+
+  /// Retains snapshot secrets until drained retirement or host disposal.
   ///
   /// An admitted old session can still log after a clear or settings update.
   /// Keeping its redaction vocabulary prevents that session exposing a secret.
@@ -150,6 +157,7 @@ final class PluginLogStore {
         if (oldest == null) break;
         _evict(oldest);
       }
+      _events.add((id, entry));
       return true;
     } on PluginProtocolException {
       drop(id, 1);
@@ -182,9 +190,19 @@ final class PluginLogStore {
     _dropped.remove(id);
   }
 
+  /// Releases all diagnostic state after this installation's sessions drain.
+  ///
+  /// Unlike [clear], this forgets plaintext redaction vocabulary. The host must
+  /// revoke admission and settle all old sessions before calling it.
+  void retire(String id) {
+    clear(id);
+    _secrets.remove(id);
+  }
+
   /// Permanently stops writes and discards the in-memory journal on shutdown.
   void dispose() {
     _disposed = true;
+    unawaited(_events.close());
     _rings.clear();
     _sizes.clear();
     _dropped.clear();

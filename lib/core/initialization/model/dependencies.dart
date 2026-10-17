@@ -1,11 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
-import 'package:plugin_host_network/plugin_host_network.dart';
-import 'package:plugin_host_persistence/plugin_host_persistence.dart';
 import 'package:shinga/core/core.dart';
 import 'package:shinga/domain/domain.dart';
 import 'package:shinga/features/features.dart';
+import 'package:shinga/features/plugins/plugins.dart';
 import 'package:talker/talker.dart';
 import 'package:webview_guardian/webview_guardian.dart';
 
@@ -17,11 +16,17 @@ abstract interface class Dependencies {
   /// Logger
   abstract final Talker logger;
 
-  /// Host-owned per-install plugin persistence and capabilities.
-  abstract final PluginHostPersistence pluginHostPersistence;
+  /// Durable installation, settings and redacted diagnostic API.
+  abstract final PluginManager pluginManager;
 
-  /// Coherent storage/network capability composition with explicit installation grants.
-  abstract final PluginHostComposition pluginHost;
+  /// Typed source operations and incremental sessions.
+  abstract final SourceCatalog sourceCatalog;
+
+  /// Host-owned authoring workspaces and isolated editor sessions.
+  abstract final PluginAuthoring pluginAuthoring;
+
+  /// Secure device signing identity and explicit key transfer.
+  abstract final PluginSigningIdentity pluginSigningIdentity;
 
   /// App settings repository
   abstract final AppSettingsRepository appSettingsRepository;
@@ -76,9 +81,13 @@ final class $MutableDependencies implements Dependencies {
   @override
   late Talker logger;
   @override
-  late PluginHostPersistence pluginHostPersistence;
+  late PluginManager pluginManager;
   @override
-  late PluginHostComposition pluginHost;
+  late SourceCatalog sourceCatalog;
+  @override
+  late PluginAuthoring pluginAuthoring;
+  @override
+  late PluginSigningIdentity pluginSigningIdentity;
   @override
   late AppSettingsRepository appSettingsRepository;
   @override
@@ -108,8 +117,10 @@ final class $MutableDependencies implements Dependencies {
   /// Freezes the dependencies, making them immutable.
   Dependencies freeze() => _$ImmutableDependencies(
     logger: logger,
-    pluginHostPersistence: pluginHostPersistence,
-    pluginHost: pluginHost,
+    pluginManager: pluginManager,
+    sourceCatalog: sourceCatalog,
+    pluginAuthoring: pluginAuthoring,
+    pluginSigningIdentity: pluginSigningIdentity,
     appSettingsRepository: appSettingsRepository,
     authRepository: authRepository,
     userRepository: userRepository,
@@ -127,8 +138,10 @@ final class $MutableDependencies implements Dependencies {
 
 final class _$ImmutableDependencies implements Dependencies {
   const _$ImmutableDependencies({
-    required this.pluginHostPersistence,
-    required this.pluginHost,
+    required this.pluginManager,
+    required this.sourceCatalog,
+    required this.pluginAuthoring,
+    required this.pluginSigningIdentity,
     required this.logger,
     required this.appSettingsRepository,
     required this.authRepository,
@@ -149,9 +162,13 @@ final class _$ImmutableDependencies implements Dependencies {
   @override
   final Talker logger;
   @override
-  final PluginHostPersistence pluginHostPersistence;
+  final PluginManager pluginManager;
   @override
-  final PluginHostComposition pluginHost;
+  final SourceCatalog sourceCatalog;
+  @override
+  final PluginAuthoring pluginAuthoring;
+  @override
+  final PluginSigningIdentity pluginSigningIdentity;
   @override
   final AppSettingsRepository appSettingsRepository;
   @override
@@ -181,17 +198,16 @@ final class _$ImmutableDependencies implements Dependencies {
 
 final class _DependencyDisposer {
   final List<FutureOr<void> Function()> _callbacks = [];
-  bool _isDisposed = false;
+  Future<void>? _disposal;
 
   void add(FutureOr<void> Function() callback) {
-    if (_isDisposed) throw StateError('Dependencies have already been disposed.');
+    if (_disposal != null) throw StateError('Dependencies have already been disposed.');
     _callbacks.add(callback);
   }
 
-  Future<void> dispose() async {
-    if (_isDisposed) return;
-    _isDisposed = true;
+  Future<void> dispose() => _disposal ??= Future<void>.microtask(_dispose);
 
+  Future<void> _dispose() async {
     Object? firstError;
     StackTrace? firstStackTrace;
     for (final callback in _callbacks.reversed) {

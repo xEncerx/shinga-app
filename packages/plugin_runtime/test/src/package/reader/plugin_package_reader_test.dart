@@ -4,7 +4,6 @@ import 'dart:io';
 
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
-import 'package:plugin_runtime/plugin_runtime_testing.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -21,7 +20,7 @@ void main() {
     expect(requests, [('manifest.json', 262144)]);
     expect(result, isA<ManifestLoadSuccess>());
     final loaded = result as ManifestLoadSuccess;
-    expect(loaded.manifest.id.value, 'dev.shinga.minimal');
+    expect(loaded.manifest.id.value, 'dev.example.minimal');
     expect(loaded.manifest.entry.value, 'index.dart');
     expect(loaded.diagnostics, isEmpty);
     expect(loaded.diagnostics.clear, throwsUnsupportedError);
@@ -284,7 +283,7 @@ void main() {
 }
 
 const _manifest =
-    '{"manifestVersion":1,"id":"dev.shinga.minimal","name":"Minimal Source","version":"1.0.0","pluginApiVersion":1,"entry":"index.dart"}';
+    '{"manifestVersion":1,"id":"dev.example.minimal","name":"Minimal Source","version":"1.0.0","pluginApiVersion":1,"entry":"index.dart"}';
 
 // Only the existing reader boundary is substituted: listing must not be part of
 // manifest loading, and the requested byte limit is observable to this reader.

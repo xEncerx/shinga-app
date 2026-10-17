@@ -6,7 +6,6 @@ import 'package:plugin_host_network/plugin_host_network.dart';
 import 'package:plugin_protocol/plugin_http.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
-import 'package:plugin_runtime/plugin_runtime_testing.dart';
 import 'package:plugin_runtime_d4rt/plugin_runtime_d4rt.dart';
 
 const _methods = ['getHome', 'getSearchSchema', 'search', 'getTitle', 'getInitialReadUrl'];

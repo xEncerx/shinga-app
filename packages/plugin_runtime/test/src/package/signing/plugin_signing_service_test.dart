@@ -12,12 +12,12 @@ import 'package:test/test.dart';
 // the Dart implementation under test.
 const _seedHex = '9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60';
 const _publicKey = '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo';
-const _digest = 'HSFnkGBeGyeDQgZ1uO420uy7Mrk97Ncf8d5XqmO8Rfs';
+const _digest = 'R9Gry-28tmWSAfba02U31lx5TW_6dryeT6qlqXFEpyI';
 const _signature =
-    'JfMuDxMuY4QRa6AHzco-yYFscaEIWvCQg-2OMWnDnvt5r3JebepqChQdlJw60vtAGPXQj8N8XH3R3UpPd5sHDQ';
+    'fXTRgIIcmh4gmVUOv2PSWzaB4SbKXU9THaaQXj5M7LBsAepUIurC0E9DAXzxQziqZqevmpeC0hlI9l_Pby8XDQ';
 const _fingerprint = '21fe31dfa154a261626bf854046fd2271b7bed4b6abe45aa58877ef47f9721b9';
 const _manifest =
-    '{"manifestVersion":1,"id":"dev.shinga.minimal","name":"Minimal Source","version":"1.0.0","pluginApiVersion":1,"entry":"index.dart"}';
+    '{"manifestVersion":1,"id":"dev.example.minimal","name":"Minimal Source","version":"1.0.0","pluginApiVersion":1,"entry":"index.dart"}';
 const _entry = 'class SourceProvider extends SourceProviderBase {}';
 
 List<int> _hex(String hex) => [
@@ -593,7 +593,7 @@ void main() {
       {...base, 'signatureVersion': unregistered},
       {...base, 'algorithm': 'RSA'},
       {...base}..remove('algorithm'),
-      {...base, 'publisher': 'Shinga'},
+      {...base, 'publisher': 'Example Publisher'},
       {...base, 'digest': 'A$_digest'},
       {...base, 'digest': '$_digest='},
       {...base, 'publicKey': ''},

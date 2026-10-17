@@ -6,7 +6,6 @@ import 'package:plugin_host_network/plugin_host_network.dart';
 import 'package:plugin_protocol/plugin_http.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
-import 'package:plugin_runtime/plugin_runtime_testing.dart';
 import 'package:plugin_runtime/src/execution/plugin_host_bridge.dart' show PluginHttpReply;
 import 'package:plugin_runtime_d4rt/plugin_runtime_d4rt.dart';
 import 'package:test/test.dart';
@@ -136,7 +135,7 @@ Future<Map<String, Object?>> runManualRedirectScenario() async {
           pluginManifestPath: utf8.encode(
             jsonEncode({
               'manifestVersion': 1,
-              'id': 'dev.shinga.manual-redirect',
+              'id': 'dev.example.manual-redirect',
               'name': 'Manual Redirect',
               'version': '1.0.0',
               'pluginApiVersion': 1,
