@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:shinga/core/core.dart';
-import 'package:shinga/domain/domain.dart';
 import 'package:shinga/features/features.dart';
 import 'package:shinga/features/plugins/plugins.dart';
 import 'package:talker/talker.dart';
@@ -30,27 +29,6 @@ abstract interface class Dependencies {
 
   /// App settings repository
   abstract final AppSettingsRepository appSettingsRepository;
-
-  /// Authentication repository
-  abstract final AuthRepository authRepository;
-
-  /// User repository
-  abstract final UserRepository userRepository;
-
-  /// User titles repository
-  abstract final UserTitlesRepository userTitlesRepository;
-
-  /// Title repository
-  abstract final TitleRepository titleRepository;
-
-  /// Title filter repository
-  abstract final TitleFilterRepository titleFilterRepository;
-
-  /// Session repository
-  abstract final SessionRepository sessionRepository;
-
-  /// Title search history repository
-  abstract final TitleSearchHistoryRepository searchHistoryRepository;
 
   /// AdBlocker service
   abstract final AdblockService adBlocker;
@@ -91,20 +69,6 @@ final class $MutableDependencies implements Dependencies {
   @override
   late AppSettingsRepository appSettingsRepository;
   @override
-  late AuthRepository authRepository;
-  @override
-  late UserRepository userRepository;
-  @override
-  late UserTitlesRepository userTitlesRepository;
-  @override
-  late TitleRepository titleRepository;
-  @override
-  late TitleFilterRepository titleFilterRepository;
-  @override
-  late SessionRepository sessionRepository;
-  @override
-  late TitleSearchHistoryRepository searchHistoryRepository;
-  @override
   late AdblockService adBlocker;
   @override
   late StreamWebViewObserver webViewObserver;
@@ -122,13 +86,6 @@ final class $MutableDependencies implements Dependencies {
     pluginAuthoring: pluginAuthoring,
     pluginSigningIdentity: pluginSigningIdentity,
     appSettingsRepository: appSettingsRepository,
-    authRepository: authRepository,
-    userRepository: userRepository,
-    userTitlesRepository: userTitlesRepository,
-    titleRepository: titleRepository,
-    titleFilterRepository: titleFilterRepository,
-    sessionRepository: sessionRepository,
-    searchHistoryRepository: searchHistoryRepository,
     adBlocker: adBlocker,
     webViewObserver: webViewObserver,
     appRouter: appRouter,
@@ -138,19 +95,12 @@ final class $MutableDependencies implements Dependencies {
 
 final class _$ImmutableDependencies implements Dependencies {
   const _$ImmutableDependencies({
+    required this.logger,
     required this.pluginManager,
     required this.sourceCatalog,
     required this.pluginAuthoring,
     required this.pluginSigningIdentity,
-    required this.logger,
     required this.appSettingsRepository,
-    required this.authRepository,
-    required this.userRepository,
-    required this.userTitlesRepository,
-    required this.titleRepository,
-    required this.titleFilterRepository,
-    required this.sessionRepository,
-    required this.searchHistoryRepository,
     required this.adBlocker,
     required this.webViewObserver,
     required this.appRouter,
@@ -171,20 +121,6 @@ final class _$ImmutableDependencies implements Dependencies {
   final PluginSigningIdentity pluginSigningIdentity;
   @override
   final AppSettingsRepository appSettingsRepository;
-  @override
-  final AuthRepository authRepository;
-  @override
-  final UserRepository userRepository;
-  @override
-  final UserTitlesRepository userTitlesRepository;
-  @override
-  final TitleRepository titleRepository;
-  @override
-  final TitleFilterRepository titleFilterRepository;
-  @override
-  final SessionRepository sessionRepository;
-  @override
-  final TitleSearchHistoryRepository searchHistoryRepository;
   @override
   final AdblockService adBlocker;
   @override

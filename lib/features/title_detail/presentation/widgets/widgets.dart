@@ -1,5 +1,4 @@
 export 'narrow_menu_overlay/narrow_menu_overlay.dart';
-export 'title_detail_admin_info_section.dart';
 export 'title_detail_alt_names.dart';
 export 'title_detail_authors.dart';
 export 'title_detail_bookmark_dropdown.dart';

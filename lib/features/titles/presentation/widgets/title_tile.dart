@@ -1,22 +1,14 @@
-import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
-import 'package:shinga/core/core.dart';
-import 'package:shinga/domain/domain.dart';
 import 'package:shinga/features/features.dart';
-import 'package:shinga/i18n/i18n.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// A horizontal list tile that displays some information about a title.
 class TitleTile extends StatelessWidget {
   /// Creates a [TitleTile] widget.
   const TitleTile({
-    required this.entity,
     this.useCoverCache = true,
     super.key,
   });
-
-  /// The title entity containing all the data needed to populate the card.
-  final TitleWithUserDataEntity entity;
 
   /// Whether to use cached network images for the cover.
   final bool useCoverCache;
@@ -37,7 +29,8 @@ class TitleTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final appColors = context.appColors;
-    final highlightColor = entity.userData?.bookmark.highlightColor(appColors);
+    // final highlightColor = entity.userData?.bookmark.highlightColor(appColors);
+    const highlightColor = Colors.green;
 
     return ConstrainedBox(
       constraints: const BoxConstraints(
@@ -62,27 +55,29 @@ class TitleTile extends StatelessWidget {
                 left: _imageWidth,
               ),
               decoration: BoxDecoration(
-                gradient: highlightColor != null
-                    ? LinearGradient(
-                        stops: const [0.2, 0.4, 0.8],
-                        colors: [
-                          highlightColor.withValues(alpha: 0.3),
-                          highlightColor.withValues(alpha: 0.2),
-                          highlightColor.withValues(alpha: 0.02),
-                        ],
-                      )
-                    : null,
+                // gradient: highlightColor != null
+                gradient: LinearGradient(
+                  stops: const [0.2, 0.4, 0.8],
+                  colors: [
+                    highlightColor.withValues(alpha: 0.3),
+                    highlightColor.withValues(alpha: 0.2),
+                    highlightColor.withValues(alpha: 0.02),
+                  ],
+                ),
+                //     : null,
               ),
               child: IconTheme(
                 data: const IconThemeData(size: 20),
                 child: Row(
                   spacing: AppSpacing.m,
                   children: [
-                    if (highlightColor != null)
-                      SaIcon(
-                        icon: entity.userData!.bookmark.icon,
-                        color: highlightColor,
-                      ),
+                    // if (highlightColor != null)
+                    const SaIcon(
+                      icon: SaIconSource.huge(
+                        HugeIconsStrokeRounded.addCircleHalfDot,
+                      ), // Bookmark Icon
+                      color: highlightColor,
+                    ),
                     const Spacer(),
                     SaIconText(
                       spacing: AppSpacing.xs,
@@ -91,7 +86,7 @@ class TitleTile extends StatelessWidget {
                         color: appColors.ratingColor,
                       ),
                       label: SaText(
-                        entity.title.rating.toStringAsFixed(1),
+                        0.9.toStringAsFixed(1),
                         style: AppTextStyle.bodyBold.copyWith(
                           color: appColors.ratingColor,
                         ),
@@ -104,7 +99,7 @@ class TitleTile extends StatelessWidget {
                         color: theme.hintColor,
                       ),
                       label: SaText(
-                        numberFormatter.format(entity.title.views),
+                        numberFormatter.format(10000000), // Title Views
                         style: AppTextStyle.bodyL.copyWith(
                           color: theme.hintColor,
                         ),
@@ -120,7 +115,7 @@ class TitleTile extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               TitleCover(
-                coverUrl: entity.title.cover.thumbnail.toAbsoluteUrl(),
+                coverUrl: 'Title Cover',
                 useCache: useCoverCache,
                 width: defaultHeight * (2 / 3),
                 borderRadius: const BorderRadius.only(
@@ -148,7 +143,7 @@ class TitleTile extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         SaText(
-                          entity.title.name,
+                          'Title Name',
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: AppTextStyle.titleM,
@@ -156,7 +151,7 @@ class TitleTile extends StatelessWidget {
                         SaIconText(
                           spacing: AppSpacing.xs,
                           label: SaText(
-                            entity.title.chapters.toString(),
+                            'Title Chapters',
                             style: AppTextStyle.bodyL.copyWith(
                               color: theme.hintColor,
                             ),
@@ -189,5 +184,6 @@ class TitleTile extends StatelessWidget {
     );
   }
 
-  void _onTap(BuildContext context) => context.router.push(TitleDetailRoute(titleData: entity));
+  // void _onTap(BuildContext context) => context.router.push(TitleDetailRoute(titleData: entity));
+  void _onTap(BuildContext context) {}
 }

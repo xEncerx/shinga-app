@@ -6,12 +6,8 @@ import 'package:path_provider/path_provider.dart';
 
 part 'app_database.g.dart';
 part 'daos/app_settings_dao.dart';
-part 'daos/session_dao.dart';
-part 'daos/title_search_history_dao.dart';
 part 'tables/ad_blocker_filter_subscriptions_table.dart';
 part 'tables/app_settings_table.dart';
-part 'tables/current_session_table.dart';
-part 'tables/title_search_history_table.dart';
 
 /// The application's persistent SQLite database.
 ///
@@ -20,10 +16,8 @@ part 'tables/title_search_history_table.dart';
   tables: [
     AppSettingsTable,
     AdBlockerFilterSubscriptionsTable,
-    CurrentSessionTable,
-    TitleSearchHistoryTable,
   ],
-  daos: [AppSettingsDao, SessionDao, TitleSearchHistoryDao],
+  daos: [AppSettingsDao],
 )
 final class AppDatabase extends _$AppDatabase {
   /// Creates the database with an optional executor for tests.

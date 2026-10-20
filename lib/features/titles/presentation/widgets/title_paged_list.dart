@@ -18,7 +18,7 @@ class TitlePagedList extends StatefulWidget {
   });
 
   /// The paging state containing the current items.
-  final PagingState<int, TitleWithUserDataEntity> state;
+  final PagingState<int, Object> state;
 
   /// Callback invoked to fetch the next page.
   final VoidCallback onFetchPage;
@@ -107,18 +107,16 @@ class _TitlePagedListState extends State<TitlePagedList> {
           childAspectRatio: isCardStyle ? TitleCard.defaultWidth / TitleCard.defaultHeight : 1,
           mainAxisExtent: !isCardStyle ? TitleTile.defaultHeight : null,
         ),
-        builderDelegate: PagedChildBuilderDelegate<TitleWithUserDataEntity>(
+        builderDelegate: PagedChildBuilderDelegate<Object>(
           firstPageErrorIndicatorBuilder: _buildFirstPageError,
           noItemsFoundIndicatorBuilder: _buildNoItems,
           itemBuilder: (_, item, _) => isCardStyle
               ? TitleCard(
-                  key: ValueKey(item.title.id),
-                  entity: item,
+                  // key: ValueKey(item.title.id),
                   useCoverCache: widget.useCoverCache,
                 )
               : TitleTile(
-                  key: ValueKey(item.title.id),
-                  entity: item,
+                  // key: ValueKey(item.title.id),
                   useCoverCache: widget.useCoverCache,
                 ),
         ),

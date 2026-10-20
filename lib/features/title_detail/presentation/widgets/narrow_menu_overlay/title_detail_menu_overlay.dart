@@ -1,6 +1,5 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shinga/features/features.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -9,10 +8,7 @@ Future<void> showTitleDetailMenuOverlay(BuildContext context) async {
   await showGeneralDialog(
     context: context,
     barrierColor: Theme.of(context).scaffoldBackgroundColor.withValues(alpha: 0.7),
-    pageBuilder: (_, _, _) => BlocProvider.value(
-      value: context.read<TitleDetailCubit>(),
-      child: const TitleDetailMenuOverlay(),
-    ),
+    pageBuilder: (_, _, _) => const TitleDetailMenuOverlay(),
   );
 }
 

@@ -1,6 +1,5 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shinga/core/core.dart';
 import 'package:shinga/features/features.dart';
 import 'package:ui_kit/ui_kit.dart';
@@ -16,28 +15,19 @@ class HomeShellPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MultiBlocProvider(
-      providers: [
-        BlocProvider<FavoritesBloc>(
-          create: (context) => FavoritesBloc(context.deps.titleRepository),
-        ),
+    return AutoTabsRouter(
+      routes: const [
+         SettingsRoute(),
       ],
-      child: AutoTabsRouter(
-        routes: [
-          FavoritesRoute(),
-          const ProfileRoute(),
-          const SettingsRoute(),
-        ],
-        builder: (context, child) {
-          final tabsRouter = AutoTabsRouter.of(context);
-
-          if (context.isTabletOrLarger) {
-            return HomeWideLayout(tabsRouter: tabsRouter, child: child);
-          } else {
-            return HomeNarrowLayout(tabsRouter: tabsRouter, child: child);
-          }
-        },
-      ),
+      builder: (context, child) {
+        final tabsRouter = AutoTabsRouter.of(context);
+    
+        if (context.isTabletOrLarger) {
+          return HomeWideLayout(tabsRouter: tabsRouter, child: child);
+        } else {
+          return HomeNarrowLayout(tabsRouter: tabsRouter, child: child);
+        }
+      },
     );
   }
 }

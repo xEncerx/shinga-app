@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:shinga/core/types/types.dart';
 import 'package:shinga/data/exceptions/storage_exception.dart';
-import 'package:shinga/data/models/api_error_dto.dart';
 import 'package:shinga/domain/failures/failures.dart';
 import 'package:webview_guardian/webview_guardian.dart';
 
@@ -61,7 +60,7 @@ abstract final class ExceptionMapper {
       DioExceptionType.sendTimeout ||
       DioExceptionType.receiveTimeout => const ConnectionTimeoutFailure(),
       DioExceptionType.connectionError => const NoInternetFailure(),
-      _ => _fromResponse(e.response),
+      _ => const UnknownNetworkFailure(),
     };
   }
 
@@ -83,76 +82,5 @@ abstract final class ExceptionMapper {
       EngineInitFailed() => const EngineInitFailure(),
       IsolateCrashError() => const WebViewIsolateCrashFailure(),
     };
-  }
-
-  static AppFailure _fromResponse(Response<dynamic>? response) {
-    if (response == null) return const UnknownNetworkFailure();
-    final dto = _tryParseDto(response);
-
-    if (dto != null) {
-      return _fromErrorCode(dto.error, dto.statusCode, dto.details);
-    }
-
-    return _fromStatusCode(response.statusCode ?? 0);
-  }
-
-  /// Maps a string error code returned by the API to a specific [AppFailure].
-  ///
-  /// If the code is not recognised, falls back to [_fromStatusCode] while
-  /// preserving the original API [errorCode] on the failure.
-  static AppFailure _fromErrorCode(
-    String errorCode,
-    int statusCode,
-    List<String> details,
-  ) {
-    final detailsStr = details.isNotEmpty ? details.join('\n') : null;
-    return switch (errorCode) {
-      // Auth
-      'MissingCredentials' => MissingCredentialsFailure(details: detailsStr),
-      'InvalidCredentials' => InvalidCredentialsFailure(details: detailsStr),
-      'InvalidTokenCredentials' => InvalidTokenCredentialsFailure(details: detailsStr),
-      // Verification
-      'VerificationCodeNotFound' => VerificationCodeNotFoundFailure(details: detailsStr),
-      'InvalidVerificationCode' => InvalidVerificationCodeFailure(details: detailsStr),
-      // Resource
-      'TitleNotFound' => TitleNotFoundFailure(details: detailsStr),
-      'UserNotFound' => UserNotFoundFailure(details: detailsStr),
-      'UserTitleNotFound' => UserTitleNotFoundFailure(details: detailsStr),
-      // Conflict
-      'UserAlreadyExists' => UserAlreadyExistsFailure(details: detailsStr),
-      'UserTitleAlreadyExists' => UserTitleAlreadyExistsFailure(details: detailsStr),
-      // Validation
-      'ValidationError' => ValidationErrorFailure(details: detailsStr),
-      // Server
-      'InternalServerError' => ServerFailure(details: detailsStr),
-      _ => _fromStatusCode(statusCode, details: detailsStr),
-    };
-  }
-
-  /// Maps an HTTP [statusCode] to a specific [AppFailure].
-  ///
-  /// Falls back to [UnknownNetworkFailure] when code is not provided.
-  static AppFailure _fromStatusCode(
-    int statusCode, {
-    String? details,
-  }) {
-    return switch (statusCode) {
-      401 => UnauthorizedFailure(details: details),
-      403 => ForbiddenFailure(details: details),
-      404 => NotFoundFailure(details: details),
-      429 => RateLimitFailure(details: details),
-      >= 500 => ServerFailure(details: details),
-      _ => UnknownNetworkFailure(details: details),
-    };
-  }
-
-  static ApiErrorDto? _tryParseDto(Response<dynamic> response) {
-    try {
-      final data = response.data;
-      if (data is Map<String, dynamic>) return ApiErrorDto.fromJson(data);
-      return null;
-    } on Exception catch (_) {
-      return null;
-    }
   }
 }

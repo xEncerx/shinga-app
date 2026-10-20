@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:dio_cache_interceptor/dio_cache_interceptor.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -130,13 +129,7 @@ final Map<String, FutureOr<void> Function($MutableDependencies deps)> _initializ
 
     deps.context['secure_storage'] = secureStorage;
     deps.context['http_cache'] = httpCache;
-
-    deps
-      ..appSettingsRepository = AppSettingsRepositoryImpl(database.appSettingsDao)
-      ..sessionRepository = SessionRepositoryImpl(database.sessionDao)
-      ..searchHistoryRepository = TitleSearchHistoryRepositoryImpl(
-        database.titleSearchHistoryDao,
-      );
+    deps.appSettingsRepository = AppSettingsRepositoryImpl(database.appSettingsDao);
   },
 
   'Initialize localization': (deps) async {
@@ -172,45 +165,7 @@ final Map<String, FutureOr<void> Function($MutableDependencies deps)> _initializ
   },
 
   'Initialize network': (deps) async {
-    final secureStorage = deps.context['secure_storage']! as FlutterSecureStorage;
-    final httpCache = deps.context['http_cache']! as DriftCacheStore;
-    final dioObserver = deps.context['dio_observer']! as TalkerDioLogger;
-
-    final tokenRepository = TokenRepositoryImpl(secureStorage);
-    deps.context['token_repository'] = tokenRepository;
-
-    if (await deps.sessionRepository.getSession() == null) {
-      await tokenRepository.deleteToken();
-    }
-
-    final apiClient = DioClient(
-      baseUrl: Settings.apiBaseUrl,
-      interceptors: [
-        AuthInterceptor(tokenRepository, deps.sessionRepository),
-        DioCacheInterceptor(
-          options: CacheOptions(
-            store: httpCache,
-            hitCacheOnNetworkFailure: true,
-            maxStale: const Duration(days: 7),
-          ),
-        ),
-        dioObserver,
-      ],
-    ).createClient();
-
-    final userApiClient = UserApiClient(apiClient);
-
-    deps
-      ..authRepository = AuthRepositoryImpl(
-        authApiClient: AuthApiClient(apiClient),
-        userRepository: UserRepositoryImpl(userApiClient),
-        tokenRepository: tokenRepository,
-        sessionRepository: deps.sessionRepository,
-      )
-      ..userRepository = UserRepositoryImpl(userApiClient)
-      ..userTitlesRepository = UserTitlesRepositoryImpl(UserTitlesApiClient(apiClient))
-      ..titleRepository = TitleRepositoryImpl(TitleApiClient(apiClient))
-      ..titleFilterRepository = TitleFilterRepositoryImpl(TitleFormApiClient(apiClient));
+    // TODO: add network init state
   },
 
   'Initialize ad blocker': (deps) async {

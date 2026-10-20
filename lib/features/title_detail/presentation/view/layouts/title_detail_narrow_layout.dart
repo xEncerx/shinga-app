@@ -68,7 +68,6 @@ class TitleDetailNarrowLayout extends StatelessWidget {
                       TitleDetailCategories(),
                       TitleDetailAuthors(),
                       TitleDetailDescription(),
-                      TitleDetailAdminInfoSection(),
                     ],
                   ),
                 ),

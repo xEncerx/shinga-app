@@ -1,6 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:shinga/features/features.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// A slider widget that allows users to view and change their rating for a title.
@@ -10,32 +8,35 @@ class TitleDetailRatingSlider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocSelector<TitleDetailCubit, TitleDetailState, double?>(
-      selector: (state) => state.data.userData?.rating,
-      builder: (_, userRating) {
-        return userRating != null
-            ? Container(
-                height: 48,
-                padding: const EdgeInsets.only(left: AppSpacing.xl, right: AppSpacing.m),
-                decoration: BoxDecoration(
-                  color: context.colors.surface,
-                  borderRadius: BorderRadius.circular(AppRadius.card),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.2),
-                      blurRadius: 8,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
+    const userRating = 9.0;
+
+    /// Depends on real user rating value, if he has
+    // ignore: unnecessary_null_comparison
+    return userRating != null
+        ? Container(
+            height: 48,
+            padding: const EdgeInsets.only(left: AppSpacing.xl, right: AppSpacing.m),
+            decoration: BoxDecoration(
+              color: context.colors.surface,
+              borderRadius: BorderRadius.circular(AppRadius.card),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.2),
+                  blurRadius: 8,
+                  offset: const Offset(0, 4),
                 ),
-                child: _RatingSlider(
-                  initialRating: userRating,
-                  onRatingChanged: (value) => context.read<TitleDetailCubit>().changeRating(value),
-                ),
-              )
-            : const SizedBox.shrink();
-      },
-    );
+              ],
+            ),
+            child: _RatingSlider(
+              initialRating: userRating,
+              onRatingChanged: (value) {
+                /* Change value */
+              },
+            ),
+          )
+        /// ^^^
+        // ignore: dead_code
+        : const SizedBox.shrink();
   }
 }
 

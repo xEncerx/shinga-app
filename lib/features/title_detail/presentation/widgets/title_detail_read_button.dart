@@ -4,7 +4,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shinga/core/core.dart';
 import 'package:shinga/domain/domain.dart';
 import 'package:shinga/features/features.dart';
-import 'package:shinga/i18n/i18n.dart';
 import 'package:shinga/i18n/strings.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -19,51 +18,38 @@ class TitleDetailReadButton extends StatefulWidget {
 }
 
 class _TitleDetailReadButtonState extends State<TitleDetailReadButton> {
-  String _currentSavedUrl = '';
+  final String _currentSavedUrl = '';
 
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context);
 
-    return BlocSelector<TitleDetailCubit, TitleDetailState, (String, bool, bool)>(
-      selector: (state) => (
-        state.data.userData?.currentUrl ?? '',
-        state.hasUserData,
-        state.isFieldLoading(TitleDetailField.currentUrl),
-      ),
-      builder: (_, readData) {
-        final (currentUrl, hasUserData, isCurrentUrlLoading) = readData;
-        _currentSavedUrl = currentUrl;
-
-        return Column(
-          spacing: AppSpacing.xs,
-          children: [
-            SaPrimaryButton.icon(
-              width: double.infinity,
-              label: SaText(t.titleDetail.readButton.readTitle),
-              icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.bookOpen02)),
-              isLoading: isCurrentUrlLoading,
-              onPressed: _openReader,
-              onLongPress: hasUserData ? _openEditLinkDialog : null,
-            ),
-            if (hasUserData)
-              SaText(
-                t.titleDetail.readButton.longPressAction,
-                textAlign: TextAlign.center,
-                style: AppTextStyle.captionS.copyWith(color: context.colors.onSurfaceVariant),
-              ),
-          ],
-        );
-      },
+    return Column(
+      spacing: AppSpacing.xs,
+      children: [
+        SaPrimaryButton.icon(
+          width: double.infinity,
+          label: SaText(t.titleDetail.readButton.readTitle),
+          icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.bookOpen02)),
+          isLoading: false,
+          onPressed: _openReader,
+          onLongPress: _openEditLinkDialog, // Open only when has user data of title. Its mean he adds it to library.
+        ),
+        // hasUserData? Yes = add info text
+        if (true)
+          SaText(
+            t.titleDetail.readButton.longPressAction,
+            textAlign: TextAlign.center,
+            style: AppTextStyle.captionS.copyWith(color: context.colors.onSurfaceVariant),
+          ),
+      ],
     );
   }
 
   Future<void> _openReader() {
-    final titleData = context.read<TitleDetailCubit>().state.data;
-
     final initialUrl = _currentSavedUrl.isNotEmpty
         ? _currentSavedUrl
-        : buildGoogleSearchUrl(titleData.title.name);
+        : buildGoogleSearchUrl('Title Name');
 
     final readMode = context.read<AppSettingsCubit>().state.settings.readMode;
     return switch (readMode) {
@@ -84,8 +70,6 @@ class _TitleDetailReadButtonState extends State<TitleDetailReadButton> {
 
     if (newUrl != null && newUrl.isNotEmpty && newUrl != initialUrl) {
       final t = Translations.of(context);
-      final cubit = context.read<TitleDetailCubit>();
-
       await showDialog<void>(
         context: context,
         barrierDismissible: false,
@@ -96,7 +80,9 @@ class _TitleDetailReadButtonState extends State<TitleDetailReadButton> {
           confirmText: t.common.save,
           cancelText: t.common.cancel,
           icon: const SaIconSource.huge(HugeIconsStrokeRounded.bookmark02),
-          onConfirm: cubit.changeCurrentUrl,
+          onConfirm: (_) {
+            // send change url action
+          },
           textFieldBuilder: (context, controller) => SaTextField(
             controller: controller,
             hintText: t.titleDetail.saveProgressDialog.hint,
@@ -118,7 +104,9 @@ class _TitleDetailReadButtonState extends State<TitleDetailReadButton> {
         cancelText: t.common.cancel,
         icon: const SaIconSource.huge(HugeIconsStrokeRounded.link01),
         initialText: _currentSavedUrl,
-        onConfirm: (newUrl) => context.read<TitleDetailCubit>().changeCurrentUrl(newUrl),
+        onConfirm: (_) {
+          // send change url action
+        },
         textFieldBuilder: (context, controller) => SaTextField(
           controller: controller,
           autofocus: true,

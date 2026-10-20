@@ -1,7 +1,5 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:shinga/features/features.dart';
 import 'package:shinga/i18n/strings.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -13,46 +11,37 @@ class TitleDetailRatingSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context);
+    const userRating = 9.0;
 
-    return BlocBuilder<TitleDetailCubit, TitleDetailState>(
-      builder: (_, state) {
-        final titleData = state.data.title;
-        final (rating, scoredBy, userRating, isRatingLoading) = (
-          titleData.rating.toStringAsFixed(1),
-          numberFormatter.format(titleData.scoredBy),
-          state.data.userData?.rating.toStringAsFixed(0),
-          state.isFieldLoading(TitleDetailField.rating),
-        );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        SaText(
+          'Title Rating',
+          style: AppTextStyle.titleL.copyWith(color: context.appColors.ratingColor),
+        ),
+        SaText(
+          t.titleDetail.rating.totalScores(scores: 'scores count'),
+          style: AppTextStyle.body,
+        ),
+        const SizedBox(height: AppSpacing.s),
+        SaPrimaryButton(
+          height: 28,
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s),
 
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            SaText(
-              rating,
-              style: AppTextStyle.titleL.copyWith(color: context.appColors.ratingColor),
-            ),
-            SaText(
-              t.titleDetail.rating.totalScores(scores: scoredBy),
-              style: AppTextStyle.body,
-            ),
-            const SizedBox(height: AppSpacing.s),
-            SaPrimaryButton(
-              height: 28,
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s),
-              isLoading: isRatingLoading,
-              onPressed: userRating != null
-                  ? () => _showRatingDialog(context, double.parse(userRating))
-                  : null,
-              child: SaText(
-                userRating != null && userRating != '0'
-                    ? t.titleDetail.rating.userScore(score: userRating)
-                    : t.titleDetail.rating.scoreButton,
-              ),
-            ),
-          ],
-        );
-      },
+          /// We need to get data if user set rating
+          // ignore: dead_code, unnecessary_null_comparison
+          onPressed: userRating != null ? () => _showRatingDialog(context, userRating) : null,
+          child: SaText(
+            /// We need to get data if user set rating
+            // ignore: unrelated_type_equality_checks, unnecessary_null_comparison
+            userRating != null && userRating != '0'
+                ? t.titleDetail.rating.userScore(score: userRating)
+                : t.titleDetail.rating.scoreButton,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -78,7 +67,7 @@ Future<void> _showRatingDialog(BuildContext context, double currentRating) async
                   size: 42,
                   onPressed: () async {
                     context.router.pop();
-                    await context.read<TitleDetailCubit>().changeRating(i.toDouble());
+                    // Change rating
                   },
                   backgroundColor: i <= currentRating
                       ? context.appColors.ratingColor

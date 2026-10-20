@@ -1,9 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:shinga/core/core.dart';
-import 'package:shinga/domain/domain.dart';
 import 'package:shinga/features/features.dart';
-import 'package:shinga/i18n/i18n.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// A widget that displays the title's cover image in the detail page.
@@ -27,42 +23,35 @@ class TitleDetailPreviewCover extends StatelessWidget {
       height: height,
       child: AspectRatio(
         aspectRatio: 2 / 3,
-        child: BlocSelector<TitleDetailCubit, TitleDetailState, (String, Bookmark?)>(
-          selector: (state) => (
-            state.data.title.cover.original.toAbsoluteUrl(),
-            state.data.userData?.bookmark,
-          ),
-          builder: (_, data) {
-            final (coverUrl, bookmark) = (data.$1, data.$2);
-            final bookmarkColor = bookmark?.highlightColor(context.appColors);
-            final hasEffectiveBookmark = bookmark != null && bookmarkColor != null;
-
-            return Stack(
+        child: Stack(
+          children: [
+            // final bookmarkColor = bookmark?.highlightColor(context.appColors);
+            // final hasEffectiveBookmark = bookmark != null && bookmarkColor != null;
+            if (showBookmark) // && hasEffectiveBookmark
+              _buildBookmarkHighlight(
+                context,
+                Colors.green,
+              ), // Instead Colors.green - bookmarkColor
+            Column(
               children: [
-                if (showBookmark && hasEffectiveBookmark)
-                  _buildBookmarkHighlight(context, bookmarkColor),
-                Column(
-                  children: [
-                    Flexible(
-                      flex: 7,
-                      child: TitleCover(coverUrl: coverUrl),
-                    ),
-                    if (showBookmark && hasEffectiveBookmark)
-                      Flexible(
-                        child: Center(
-                          child: SaText(
-                            bookmark.i18n,
-                            style: AppTextStyle.titleM.copyWith(
-                              color: bookmarkColor.foreground(context),
-                            ),
-                          ),
+                const Flexible(
+                  flex: 7,
+                  child: TitleCover(coverUrl: 'Title Cover'),
+                ),
+                if (showBookmark) // && hasEffectiveBookmark
+                  Flexible(
+                    child: Center(
+                      child: SaText(
+                        'Bookmark name',
+                        style: AppTextStyle.titleM.copyWith(
+                          color: Colors.green.foreground(context),
                         ),
                       ),
-                  ],
-                ),
+                    ),
+                  ),
               ],
-            );
-          },
+            ),
+          ],
         ),
       ),
     );

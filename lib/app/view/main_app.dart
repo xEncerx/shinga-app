@@ -9,11 +9,6 @@ import 'package:shinga/i18n/strings.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// The root widget and entrypoint of the application.
-///
-/// Builds [MaterialApp.router] and is responsible for:
-/// - Registering long-lived blocs.
-/// - Configuring theming, routing, and localization.
-/// - Wrapping the widget tree in [AuthShell] and responsive breakpoints.
 class MainApp extends StatelessWidget {
   /// Creates a [MainApp] widget.
   const MainApp({super.key});
@@ -23,19 +18,8 @@ class MainApp extends StatelessWidget {
     final t = TranslationProvider.of(context);
     final deps = Dependencies.of(context);
 
-    return MultiBlocProvider(
-      providers: [
-        BlocProvider(
-          create: (_) => SessionBloc(
-            authRepository: deps.authRepository,
-            sessionRepository: deps.sessionRepository,
-            logger: deps.logger,
-          ),
-        ),
-        BlocProvider(
-          create: (_) => AppSettingsCubit(deps.appSettingsRepository),
-        ),
-      ],
+    return BlocProvider(
+      create: (_) => AppSettingsCubit(deps.appSettingsRepository),
       child: BlocSelector<AppSettingsCubit, AppSettingsState, (AppThemeMode, AppColorScheme)>(
         selector: (state) => (state.settings.themeMode, state.settings.colorScheme),
         builder: (context, themeSettings) => MaterialApp.router(
@@ -49,7 +33,7 @@ class MainApp extends StatelessWidget {
           routerConfig: deps.appRouter.config(),
           scrollBehavior: const MyCustomScrollBehavior(),
           debugShowCheckedModeBanner: false,
-          builder: (_, child) => AuthShell(child: child!),
+          builder: (_, child) => child!,
         ),
       ),
     );

@@ -22,26 +22,6 @@ class SettingsMainPage extends StatelessWidget {
       appBar: AppBar(
         title: SaText(t.settings.sectionName),
         actionsPadding: const EdgeInsets.only(right: AppSpacing.s),
-        leading: BlocSelector<SessionBloc, SessionState, UserRole>(
-          selector: (state) =>
-              state is SessionAuthenticated ? state.session.user.role : UserRole.user,
-          // Show logger button only for admin users
-          builder: (_, userRole) {
-            if (userRole == UserRole.admin) {
-              return SaIconButton(
-                icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.tvFix)),
-                onPressed: () => context.router.push(const LoggerRoute()),
-              );
-            }
-            return const SizedBox.shrink();
-          },
-        ),
-        actions: [
-          SaIconButton(
-            icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.logout02)),
-            onPressed: () => showLogoutDialog(context),
-          ),
-        ],
       ),
       body: SafeArea(
         child: SingleChildScrollView(

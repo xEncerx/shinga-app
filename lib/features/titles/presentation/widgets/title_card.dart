@@ -1,22 +1,14 @@
-import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
-import 'package:shinga/core/core.dart';
-import 'package:shinga/domain/domain.dart';
 import 'package:shinga/features/features.dart';
-import 'package:shinga/i18n/i18n.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// A compact card widget that displays some information about a title.
 class TitleCard extends StatelessWidget {
   /// Creates a [TitleCard] widget.
   const TitleCard({
-    required this.entity,
     this.useCoverCache = true,
     super.key,
   });
-
-  /// The title entity containing all the data needed to populate the card.
-  final TitleWithUserDataEntity entity;
 
   /// Whether to use cached network images for the cover.
   final bool useCoverCache;
@@ -30,7 +22,7 @@ class TitleCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.colors;
-    final bookmarkColor = entity.userData?.bookmark.highlightColor(context.appColors);
+    // final bookmarkColor = entity.userData?.bookmark.highlightColor(context.appColors);
     const innerRadius = AppRadius.card - AppSpacing.xs;
 
     return SizedBox(
@@ -39,7 +31,8 @@ class TitleCard extends StatelessWidget {
       child: Stack(
         children: [
           // ======== Bookmark highlight =========
-          if (bookmarkColor != null) _buildBookmarkHighlight(bookmarkColor),
+          // if (bookmarkColor != null) _buildBookmarkHighlight(bookmarkColor),
+          _buildBookmarkHighlight(Colors.green),
           // ========= Main content card =========
           Card(
             margin: const EdgeInsets.all(AppSpacing.xs),
@@ -54,7 +47,8 @@ class TitleCard extends StatelessWidget {
                   Flexible(
                     flex: 5,
                     child: TitleCover(
-                      coverUrl: entity.title.cover.thumbnail.toAbsoluteUrl(),
+                      // coverUrl: entity.title.cover.thumbnail.toAbsoluteUrl(),
+                      coverUrl: 'Cover url',
                       borderRadius: BorderRadius.circular(innerRadius - AppSpacing.xs),
                       useCache: useCoverCache,
                     ),
@@ -62,7 +56,8 @@ class TitleCard extends StatelessWidget {
                   Flexible(
                     child: Center(
                       child: SaText(
-                        entity.title.name,
+                        // entity.title.name,
+                        'Title Name',
                         maxLines: 2,
                         textAlign: TextAlign.center,
                         style: AppTextStyle.body.copyWith(
@@ -80,15 +75,17 @@ class TitleCard extends StatelessWidget {
           _buildStatisticBadge(
             colorScheme: colorScheme,
             topPosition: 25,
-            data: entity.title.rating.toStringAsFixed(1),
+            // data: entity.title.rating.toStringAsFixed(1),
+            data: 0.999.toStringAsFixed(1),
           ),
           // ========= Chapters badge =========
-          if (entity.title.chapters > 0)
-            _buildStatisticBadge(
-              colorScheme: colorScheme,
-              topPosition: 45,
-              data: entity.title.chapters.toString(),
-            ),
+          // if (entity.title.chapters > 0)
+          _buildStatisticBadge(
+            colorScheme: colorScheme,
+            topPosition: 45,
+            // data: entity.title.chapters.toString(),
+            data: 'Title Chapters',
+          ),
           // ========= Clickable area =========
           Positioned.fill(
             child: Material(
@@ -164,5 +161,6 @@ class TitleCard extends StatelessWidget {
     );
   }
 
-  void _onTap(BuildContext context) => context.router.push(TitleDetailRoute(titleData: entity));
+  // void _onTap(BuildContext context) => context.router.push(TitleDetailRoute(titleData: entity));
+  void _onTap(BuildContext context) {}
 }

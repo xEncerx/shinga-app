@@ -1,8 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:modal_bottom_sheet/modal_bottom_sheet.dart';
-import 'package:shinga/features/features.dart';
-import 'package:shinga/i18n/i18n.dart';
 import 'package:shinga/i18n/strings.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -13,55 +10,39 @@ class TitleDetailLocalizableName extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocSelector<
-      TitleDetailCubit,
-      TitleDetailState,
-      (String, String?, String?, List<String>)
-    >(
-      selector: (state) => (
-        state.data.title.name,
-        state.data.title.nameRu,
-        state.data.title.nameEn,
-        state.data.title.altNames,
+    return GestureDetector(
+      onTap: () => showMaterialModalBottomSheet<void>(
+        context: context,
+        builder: (context) => _buildNamesDialog(
+          context,
+          nameRu: 'Name Ru',
+          nameEn: 'Name En',
+          altNames: ['Alt Names'],
+        ),
       ),
-      builder: (context, names) {
-        final (previewName, nameRu, nameEn, altNames) = names;
-
-        return GestureDetector(
-          onTap: () => showMaterialModalBottomSheet<void>(
-            context: context,
-            builder: (context) => _buildNamesDialog(
-              context,
-              nameRu: nameRu,
-              nameEn: nameEn,
-              altNames: altNames,
-            ),
-          ),
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  const WidgetSpan(
-                    alignment: PlaceholderAlignment.middle,
-                    child: Padding(
-                      padding: EdgeInsets.only(right: AppSpacing.s),
-                      child: SaIcon(
-                        icon: SaIconSource.huge(HugeIconsStrokeRounded.informationCircle),
-                      ),
-                    ),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: Text.rich(
+          const TextSpan(
+            children: [
+              WidgetSpan(
+                alignment: PlaceholderAlignment.middle,
+                child: Padding(
+                  padding: EdgeInsets.only(right: AppSpacing.s),
+                  child: SaIcon(
+                    icon: SaIconSource.huge(HugeIconsStrokeRounded.informationCircle),
                   ),
-                  TextSpan(text: previewName),
-                ],
+                ),
               ),
-              textAlign: TextAlign.right,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: AppTextStyle.titleL,
-            ),
+              TextSpan(text: 'Preview Name'),
+            ],
           ),
-        );
-      },
+          textAlign: TextAlign.right,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: AppTextStyle.titleL,
+        ),
+      ),
     );
   }
 
