@@ -8,11 +8,13 @@ import 'package:plugin_host_persistence/plugin_host_persistence.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
 import 'package:plugin_runtime_d4rt/plugin_runtime_d4rt.dart';
+import 'package:shinga/features/plugins/data/source_error_mapper.dart';
 import 'package:shinga/features/plugins/domain/source_models.dart';
 import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart' as sdk;
 import 'package:shinga_plugin_sdk/source_api_v1_codec.dart' as wire;
 
 part 'package:shinga/features/plugins/data/plugin_authoring.dart';
+part 'package:shinga/features/plugins/data/plugin_errors.dart';
 part 'package:shinga/features/plugins/data/plugin_manager.dart';
 part 'package:shinga/features/plugins/data/source_catalog.dart';
 part 'package:shinga/features/plugins/data/source_profile_adapter.dart';
@@ -137,7 +139,11 @@ final class _ExecutionOwner {
         validateEnvironment: validateEnvironment,
         awaitSettlement: true,
       );
-      return controller.token.isCancelled ? _failure('invocation.cancelled') : result;
+      return controller.token.isCancelled
+          ? PluginInvocationResponse.failure(
+              PluginError(category: PluginErrorCategory.cancelled, code: 'invocation.cancelled'),
+            )
+          : result;
     } finally {
       registration?.unregister();
       unawaited(_active.remove(controller));

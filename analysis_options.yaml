@@ -13,6 +13,7 @@ analyzer:
     - "**/*.g.dart"
     - "**/*.gr.dart"
     - "**/*.mocks.dart"
+    - "**/*.steps.dart"
     - "packages/**/build/**"
     - "build/**"
     - android/**

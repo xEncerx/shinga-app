@@ -1,14 +1,14 @@
-import 'package:shinga/domain/domain.dart';
+import 'package:shinga/features/library/domain/library_models.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// Extension on [Bookmark] to resolve its icon.
-extension BookmarkIconX on Bookmark {
-  /// Returns the [SaIconSource] icon corresponding to this [Bookmark] status.
-  SaIconSource get icon => switch (this) {
-    Bookmark.reading => const SaIconSource.huge(HugeIconsStrokeRounded.bookOpen02),
-    Bookmark.completed => const SaIconSource.huge(HugeIconsStrokeRounded.checkmarkCircle02),
-    Bookmark.dropped => const SaIconSource.huge(HugeIconsStrokeRounded.heartbreak),
-    Bookmark.planning => const SaIconSource.huge(HugeIconsStrokeRounded.clock04),
-    Bookmark.notReading => const SaIconSource.huge(HugeIconsStrokeRounded.delete01),
+/// Maps persisted application icon keys to this frontend's icon implementation.
+extension BookmarkIconX on LibraryBookmark {
+  // TODO: Map additional user-selectable and custom bookmark icons when supported.
+  /// Resolves presentation without storing Flutter identities in SQLite.
+  SaIconSource get icon => switch (iconKey) {
+    BookmarkIcon.book => const SaIconSource.huge(HugeIconsStrokeRounded.bookOpen02),
+    BookmarkIcon.check => const SaIconSource.huge(HugeIconsStrokeRounded.checkmarkCircle02),
+    BookmarkIcon.brokenHeart => const SaIconSource.huge(HugeIconsStrokeRounded.heartbreak),
+    BookmarkIcon.clock => const SaIconSource.huge(HugeIconsStrokeRounded.clock04),
   };
 }

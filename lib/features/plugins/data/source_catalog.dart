@@ -80,7 +80,7 @@ final class SourceCatalog {
         value.domain,
         environment,
       ),
-      SourceFailure<_Schema>(:final code) => SourceFailure(code),
+      SourceFailure<_Schema>(:final reason) => SourceFailure(reason),
       SourceUnsupported<_Schema>() => const SourceUnsupported(),
     };
   }
@@ -171,10 +171,12 @@ final class SourceCatalog {
   });
 
   /// Opens a fixed query-only global flow; no local fields, sorts or defaults apply.
+  ///
+  /// Throws [SearchInputInvalid] before opening a flow for invalid caller input.
   SourceSearchSession openGlobalSearch(String query) {
     _requireOpen();
     final input = CatalogSearchInput(query: query);
-    _SourceProfileAdapter.request(input, null);
+    _SourceProfileAdapter.requireInput(input);
     return _open(
       _app.manager.installed.map((entry) => entry.reference).toList(),
       input,
@@ -183,9 +185,11 @@ final class SourceCatalog {
   }
 
   /// Opens one fixed typed local flow; changing any inputs requires a new session.
+  ///
+  /// Throws [SearchInputInvalid] before acquiring a source schema for invalid input.
   SourceSearchSession openLocalSearch(SourceReference source, CatalogSearchInput input) {
     _requireOpen();
-    _SourceProfileAdapter.request(input, null);
+    _SourceProfileAdapter.requireInput(input);
     return _open([source], input, local: true);
   }
 
@@ -206,11 +210,11 @@ final class SourceCatalog {
     return session;
   }
 
-  String? _unavailable(InstalledPlugin entry) => switch (entry.readiness) {
+  SourceFailureReason? _unavailable(InstalledPlugin entry) => switch (entry.readiness) {
     PluginReadiness.ready => null,
-    PluginReadiness.disabled => 'source.disabled',
-    PluginReadiness.configurationRequired => 'configuration-required',
-    PluginReadiness.incompatible => 'source.incompatible',
+    PluginReadiness.disabled => const SourceDisabled(),
+    PluginReadiness.configurationRequired => const SourceConfigurationRequired(),
+    PluginReadiness.incompatible => const SourceIncompatible(),
   };
   void _requireOpen() {
     if (_closed || _app._closed) throw StateError('Source catalog is closed');
@@ -222,16 +226,17 @@ final class SourceCatalog {
     Object? params,
     T Function(Object?) decode, {
     PluginCancellationToken? cancellation,
-    PluginError? Function(PluginHostSnapshot)? validate,
+    SourceFailureReason? Function(PluginHostSnapshot)? validate,
   }) async {
-    if (_closed || _app._closed) return const SourceFailure('source.closed');
+    if (_closed || _app._closed) return const SourceFailure(SourceClosed());
     final entry = _app.manager._installed[source.pluginId];
     if (entry == null || entry.record.installationId != source.installationId) {
-      return const SourceFailure('source.stale_installation');
+      return const SourceFailure(SourceStaleInstallation());
     }
     final unavailable = _unavailable(entry.descriptor);
     if (unavailable != null) return SourceFailure(unavailable);
     SourceEnvironment? environment;
+    SourceFailureReason? validationFailure;
     final result = await entry.execution!.invoke(
       _SourceProfileAdapter.methodName(method),
       params,
@@ -243,18 +248,29 @@ final class SourceCatalog {
           settingsRevision: snapshot.settingsRevision,
           locale: snapshot.locale,
         );
-        return validate?.call(snapshot);
+        validationFailure = validate?.call(snapshot);
+        return validationFailure == null
+            ? null
+            : PluginError(
+                category: PluginErrorCategory.hostDenied,
+                code: 'application.validation_rejected',
+              );
       },
     );
-    if (cancellation?.isCancelled ?? false) return const SourceFailure('invocation.cancelled');
+    if (cancellation?.isCancelled ?? false) return const SourceFailure(SourceCancelled());
+    if (validationFailure case final reason?) return SourceFailure(reason);
     if (!result.isSuccess) {
-      if (result.error!.code == 'source.unsupported') return const SourceUnsupported();
-      return SourceFailure(result.error!.code);
+      final reason = SourceErrorMapper.fromTransport(result.error!);
+      if (reason == null) {
+        return const SourceUnsupported();
+      } else {
+        return SourceFailure(reason);
+      }
     }
     try {
       return SourceSuccess(decode(result.result), environment!);
     } on Object {
-      return const SourceFailure('source.result_invalid');
+      return const SourceFailure(SourceInvalidResult());
     }
   }
 
@@ -290,9 +306,10 @@ final class SourceCatalog {
     try {
       params = _SourceProfileAdapter.encodeSearch(input, continuation);
     } on Object {
-      return const SourceFailure('search.input_invalid');
+      return const SourceFailure(SearchInputInvalid());
     }
     while (!cancellation.isCancelled && !_closed && !_app._closed) {
+      var schemaRequired = false;
       final result = await _call(
         source,
         PluginSourceMethod.search,
@@ -310,27 +327,29 @@ final class SourceCatalog {
                   locale: snapshot.locale,
                 );
                 final schema = _schemas[environment];
-                final failure = schema == null
-                    ? 'search.schema_pending'
-                    : _SourceProfileAdapter.validate(schema, input, continuation);
-                return failure == null
-                    ? null
-                    : PluginError(category: PluginErrorCategory.hostDenied, code: failure);
+                if (schema == null) {
+                  schemaRequired = true;
+                  return const SearchSchemaUnsupported();
+                }
+                final invalid = _SourceProfileAdapter.validate(schema, input, continuation);
+                return invalid == null ? null : SearchSelectionRejected(invalid);
               },
       );
-      if (result is! SourceFailure<_SearchPage> || result.code != 'search.schema_pending') {
+      if (!schemaRequired ||
+          result is! SourceFailure<_SearchPage> ||
+          result.reason is SourceCancelled) {
         return result;
       }
       // The rejected unspawned call has already released its physical lease.
       // Fetch a schema separately, then validate again at actual search admission.
       // No recursive invocation can occupy all scheduler permits waiting on itself.
       final schema = await _schema(source, cancellation);
-      if (schema case SourceFailure<_Schema>(:final code)) return SourceFailure(code);
+      if (schema case SourceFailure<_Schema>(:final reason)) return SourceFailure(reason);
       if (schema is SourceUnsupported<_Schema>) {
-        return const SourceFailure('search.schema_unsupported');
+        return const SourceFailure(SearchSchemaUnsupported());
       }
     }
-    return const SourceFailure('invocation.cancelled');
+    return const SourceFailure(SourceCancelled());
   }
 
   void _invalidate(String pluginId) {
@@ -396,7 +415,7 @@ final class SourceSearchSession {
       flow
         ..continuation = null
         ..hasMore = false
-        ..failure = const SourceFailure('source.changed');
+        ..failure = const SourceFailure(SourceChanged());
     }
     if (changed) _emit();
   }
@@ -431,10 +450,10 @@ final class SourceSearchSession {
               ..continuation = value.continuation
               ..hasMore = value.continuation != null
               ..environment = environment;
-          case SourceFailure<_SearchPage>(:final code):
-            flow.failure = SourceFailure(code);
+          case SourceFailure<_SearchPage>(:final reason):
+            flow.failure = SourceFailure(reason);
           case SourceUnsupported<_SearchPage>():
-            flow.failure = const SourceFailure('search.unsupported');
+            flow.failure = const SourceFailure(SearchUnsupported());
         }
       } finally {
         flow.pending = null;

@@ -21,6 +21,9 @@ abstract interface class Dependencies {
   /// Typed source operations and incremental sessions.
   abstract final SourceCatalog sourceCatalog;
 
+  /// Local-first membership, metadata, personal state and immutable cover APIs.
+  abstract final LibraryApplication library;
+
   /// Host-owned authoring workspaces and isolated editor sessions.
   abstract final PluginAuthoring pluginAuthoring;
 
@@ -63,6 +66,8 @@ final class $MutableDependencies implements Dependencies {
   @override
   late SourceCatalog sourceCatalog;
   @override
+  late LibraryApplication library;
+  @override
   late PluginAuthoring pluginAuthoring;
   @override
   late PluginSigningIdentity pluginSigningIdentity;
@@ -83,6 +88,7 @@ final class $MutableDependencies implements Dependencies {
     logger: logger,
     pluginManager: pluginManager,
     sourceCatalog: sourceCatalog,
+    library: library,
     pluginAuthoring: pluginAuthoring,
     pluginSigningIdentity: pluginSigningIdentity,
     appSettingsRepository: appSettingsRepository,
@@ -98,6 +104,7 @@ final class _$ImmutableDependencies implements Dependencies {
     required this.logger,
     required this.pluginManager,
     required this.sourceCatalog,
+    required this.library,
     required this.pluginAuthoring,
     required this.pluginSigningIdentity,
     required this.appSettingsRepository,
@@ -115,6 +122,8 @@ final class _$ImmutableDependencies implements Dependencies {
   final PluginManager pluginManager;
   @override
   final SourceCatalog sourceCatalog;
+  @override
+  final LibraryApplication library;
   @override
   final PluginAuthoring pluginAuthoring;
   @override

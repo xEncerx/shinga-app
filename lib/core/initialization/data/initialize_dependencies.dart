@@ -130,6 +130,7 @@ final Map<String, FutureOr<void> Function($MutableDependencies deps)> _initializ
     deps.context['secure_storage'] = secureStorage;
     deps.context['http_cache'] = httpCache;
     deps.appSettingsRepository = AppSettingsRepositoryImpl(database.appSettingsDao);
+    deps.context['app_database'] = database;
   },
 
   'Initialize localization': (deps) async {
@@ -162,6 +163,18 @@ final Map<String, FutureOr<void> Function($MutableDependencies deps)> _initializ
       ..pluginAuthoring = plugins.authoring
       ..pluginSigningIdentity = signingIdentity
       ..addDisposer(plugins.dispose);
+  },
+
+  'Initialize local library': (deps) async {
+    final support = await getApplicationSupportDirectory();
+    final library = await openLibrary(
+      database: deps.context.remove('app_database')! as AppDatabase,
+      sources: CatalogLibrarySources(deps.pluginManager, deps.sourceCatalog),
+      files: LibraryImageFiles(Directory.fromUri(support.uri.resolve('shinga/library/assets/'))),
+    );
+    deps
+      ..library = library
+      ..addDisposer(library.dispose);
   },
 
   'Initialize network': (deps) async {

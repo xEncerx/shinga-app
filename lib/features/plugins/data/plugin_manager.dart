@@ -105,19 +105,6 @@ enum PluginInstallWarning {
   expandedNetworkPermission,
 }
 
-/// Safe package preparation rejection with optional structural diagnostics.
-final class PluginPreparationException implements Exception {
-  /// Keeps raw archive/source content out of ordinary diagnostics.
-  PluginPreparationException(this.code, [List<PluginDiagnostic> diagnostics = const []])
-    : diagnostics = List.unmodifiable(diagnostics);
-
-  /// Stable host rejection reason.
-  final String code;
-
-  /// Safe package/manifest/source diagnostics.
-  final List<PluginDiagnostic> diagnostics;
-}
-
 /// Acquisition state retained while a password prompt can be retried/cancelled.
 enum PluginPackageOpenState {
   /// No encrypted entries require a password.
@@ -168,7 +155,7 @@ final class PluginPackageOpen {
     );
     final loaded = const PluginManifestLoader(parser: PluginManifestParser()).decode(manifestBytes);
     if (loaded is! ManifestLoadSuccess) {
-      throw PluginPreparationException('package.manifest_invalid', loaded.diagnostics);
+      throw PluginManifestRejected(PluginPreparationSubject.package, loaded.diagnostics);
     }
     final entry = loaded.manifest.entry.value;
     final entryBytes = await archive.read(
@@ -291,7 +278,7 @@ final class PluginManager {
           verified.digest != record.digest ||
           key != record.signerKey ||
           (record.projectId == null && key == null)) {
-        throw PluginPreparationException('installation.snapshot_invalid');
+        throw PluginInstallationSnapshotInvalid();
       }
       final inspection = verified.inspection;
       final entry = _Installed(
@@ -313,7 +300,7 @@ final class PluginManager {
     final reader = MemoryPluginPackageReader(files: owned);
     final loaded = await const PluginManifestLoader(parser: PluginManifestParser()).load(reader);
     if (loaded is! ManifestLoadSuccess) {
-      throw PluginPreparationException('package.manifest_invalid', loaded.diagnostics);
+      throw PluginManifestRejected(PluginPreparationSubject.package, loaded.diagnostics);
     }
     final manifest = loaded.manifest;
     final entryBytes = await reader.readBytes(
@@ -328,7 +315,7 @@ final class PluginManager {
       trustedKeys: productionTrustedPluginKeys,
     );
     if (projectId == null && verification is! PluginAuthenticatedSignature) {
-      throw PluginPreparationException('package.signature_required_or_invalid');
+      throw PluginSignatureRejected();
     }
     final digest = await const PluginSigningService().contentDigest(
       manifestBytes: owned[pluginManifestPath]!,
@@ -345,7 +332,7 @@ final class PluginManager {
     final verified = await _verify(files, projectId: projectId);
     final inspection = verified.inspection;
     if (inspection is! ValidPluginPackage) {
-      throw PluginPreparationException('package.invalid', inspection.diagnostics);
+      throw PluginContentRejected(PluginPreparationSubject.package, inspection.diagnostics);
     }
     final manifest = verified.manifest;
     final verification = verified.signature;

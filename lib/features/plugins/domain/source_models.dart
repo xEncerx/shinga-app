@@ -1,6 +1,8 @@
 import 'package:meta/meta.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
 
+part 'package:shinga/features/plugins/domain/source_errors.dart';
+
 /// A source installation identity; reinstalling the same plugin yields a new one.
 @immutable
 final class SourceReference {
@@ -93,10 +95,10 @@ final class SourceSuccess<T> extends SourceResult<T> {
 /// A stable source failure without raw interpreted exceptions or secret data.
 final class SourceFailure<T> extends SourceResult<T> {
   /// Preserves unavailable and execution reasons instead of empty success.
-  const SourceFailure(this.code);
+  const SourceFailure(this.reason);
 
-  /// Stable host or provider error code.
-  final String code;
+  /// Exhaustive recovery state, with any transport text kept diagnostic-only.
+  final SourceFailureReason reason;
 }
 
 /// An optional operation that the source does not implement.

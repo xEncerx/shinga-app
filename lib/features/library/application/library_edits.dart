@@ -1,0 +1,34 @@
+import 'package:plugin_runtime/plugin_runtime.dart';
+import 'package:shinga/features/library/domain/library_models.dart';
+
+/// Consumer mutations always publish one coherent aggregate revision.
+abstract interface class LibraryEdits {
+  /// Changes or resets one editable metadata field without replacing other intent.
+  Future<void> metadata<T>(
+    String id,
+    LibraryField<T> field,
+    LibraryOverride<T> edit, {
+    PluginCancellationToken? cancellation,
+  });
+
+  /// Changes the independent favorite marker.
+  Future<void> favorite(String id, bool value, {PluginCancellationToken? cancellation});
+
+  /// Stores null or an integer from 1 through 10.
+  Future<void> rating(String id, int? value, {PluginCancellationToken? cancellation});
+
+  /// Replaces the one plain-text note verbatim.
+  Future<void> note(String id, String value, {PluginCancellationToken? cancellation});
+
+  /// Replaces only the manual chapter string.
+  Future<void> chapter(String id, String value, {PluginCancellationToken? cancellation});
+
+  /// Replaces only the manual volume string.
+  Future<void> volume(String id, String value, {PluginCancellationToken? cancellation});
+
+  /// Replaces the saved URL verbatim without source correspondence checks.
+  Future<void> readUrl(String id, String? value, {PluginCancellationToken? cancellation});
+
+  /// Changes the required existing bookmark.
+  Future<void> bookmark(String id, String bookmarkId, {PluginCancellationToken? cancellation});
+}

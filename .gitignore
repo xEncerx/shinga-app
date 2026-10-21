@@ -138,6 +138,7 @@ config.json
 *.freezed.dart
 *.g.yaml
 *.mocks.dart
+*.steps.dart
 
 # graphify knowledge graph (regenerable)
 graphify-out/

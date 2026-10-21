@@ -278,22 +278,28 @@ final class PluginEditorRunSucceeded extends PluginEditorEvent {
 /// One failed or unsupported editor run.
 final class PluginEditorRunFailed extends PluginEditorEvent {
   /// Carries a stable failure without raw source exceptions.
-  const PluginEditorRunFailed(super.revision, super.runId, this.code);
+  const PluginEditorRunFailed(super.revision, super.runId, this.reason);
 
-  /// Stable host/provider/unsupported outcome.
-  final String code;
+  /// Exhaustive unsuccessful outcome retaining its typed source/preparation cause.
+  final PluginEditorFailure reason;
 }
 
 /// One explicitly cancelled editor run.
 final class PluginEditorRunCancelled extends PluginEditorEvent {
   /// Prevents cancelled output being mistaken for a successful result.
-  const PluginEditorRunCancelled(super.revision, super.runId);
+  const PluginEditorRunCancelled(super.revision, super.runId, [this.diagnostic]);
+
+  /// Original trusted transport context, absent for local cancellation.
+  final SourceDiagnostic? diagnostic;
 }
 
 /// One editor run that exceeded its execution deadline.
 final class PluginEditorRunTimedOut extends PluginEditorEvent {
   /// Distinguishes timeout from cancellation and provider failure.
-  const PluginEditorRunTimedOut(super.revision, super.runId);
+  const PluginEditorRunTimedOut(super.revision, super.runId, [this.diagnostic]);
+
+  /// Original trusted execution deadline context.
+  final SourceDiagnostic? diagnostic;
 }
 
 /// Host-owned project acquisition, editor sessions, local installation and export.
@@ -357,7 +363,7 @@ final class PluginAuthoring {
           final length = await file.length();
           _checkOperation(token);
           if (length > 4 * 1024 * 1024) {
-            throw PluginPreparationException('project.too_large');
+            throw PluginProjectTooLarge();
           }
           final text = await file.readAsString();
           _checkOperation(token);
@@ -426,7 +432,7 @@ final class PluginAuthoring {
       try {
         _checkOperation(token);
         if (response.statusCode != HttpStatus.ok) {
-          throw PluginPreparationException('project.snapshot_unavailable');
+          throw PluginTemplateUnavailable(response.statusCode);
         }
         if (response.contentLength > PluginZipArchive.maxInputBytes) {
           throw const PluginZipException(PluginZipFailure.tooLarge);
@@ -452,7 +458,7 @@ final class PluginAuthoring {
           !wrappers.single.startsWith('$name-') ||
           wrappers.single.length <= name.length + 1 ||
           archive.files.any((file) => !file.contains('/'))) {
-        throw PluginPreparationException('project.wrapper_invalid');
+        throw PluginTemplateWrapperInvalid();
       }
       final wrapper = wrappers.single;
       final manifest = await archive.read(
@@ -462,7 +468,7 @@ final class PluginAuthoring {
       _checkOperation(token);
       final parsed = const PluginManifestLoader(parser: PluginManifestParser()).decode(manifest);
       if (parsed is! ManifestLoadSuccess) {
-        throw PluginPreparationException('project.manifest_invalid', parsed.diagnostics);
+        throw PluginManifestRejected(PluginPreparationSubject.project, parsed.diagnostics);
       }
       final code = await archive.read(
         '$wrapper/${parsed.manifest.entry.value}',
@@ -500,7 +506,7 @@ final class PluginAuthoring {
     final files = _files(snapshot);
     final valid = await _app._inspector.inspect(MemoryPluginPackageReader(files: files));
     if (valid is! ValidPluginPackage) {
-      throw PluginPreparationException('project.invalid', valid.diagnostics);
+      throw PluginContentRejected(PluginPreparationSubject.project, valid.diagnostics);
     }
     final signature = await _app.signingIdentity.sign(
       manifestBytes: files[pluginManifestPath]!,
@@ -515,7 +521,7 @@ final class PluginAuthoring {
     final manifest = utf8.encode(snapshot.manifestText);
     final parsed = const PluginManifestLoader(parser: PluginManifestParser()).decode(manifest);
     if (parsed is! ManifestLoadSuccess) {
-      throw PluginPreparationException('project.manifest_invalid', parsed.diagnostics);
+      throw PluginManifestRejected(PluginPreparationSubject.project, parsed.diagnostics);
     }
     return {
       pluginManifestPath: manifest,
@@ -526,7 +532,7 @@ final class PluginAuthoring {
   void _boundText(String manifest, String source) {
     if (utf8.encode(manifest).length > PluginManifestLoader.defaultMaxManifestBytes ||
         utf8.encode(source).length > D4rtPluginAdapter.defaultMaxSourceBytes) {
-      throw PluginPreparationException('project.too_large');
+      throw PluginProjectTooLarge();
     }
   }
 
@@ -568,7 +574,7 @@ final class PluginAuthoring {
   }
 
   void _checkOperation(PluginCancellationToken token) {
-    if (token.isCancelled) throw PluginPreparationException('project.cancelled');
+    if (token.isCancelled) throw PluginPreparationCancelled();
   }
 
   Future<void> _dispose() async {
@@ -735,9 +741,9 @@ final class PluginEditorSession {
       try {
         await _run(captured, id, request, cancellation.token, approvals);
       } on PluginPreparationException catch (error) {
-        _terminal(captured, id, cancellation.token, error.code);
+        _terminal(captured, id, cancellation.token, PluginEditorPreparationFailure(error));
       } on Object {
-        _terminal(captured, id, cancellation.token, 'editor.run_failed');
+        _terminal(captured, id, cancellation.token, const PluginEditorUnexpectedFailure());
       } finally {
         _runCancellation = null;
         _running = null;
@@ -758,10 +764,10 @@ final class PluginEditorSession {
     final files = _authoring._files(captured);
     final inspection = await app._inspector.inspect(MemoryPluginPackageReader(files: files));
     if (inspection is! ValidPluginPackage) {
-      throw PluginPreparationException('project.invalid', inspection.diagnostics);
+      throw PluginContentRejected(PluginPreparationSubject.project, inspection.diagnostics);
     }
     if (cancellation.isCancelled) {
-      _terminal(captured, id, cancellation, 'invocation.cancelled');
+      _terminal(captured, id, cancellation, const PluginEditorSourceFailure(SourceCancelled()));
       return;
     }
     final artifact = inspection.artifact;
@@ -819,63 +825,116 @@ final class PluginEditorSession {
             (!identical(_searchInput, request.input) ||
                 _searchRevision != captured.revision ||
                 _continuation == null)) {
-          throw PluginPreparationException('editor.search_flow_stale');
+          throw PluginEditorSearchStale();
         }
         if (!request.loadMore) {
           _continuation = null;
           _searchInput = request.input;
           _searchRevision = captured.revision;
         }
-        final searchParams = _SourceProfileAdapter.encodeSearch(request.input, _continuation);
+        final Object? searchParams;
+        try {
+          searchParams = _SourceProfileAdapter.encodeSearch(request.input, _continuation);
+        } on Object {
+          _terminal(
+            captured,
+            id,
+            cancellation,
+            const PluginEditorSourceFailure(SearchInputInvalid()),
+          );
+          return;
+        }
         while (true) {
           final schemaResponse = await invoke(PluginSourceMethod.searchSchema, null);
           if (!schemaResponse.isSuccess) {
-            response = schemaResponse;
-            break;
+            final failure = SourceErrorMapper.fromTransport(schemaResponse.error!);
+            _terminal(
+              captured,
+              id,
+              cancellation,
+              PluginEditorSourceFailure(failure ?? const SearchSchemaUnsupported()),
+            );
+            return;
           }
           final schemaEnvironment = environment!;
-          final schema = _SourceProfileAdapter.schema(schemaResponse.result);
+          final _Schema schema;
+          try {
+            schema = _SourceProfileAdapter.schema(schemaResponse.result);
+          } on Object {
+            _terminal(
+              captured,
+              id,
+              cancellation,
+              const PluginEditorSourceFailure(SourceInvalidResult()),
+            );
+            return;
+          }
           final invalid = _SourceProfileAdapter.validate(schema, request.input, _continuation);
           if (invalid != null) {
-            response = _failure(invalid);
-            break;
+            _terminal(
+              captured,
+              id,
+              cancellation,
+              PluginEditorSourceFailure(SearchSelectionRejected(invalid)),
+            );
+            return;
           }
+          var environmentChanged = false;
           response = await invoke(
             method,
             searchParams,
-            validate: (_) => environment == schemaEnvironment
-                ? null
-                : PluginError(
-                    category: PluginErrorCategory.hostDenied,
-                    code: 'search.schema_pending',
-                  ),
+            validate: (_) {
+              environmentChanged = environment != schemaEnvironment;
+              return environmentChanged
+                  ? PluginError(
+                      category: PluginErrorCategory.hostDenied,
+                      code: 'application.validation_rejected',
+                    )
+                  : null;
+            },
           );
-          if (response.error?.code != 'search.schema_pending' || cancellation.isCancelled) break;
+          if (!environmentChanged || cancellation.isCancelled) break;
         }
       } else {
         response = await invoke(method, params);
       }
       if (!response.isSuccess) {
-        _terminal(captured, id, cancellation, response.error!.code);
+        final failure = SourceErrorMapper.fromTransport(response.error!);
+        _terminal(
+          captured,
+          id,
+          cancellation,
+          failure == null ? const PluginEditorUnsupported() : PluginEditorSourceFailure(failure),
+        );
         return;
       }
       final PluginRunValue value;
-      switch (request) {
-        case PluginRunHome():
-          value = PluginRunHomeValue(_SourceProfileAdapter.home(source, response.result));
-        case PluginRunSearchSchema():
-          value = PluginRunSchemaValue(_SourceProfileAdapter.schema(response.result).domain);
-        case PluginRunSearch():
-          final page = _SourceProfileAdapter.page(source, response.result);
-          _continuation = page.continuation;
-          value = PluginRunSearchValue(page.items, hasMore: page.continuation != null);
-        case PluginRunTitle():
-          value = PluginRunTitleValue(_SourceProfileAdapter.title(source, response.result));
-        case PluginRunInitialReadUrl():
-          value = PluginRunUrlValue(_SourceProfileAdapter.initialReadUrl(response.result));
+      try {
+        switch (request) {
+          case PluginRunHome():
+            value = PluginRunHomeValue(_SourceProfileAdapter.home(source, response.result));
+          case PluginRunSearchSchema():
+            value = PluginRunSchemaValue(_SourceProfileAdapter.schema(response.result).domain);
+          case PluginRunSearch():
+            final page = _SourceProfileAdapter.page(source, response.result);
+            _continuation = page.continuation;
+            value = PluginRunSearchValue(page.items, hasMore: page.continuation != null);
+          case PluginRunTitle():
+            value = PluginRunTitleValue(_SourceProfileAdapter.title(source, response.result));
+          case PluginRunInitialReadUrl():
+            value = PluginRunUrlValue(_SourceProfileAdapter.initialReadUrl(response.result));
+        }
+      } on Object {
+        _terminal(
+          captured,
+          id,
+          cancellation,
+          const PluginEditorSourceFailure(SourceInvalidResult()),
+        );
+        return;
       }
       if (cancellation.isCancelled) {
-        _terminal(captured, id, cancellation, 'invocation.cancelled');
+        _terminal(captured, id, cancellation, const PluginEditorSourceFailure(SourceCancelled()));
       } else if (!_closed) {
         _events.add(PluginEditorRunSucceeded(captured.revision, id, value, environment!));
       }
@@ -889,16 +948,10 @@ final class PluginEditorSession {
     PluginEditorSnapshot captured,
     String id,
     PluginCancellationToken cancellation,
-    String code,
+    PluginEditorFailure reason,
   ) {
     if (_closed) return;
-    _events.add(
-      cancellation.isCancelled
-          ? PluginEditorRunCancelled(captured.revision, id)
-          : code.contains('timeout')
-          ? PluginEditorRunTimedOut(captured.revision, id)
-          : PluginEditorRunFailed(captured.revision, id, code),
-    );
+    _events.add(reason.terminal(captured.revision, id, cancelled: cancellation.isCancelled));
   }
 
   /// Cancels queued/active interpreted and host work, then awaits physical settlement.

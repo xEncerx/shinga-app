@@ -1,7 +1,5 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
-import 'package:shinga/domain/domain.dart';
+import 'package:shinga/core/initialization/model/dependencies.dart';
 import 'package:shinga/features/features.dart';
 import 'package:shinga/i18n/i18n.dart';
 import 'package:ui_kit/ui_kit.dart';
@@ -9,7 +7,13 @@ import 'package:ui_kit/ui_kit.dart';
 /// Displays bookmark action buttons in the title detail menu.
 class TitleDetailBookmarkActions extends StatefulWidget {
   /// Creates a [TitleDetailBookmarkActions] widget.
-  const TitleDetailBookmarkActions({super.key});
+  const TitleDetailBookmarkActions({this.selectedBookmarkId, this.onSelected, super.key});
+
+  /// Current local membership selection, supplied by the title consumer.
+  final String? selectedBookmarkId;
+
+  /// Optional membership action, without a fake hardcoded selection.
+  final ValueChanged<String>? onSelected;
 
   @override
   State<TitleDetailBookmarkActions> createState() => _TitleDetailBookmarkActionsState();
@@ -37,30 +41,35 @@ class _TitleDetailBookmarkActionsState extends State<TitleDetailBookmarkActions>
   }
 
   @override
-  Widget build(BuildContext context) {
-    const bookmarks = Bookmark.values;
-    final height = bookmarks.length * _itemHeight + (bookmarks.length - 1) * AppSpacing.s;
+  Widget build(BuildContext context) => StreamBuilder<List<LibraryBookmark>>(
+    stream: Dependencies.of(context).library.bookmarks.watch(),
+    builder: (context, snapshot) {
+      final bookmarks = snapshot.data ?? const <LibraryBookmark>[];
+      final height = bookmarks.isEmpty
+          ? 0.0
+          : bookmarks.length * _itemHeight + (bookmarks.length - 1) * AppSpacing.s;
 
-    return SizedBox(
-      width: double.infinity,
-      height: height,
-      child: Flow(
-        clipBehavior: Clip.none,
-        delegate: _BookmarkActionsFlowDelegate(
-          animation: _controller,
-          itemHeight: _itemHeight,
+      return SizedBox(
+        width: double.infinity,
+        height: height,
+        child: Flow(
+          clipBehavior: Clip.none,
+          delegate: _BookmarkActionsFlowDelegate(
+            animation: _controller,
+            itemHeight: _itemHeight,
+          ),
+          children: [
+            for (final bookmark in bookmarks)
+              TitleDetailBookmarkItem(
+                bookmark: bookmark,
+                isSelected: bookmark.id == widget.selectedBookmarkId,
+                onSelected: widget.onSelected,
+              ),
+          ],
         ),
-        children: [
-          for (final bookmark in bookmarks)
-            TitleDetailBookmarkItem(
-              bookmark: bookmark,
-              isSelected: bookmark == Bookmark.completed, // == selectedBookmark
-              hasBookmark: false, // selectedBookmark != null,
-            ),
-        ],
-      ),
-    );
-  }
+      );
+    },
+  );
 }
 
 /// Positions bookmark actions vertically and animates them in sequence.
@@ -134,23 +143,22 @@ class TitleDetailBookmarkItem extends StatelessWidget {
   const TitleDetailBookmarkItem({
     required this.bookmark,
     required this.isSelected,
-    required this.hasBookmark,
+    this.onSelected,
     super.key,
   });
 
   /// The bookmark represented by this action.
-  final Bookmark bookmark;
+  final LibraryBookmark bookmark;
 
   /// Whether this bookmark is currently selected.
   final bool isSelected;
 
-  /// Whether the title is already present in the user's bookmarks.
-  final bool hasBookmark;
+  /// Optional action supplied by the membership-aware consumer.
+  final ValueChanged<String>? onSelected;
 
   @override
   Widget build(BuildContext context) {
-    final bookmarkColor = bookmark.highlightColor(context.appColors);
-    final effectiveBgColor = bookmarkColor ?? context.colors.errorContainer;
+    final effectiveBgColor = bookmark.highlightColor;
 
     return Row(
       spacing: AppSpacing.m,
@@ -168,19 +176,10 @@ class TitleDetailBookmarkItem extends StatelessWidget {
         SaFloatingActionButton(
           size: 48,
           backgroundColor: effectiveBgColor,
-          onPressed: isSelected ? () {} : () => _selectBookmark(context),
+          onPressed: onSelected == null || isSelected ? null : () => onSelected!(bookmark.id),
           child: SaIcon(icon: bookmark.icon),
         ),
       ],
     );
-  }
-
-  Future<void> _selectBookmark(BuildContext context) async {
-    // await context.router.maybePop();
-    // if (hasBookmark) {
-    //   await .changeBookmark(bookmark);
-    // } else {
-    //   await .addToBookmark(bookmark);
-    // }
   }
 }

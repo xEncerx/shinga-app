@@ -71,6 +71,14 @@ abstract final class _SourceProfileAdapter {
     sdk.RangeValue(:final min, :final max) => CatalogRangeValue(min: min, max: max),
   };
 
+  static void requireInput(CatalogSearchInput input) {
+    try {
+      request(input, null);
+    } on Object {
+      throw const SearchInputInvalid();
+    }
+  }
+
   static sdk.SourceSearchRequest request(CatalogSearchInput input, Object? continuation) =>
       sdk.SourceSearchRequest(
         query: input.query,
@@ -209,12 +217,31 @@ abstract final class _SourceProfileAdapter {
     );
   }
 
-  static String? validate(_Schema schema, CatalogSearchInput input, Object? continuation) {
+  static SearchSelectionFailure? validate(
+    _Schema schema,
+    CatalogSearchInput input,
+    Object? continuation,
+  ) {
     try {
       sdk.SearchSchemaValidator.validateRequest(schema.native, request(input, continuation));
       return null;
     } on sdk.SearchSelectionException catch (error) {
-      return 'search.selection.${error.reason.name}';
+      return switch (error.reason) {
+        sdk.SearchSelectionReason.unknownField => SearchUnknownField(error.fieldId!),
+        sdk.SearchSelectionReason.wrongType => SearchWrongValueType(error.fieldId!),
+        sdk.SearchSelectionReason.outOfBounds => SearchValueOutOfBounds(error.fieldId!),
+        sdk.SearchSelectionReason.textTooLong => SearchTextTooLong(error.fieldId!),
+        sdk.SearchSelectionReason.unknownOption => SearchUnknownOption(
+          error.fieldId!,
+          error.optionId!,
+        ),
+        sdk.SearchSelectionReason.exclusionDisabled => SearchExclusionDisabled(error.fieldId!),
+        sdk.SearchSelectionReason.unsupportedPositiveMode => SearchPositiveModeUnsupported(
+          error.fieldId!,
+        ),
+        sdk.SearchSelectionReason.unknownSort => SearchUnknownSort(error.sortId!),
+        sdk.SearchSelectionReason.unsupportedDirection => SearchDirectionUnsupported(error.sortId!),
+      };
     }
   }
 }

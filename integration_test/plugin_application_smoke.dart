@@ -548,8 +548,7 @@ Future<void> main() async {
       final requestCount = transport.requests.length;
       await _reject(
         acquire,
-        (error) =>
-            error is PluginPreparationException && error.code == 'project.snapshot_unavailable',
+        (error) => error is PluginTemplateUnavailable,
       );
       _require(transport.requests.length == requestCount + 1, 'redirect is not followed');
       mode = 'oversize';
@@ -560,14 +559,14 @@ Future<void> main() async {
       mode = 'wrapper';
       await _reject(
         acquire,
-        (error) => error is PluginPreparationException && error.code == 'project.wrapper_invalid',
+        (error) => error is PluginTemplateWrapperInvalid,
       );
       mode = 'stall';
       final cancellation = PluginCancellationController();
       final pending = acquire(cancellation: cancellation.token);
       final cancelled = _reject(
         () => pending,
-        (error) => error is PluginPreparationException && error.code == 'project.cancelled',
+        (error) => error is PluginPreparationCancelled,
       );
       await streamed.future.timeout(const Duration(seconds: 5));
       cancellation.cancel();
@@ -578,7 +577,7 @@ Future<void> main() async {
       final shutdownWork = acquire();
       final stopped = _reject(
         () => shutdownWork,
-        (error) => error is PluginPreparationException && error.code == 'project.cancelled',
+        (error) => error is PluginPreparationCancelled,
       );
       await streamed.future.timeout(const Duration(seconds: 5));
       await app.dispose().timeout(const Duration(seconds: 5));
@@ -827,7 +826,7 @@ final class _InvocationBarrier {
             if (!_eight.isCompleted && !state.loading && !premature.isCompleted) {
               premature.completeError(
                 StateError(
-                  'Held invocation ended before HTTP admission: ${state.failure?.code ?? "success"}',
+                  'Held invocation ended before HTTP admission: ${state.failure?.reason.diagnostic?.diagnosticCode ?? "no transport failure"}',
                 ),
               );
             }

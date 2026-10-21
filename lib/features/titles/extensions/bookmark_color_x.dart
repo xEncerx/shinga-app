@@ -1,15 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:shinga/domain/domain.dart';
-import 'package:ui_kit/ui_kit.dart';
+import 'package:shinga/features/library/domain/library_models.dart';
 
-/// Extension on [Bookmark] to resolve its highlight color from the current theme.
-extension BookmarkColorX on Bookmark {
-  /// Returns the [AppColors] highlight color corresponding to this [Bookmark] status.
-  Color? highlightColor(AppColors colors) => switch (this) {
-    Bookmark.reading => colors.bookmarkReading,
-    Bookmark.completed => colors.bookmarkCompleted,
-    Bookmark.dropped => colors.bookmarkDropped,
-    Bookmark.planning => colors.bookmarkPlanning,
-    Bookmark.notReading => null,
-  };
+/// Resolves user-edited presentation without reconstructing builtin color rules.
+extension BookmarkColorX on LibraryBookmark {
+  /// Uses the same persisted ARGB representation for builtin and custom bookmarks.
+  Color get highlightColor => Color(argb);
 }
