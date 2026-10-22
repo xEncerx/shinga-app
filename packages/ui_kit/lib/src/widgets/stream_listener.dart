@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Invokes [onData] for stream events without rebuilding [child].
 class StreamListener<T> extends StatefulWidget {

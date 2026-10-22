@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ui_kit/src/src.dart';
 
 /// A card-based selector widget that allows users to choose from a set of options.

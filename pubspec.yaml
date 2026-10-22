@@ -10,16 +10,16 @@ workspace:
   - packages/*
 
 dependencies:
-  auto_route: ^11.1.0
+  auto_route: ^11.2.0
   bloc_concurrency: ^0.3.0
-  dio: ^5.11.0
+  dio: ^5.11.1
   dio_cache_interceptor: ^4.0.7
   dotted_border: ^3.1.0
-  drift: ^2.34.3
+  drift: ^2.35.2
   drift_flutter: ^0.3.1
-  equatable: ^2.1.0
+  equatable: ^3.0.0
 
-  fl_chart: ^1.2.0
+  fl_chart: ^1.3.0
   flutter:
     sdk: flutter
 
@@ -27,11 +27,12 @@ dependencies:
   flutter_localizations:
     sdk: flutter
 
-  flutter_secure_storage: ^11.0.0
+  flutter_secure_storage: ^11.2.0
   freezed_annotation: ^3.1.0
   http_cache_drift_store: ^7.0.1
   infinite_scroll_pagination: ^5.1.1
   json_annotation: ^4.12.0
+  material_ui: ^1.8.0
   meta: ^1.19.0
   modal_bottom_sheet: ^3.0.0
   path_provider: ^2.1.6
@@ -48,9 +49,9 @@ dependencies:
   retrofit: ^4.10.0
   shinga_plugin_sdk:
     path: packages/shinga_plugin_sdk
-  slang: ^4.19.0
+  slang: ^4.19.2
   slang_flutter: ^4.19.0
-  stream_transform: ^2.1.1
+  stream_transform: ^2.1.2
   system_proxy_reader:
     path: packages/system_proxy_reader
   talker: ^5.1.20
@@ -59,7 +60,7 @@ dependencies:
   talker_flutter: ^5.1.20
   ui_kit:
     path: packages/ui_kit
-  url_launcher: ^6.3.2
+  url_launcher: ^6.3.3
   webview_guardian: ^0.3.0
   window_manager: ^0.5.2
 
@@ -67,20 +68,20 @@ dev_dependencies:
   archive: ^4.5.2
   auto_route_generator: ^10.6.0
   bloc_test: ^10.0.0
-  build_runner: ^2.16.0
+  build_runner: ^2.16.1
 
-  drift_dev: ^2.34.5
+  drift_dev: ^2.35.1
   flutter_test:
     sdk: flutter
-  freezed: ^4.0.0-dev.3
+  freezed: ^4.0.1
 
   integration_test:
     sdk: flutter
 
-  json_serializable: ^6.14.1
+  json_serializable: ^6.15.2
   mocktail: ^1.0.5
 
-  retrofit_generator: ^10.2.8
+  retrofit_generator: ^10.3.2
   test: ^1.31.1
 
 flutter:

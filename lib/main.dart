@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shinga/app/app.dart';
 import 'package:shinga/core/core.dart';
 import 'package:shinga/i18n/strings.g.dart';

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shinga/features/library/domain/library_models.dart';
 
 /// Resolves user-edited presentation without reconstructing builtin color rules.

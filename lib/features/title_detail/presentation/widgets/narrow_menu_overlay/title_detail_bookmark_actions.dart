@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shinga/core/initialization/model/dependencies.dart';
 import 'package:shinga/features/features.dart';
 import 'package:shinga/i18n/i18n.dart';

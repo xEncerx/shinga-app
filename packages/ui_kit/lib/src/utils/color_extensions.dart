@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ui_kit/src/src.dart';
 
 /// Extension on [Color] providing adaptive foreground color computation.

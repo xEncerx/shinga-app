@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// A flexible divider widget that can be oriented horizontally or vertically.
 class SaDivider extends StatelessWidget {

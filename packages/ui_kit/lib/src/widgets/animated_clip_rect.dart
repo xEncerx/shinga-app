@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// A widget that animates the clipping of its child based on the [open] state.
 class SaAnimatedClipRect extends StatefulWidget {

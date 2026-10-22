@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shinga/i18n/strings.g.dart';
 
 /// A collection of static form field validators for common input types.
