@@ -86,7 +86,7 @@ void main() {
             'id': value,
             'title': {'ru': 'Название'},
             'cover': null,
-            'altNames': <String, Object?>{},
+            'altNames': <Object?>[],
             'genres': <Object>[],
             'categories': <Object>[],
             'authors': <Object>[],
@@ -554,14 +554,14 @@ void main() {
       expect(SourceApiV1Codec.maxResultBytes, expectedApiBudget);
       final raw = _titleResultForEncodedBytes(expectedApiBudget);
 
-      final names = (raw['altNames']! as Map<String, Object?>)['en']! as List<Object?>;
+      final names = raw['altNames']! as List<Object?>;
       final details = SourceTitleDetails(
         id: SourceTitleId('id'),
         title: _text('Title'),
         cover: null,
         status: _text('Ongoing'),
         type: _text('Manga'),
-        altNames: {LocaleTag.tryParse('en')!: names.cast<String>()},
+        altNames: names.cast<String>(),
       );
       final exact = SourceApiV1Codec.encodeTitleDetails(details);
       final response = PluginInvocationResponse.success(exact);
@@ -576,10 +576,7 @@ void main() {
         cover: null,
         status: _text('Ongoing'),
         type: _text('Manga'),
-        altNames: {
-          LocaleTag.tryParse('en')!:
-              ((over['altNames']! as Map<String, Object?>)['en']! as List<Object?>).cast<String>(),
-        },
+        altNames: (over['altNames']! as List<Object?>).cast<String>(),
       );
       expect(
         () => SourceApiV1Codec.encodeTitleDetails(independent),
@@ -759,7 +756,7 @@ void main() {
     final raw = _titleResultForEncodedBytes(budget)
       ..['status'] = null
       ..['type'] = null;
-    final names = (raw['altNames']! as Map)['en']! as List<Object?>;
+    final names = raw['altNames']! as List<Object?>;
     names[names.length - 1] =
         '${names.last}${'z' * (budget - utf8.encode(jsonEncode(raw)).length)}';
     expect(utf8.encode(jsonEncode(raw)).length, budget);
@@ -980,12 +977,12 @@ void main() {
     expect(SourceApiV1Codec.encodeSearchSchema(schema)['sections'], isEmpty);
   });
   test('raw title reception and typed ownership preserve arbitrary source metadata', () {
-    final names = <Object?>['First', 'Second'];
+    final names = <Object?>['First', '星の別名', 'Другое имя'];
     final raw = <String, Object?>{
       ..._minimumDetails(),
       'status': {'en': 'Provider status'},
       'type': {'en': 'Provider type'},
-      'altNames': {'en': names},
+      'altNames': names,
       'genres': [
         {'en': 'A novel genre'},
         {'en': 'Action'},
@@ -1006,9 +1003,7 @@ void main() {
       cover: null,
       status: _text('Provider status'),
       type: _text('Provider type'),
-      altNames: {
-        LocaleTag.tryParse('en')!: ['First', 'Second'],
-      },
+      altNames: ['First', '星の別名', 'Другое имя'],
       genres: [_text('A novel genre'), _text('Action'), _text('A novel genre')],
       categories: [_text('A novel category'), _text('Full color')],
       authors: ['Author'],
@@ -1017,9 +1012,7 @@ void main() {
       ..._minimumDetails(),
       'status': {'en': 'Provider status'},
       'type': {'en': 'Provider type'},
-      'altNames': {
-        'en': ['First', 'Second'],
-      },
+      'altNames': ['First', '星の別名', 'Другое имя'],
       'genres': [
         {'en': 'A novel genre'},
         {'en': 'Action'},
@@ -1045,14 +1038,91 @@ void main() {
       'A novel category',
       'Full color',
     ]);
-    expect(decoded.altNames[LocaleTag.tryParse('en')!], ['First', 'Second']);
+    expect(decoded.altNames, ['First', '星の別名', 'Другое имя']);
     expect(SourceApiV1Codec.encodeTitleDetails(direct), expected);
-    expect(() => (canonical['altNames']! as Map<String, Object?>).clear(), throwsUnsupportedError);
-    expect(
-      () => ((canonical['altNames']! as Map<String, Object?>)['en']! as List<Object?>).clear(),
-      throwsUnsupportedError,
-    );
-    expect(() => decoded.altNames[LocaleTag.tryParse('en')!]!.clear(), throwsUnsupportedError);
+    expect(() => (canonical['altNames']! as List<Object?>).clear(), throwsUnsupportedError);
+    expect(decoded.altNames.clear, throwsUnsupportedError);
+  });
+
+  test('title aliases require one bounded unique string list on every wire path', () {
+    final readers = <Object? Function(Object?)>[
+      SourceApiV1Codec.decodeTitleDetails,
+      (raw) => SourceApiV1Codec.decodeMethodResult('getTitle', raw),
+      (raw) => SourceApiV1Codec.canonicalizeMethodResult('getTitle', raw),
+    ];
+    for (final read in readers) {
+      final absent = {..._minimumDetails()}..remove('altNames');
+      expect(() => read(absent), throwsA(isA<SourceApiV1CodecException>()));
+      for (final invalid in <Object?>[
+        null,
+        {},
+        {
+          'en': ['Alias'],
+        },
+        'Alias',
+        1,
+        [null],
+        [1],
+        [<Object?>[]],
+        [<String, Object?>{}],
+        ['same', 'same'],
+        [' '],
+        ['é' * 2048 + 'a'],
+      ]) {
+        expect(
+          () => read({..._minimumDetails(), 'altNames': invalid}),
+          throwsA(isA<SourceApiV1CodecException>()),
+        );
+      }
+      for (final count in [-1, 65]) {
+        final names = _ChangingNameLength(initial: count, next: count);
+        expect(
+          () => read({..._minimumDetails(), 'altNames': names}),
+          throwsA(isA<SourceApiV1CodecException>()),
+        );
+        expect(names.reads, 0);
+      }
+      for (final names in <List<String>>[
+        [],
+        List.generate(64, (index) => 'Alias $index'),
+        ['é' * 2048],
+      ]) {
+        final raw = {..._minimumDetails(), 'altNames': names};
+        expect(read(raw), isNotNull);
+        final decoded = SourceApiV1Codec.decodeTitleDetails(raw);
+        expect(decoded.altNames, names);
+        expect(SourceApiV1Codec.encodeTitleDetails(decoded)['altNames'], names);
+        expect(decoded.altNames.clear, throwsUnsupportedError);
+      }
+      final growing = _SingleReadNames(grows: true);
+      expect(
+        () => read({..._minimumDetails(), 'altNames': growing}),
+        _codecCode('json.json.collection_mutated'),
+      );
+      expect(growing.reads, 1);
+    }
+    for (final name in [' ', '${'é' * 2048}a']) {
+      final details = SourceTitleDetails(
+        id: SourceTitleId('id'),
+        title: _text('Title'),
+        cover: null,
+        altNames: [name],
+      );
+      expect(
+        () => SourceApiV1Codec.encodeTitleDetails(details),
+        throwsA(isA<SourceApiV1CodecException>()),
+      );
+    }
+    final backing = <Object?>[];
+    final canonical =
+        SourceApiV1Codec.canonicalizeMethodResult(
+              'getTitle',
+              {..._minimumDetails(), 'altNames': backing},
+            )!
+            as Map<String, Object?>;
+    backing.add('late');
+    expect(canonical['altNames'], isEmpty);
+    expect(() => (canonical['altNames']! as List).add('late'), throwsUnsupportedError);
   });
 
   test('dynamic semantic keys and unknown fields win before JSON key accounting', () {
@@ -1074,17 +1144,6 @@ void main() {
         {
           ..._minimumDetails(),
           'title': {longKey: 'Title'},
-        },
-        'locale.invalid',
-      ),
-      (
-        'getTitle',
-        true,
-        {
-          ..._minimumDetails(),
-          'altNames': {
-            longKey: ['Name'],
-          },
         },
         'locale.invalid',
       ),
@@ -1148,7 +1207,7 @@ void main() {
       expect(
         () => read({
           ..._minimumDetails(),
-          'altNames': {'en': names},
+          'altNames': names,
         }),
         _codecCode('json.json.collection_mutated'),
       );
@@ -1161,18 +1220,16 @@ void main() {
       final names = _SingleReadNames();
       final raw = {
         ..._minimumDetails(),
-        'altNames': {'en': names},
+        'altNames': names,
       };
       if (canonical) {
         final captured =
             SourceApiV1Codec.canonicalizeMethodResult('getTitle', raw)! as Map<String, Object?>;
-        expect((captured['altNames']! as Map<String, Object?>)['en'], ['First']);
+        expect(captured['altNames'], ['First']);
       } else {
         final decoded = SourceApiV1Codec.decodeTitleDetails(raw);
-        expect(decoded.altNames[LocaleTag.tryParse('en')!], ['First']);
-        expect(SourceApiV1Codec.encodeTitleDetails(decoded)['altNames'], {
-          'en': ['First'],
-        });
+        expect(decoded.altNames, ['First']);
+        expect(SourceApiV1Codec.encodeTitleDetails(decoded)['altNames'], ['First']);
       }
       expect(names.reads, 1);
     }
@@ -1271,44 +1328,13 @@ void main() {
     expect(() => SourceApiV1Codec.decodeSearchSchema(raw), _codecCode('json.json.too_many_nodes'));
     expect(() => SourceApiV1Codec.encodeSearchSchema(typed), _codecCode('json.too_many_nodes'));
   });
-  test('dynamic locale maps cannot collapse duplicate or short entry streams', () {
-    for (final materialize in [false, true]) {
-      final second = _SingleReadNames();
-      final duplicate = _RawEntryMap(2, [
-        const MapEntry('en', ['First']),
-        MapEntry('en', second),
-      ]);
-      final short = _RawEntryMap(2, [
-        const MapEntry('en', ['First']),
-      ]);
-      for (final alternatives in [duplicate, short]) {
-        final raw = {..._minimumDetails(), 'altNames': alternatives};
-        expect(
-          () => materialize
-              ? SourceApiV1Codec.decodeTitleDetails(raw)
-              : SourceApiV1Codec.canonicalizeMethodResult('getTitle', raw),
-          _codecCode('json.json.collection_mutated'),
-        );
-      }
-      expect(second.reads, 0);
-      final negative = _RawEntryMap(-1, const []);
-      expect(
-        () => SourceApiV1Codec.decodeTitleDetails({
-          ..._minimumDetails(),
-          'altNames': negative,
-        }),
-        _codecCode('alt_names.too_many_locales'),
-      );
-      expect(negative.entryReads, 0);
-    }
-  });
 
   test('raw access failures retain their identity rather than becoming codec violations', () {
     final failure = StateError('provider collection access failed');
     for (final materialize in [false, true]) {
       final raw = {
         ..._minimumDetails(),
-        'altNames': {'en': _FailingNames(failure)},
+        'altNames': _FailingNames(failure),
       };
       expect(
         () => materialize
@@ -1338,7 +1364,7 @@ Map<String, (Object?, Object)> _fixtureValues() {
       SourceSearchRequest(
         query: 'minimal',
         values: {
-          'author': const TextValue('Shinga'),
+          'author': const TextValue('Fixture Author'),
           'chapters': NumberValue(0),
           'completed': const BooleanValue(false),
           'edition': SingleChoiceValue('regular'),
@@ -1362,15 +1388,13 @@ Map<String, (Object?, Object)> _fixtureValues() {
         cover: SourceCover(),
         status: _text('Finished'),
         type: _text('Manga'),
-        altNames: {
-          english: const ['Minimal'],
-        },
+        altNames: const ['Minimal', '星の別名', 'Другое имя'],
         chapters: 1,
         rating: 8.5,
         releasedAt: DateTime.parse('2024-01-01T00:00:00.000Z'),
         genres: [_text('Action')],
         categories: [_text('Full color')],
-        authors: const ['Shinga'],
+        authors: const ['Fixture Author'],
         description: LocalizedText({english: 'Fixture'}),
       ),
     ),
@@ -1402,7 +1426,11 @@ SourceSearchSchema _fixtureSchema() => SourceSearchSchema(
       label: _text('Basic'),
       kind: SearchSectionKind.basic,
       fields: [
-        TextField(id: 'author', label: _text('Author'), defaultValue: const TextValue('Shinga')),
+        TextField(
+          id: 'author',
+          label: _text('Author'),
+          defaultValue: const TextValue('Fixture Author'),
+        ),
         SingleChoiceField(
           id: 'edition',
           label: _text('Edition'),
@@ -1476,7 +1504,7 @@ Map<String, Object?> _minimumDetails() => const {
   'cover': null,
   'status': {'en': 'Ongoing'},
   'type': {'en': 'Manga'},
-  'altNames': {},
+  'altNames': [],
   'genres': [],
   'categories': [],
   'authors': [],
@@ -1505,7 +1533,7 @@ Map<String, Object?> _titleResultForEncodedBytes(int targetBytes) {
   ];
   final document = <String, Object?>{
     ..._minimumDetails(),
-    'altNames': <String, Object?>{'en': names},
+    'altNames': names,
   };
   final missing = targetBytes - utf8.encode(jsonEncode(document)).length;
   names[names.length - 1] = 'z' * missing;
@@ -1651,10 +1679,13 @@ Matcher _codecCode(String code) => throwsA(
 );
 
 final class _ChangingNameLength extends ListBase<Object?> {
+  _ChangingNameLength({this.initial = 64, this.next = 65});
+  final int initial;
+  final int next;
   int lengthReads = 0;
   int reads = 0;
   @override
-  int get length => ++lengthReads == 1 ? 64 : 65;
+  int get length => ++lengthReads == 1 ? initial : next;
   @override
   set length(int value) => throw UnsupportedError('fixture');
   @override
@@ -1668,9 +1699,11 @@ final class _ChangingNameLength extends ListBase<Object?> {
 }
 
 final class _SingleReadNames extends ListBase<Object?> {
+  _SingleReadNames({this.grows = false});
+  final bool grows;
   int reads = 0;
   @override
-  int get length => 1;
+  int get length => grows && reads > 0 ? 2 : 1;
   @override
   set length(int value) => throw UnsupportedError('fixture');
   @override
@@ -1682,32 +1715,6 @@ final class _SingleReadNames extends ListBase<Object?> {
 
   @override
   void operator []=(int index, Object? value) => throw UnsupportedError('fixture');
-}
-
-final class _RawEntryMap extends MapBase<Object?, Object?> {
-  _RawEntryMap(this.count, this.stream);
-  final int count;
-  final List<MapEntry<Object?, Object?>> stream;
-  int entryReads = 0;
-  @override
-  int get length => count;
-  @override
-  Iterable<MapEntry<Object?, Object?>> get entries {
-    entryReads++;
-    if (count < 0) throw StateError('Negative cardinality must stop before entries.');
-    return stream;
-  }
-
-  @override
-  Iterable<Object?> get keys => throw StateError('Use the declared entry stream.');
-  @override
-  Object? operator [](Object? key) => throw StateError('Unexpected lookup.');
-  @override
-  void operator []=(Object? key, Object? value) => throw UnsupportedError('fixture');
-  @override
-  void clear() => throw UnsupportedError('fixture');
-  @override
-  Object? remove(Object? key) => throw UnsupportedError('fixture');
 }
 
 final class _FailingNames extends ListBase<Object?> {

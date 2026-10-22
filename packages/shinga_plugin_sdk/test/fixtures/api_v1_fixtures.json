@@ -4,7 +4,7 @@
     "result": {
       "sections": [
         {"id": "basic", "label": {"en": "Basic"}, "kind": "basic", "fields": [
-          {"id": "author", "label": {"en": "Author"}, "kind": "text", "defaultValue": {"kind": "text", "value": "Shinga"}},
+          {"id": "author", "label": {"en": "Author"}, "kind": "text", "defaultValue": {"kind": "text", "value": "Fixture Author"}},
           {"id": "edition", "label": {"en": "Edition"}, "kind": "singleChoice", "options": [
             {"id": "regular", "label": {"en": "Regular"}},
             {"id": "manga-local", "label": {"en": "Manga"}}
@@ -29,7 +29,7 @@
     "params": {
       "query": "minimal",
       "values": {
-        "author": {"kind": "text", "value": "Shinga"},
+        "author": {"kind": "text", "value": "Fixture Author"},
         "chapters": {"kind": "number", "value": 0},
         "completed": {"kind": "boolean", "value": false},
         "edition": {"kind": "singleChoice", "optionId": "regular"},
@@ -59,13 +59,13 @@
       "cover": {},
       "status": {"en": "Finished"},
       "type": {"en": "Manga"},
-      "altNames": {"en": ["Minimal"]},
+      "altNames": ["Minimal", "星の別名", "Другое имя"],
       "chapters": 1,
       "rating": 8.5,
       "releasedAt": "2024-01-01T00:00:00.000Z",
       "genres": [{"en": "Action"}],
       "categories": [{"en": "Full color"}],
-      "authors": ["Shinga"],
+      "authors": ["Fixture Author"],
       "description": {"en": "Fixture"}
     }
   },

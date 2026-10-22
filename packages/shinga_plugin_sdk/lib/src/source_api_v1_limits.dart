@@ -35,7 +35,7 @@ abstract final class SourceApiV1Limits {
   /// Maximum previews in one home section.
   static const int maxHomeSectionItems = 100;
 
-  /// Maximum alternative names in one locale.
+  /// Maximum alternative names in the complete ordered list.
   static const int maxAlternativeNames = 64;
 
   /// Maximum author names in title details.

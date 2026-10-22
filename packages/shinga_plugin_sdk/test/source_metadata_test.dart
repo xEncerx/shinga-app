@@ -312,7 +312,7 @@ Map<String, Object?> _minimum() => {
   'id': 'title',
   'title': {'ru': 'Title'},
   'cover': null,
-  'altNames': <String, Object?>{},
+  'altNames': <Object?>[],
   'genres': <Object?>[],
   'categories': <Object?>[],
   'authors': <Object?>[],

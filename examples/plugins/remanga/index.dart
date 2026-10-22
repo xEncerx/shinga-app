@@ -469,7 +469,7 @@ SourceTitleDetails _details(Map<Object?, Object?> row) {
     cover: preview.cover,
     status: preview.status,
     type: _metadataLabel(row['type']),
-    altNames: names.isEmpty ? {} : {LocaleTag.tryParse('ru')!: names.toList()},
+    altNames: names.toList(),
     chapters: _count(row['count_chapters']),
     views: _count(row['total_views']),
     volumes: _count(row['count_volumes']),

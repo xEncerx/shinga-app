@@ -12,7 +12,7 @@ final class SourceProvider extends SourceProviderBase {
       description: _label(previous == null ? 'fresh installation' : 'visited installation'),
       cover: SourceCover(originalUrl: Uri.parse('https://example.com/original.png'), thumbnailUrl: Uri.parse('https://example.com/thumb.png')),
       status: _label('Ongoing'), type: _label('Manga'),
-      altNames: {LocaleTag.tryParse('en')!: ['Alternative']},
+      altNames: [name, '星の別名', 'Другое имя'],
       chapters: 12, volumes: 2, views: 123, favorites: 45, rating: 8.5, scoredBy: 6,
       releasedAt: DateTime.utc(2020), endedAt: DateTime.utc(2025),
       genres: [_label('Action')], categories: [_label('Color')], authors: ['Author'],

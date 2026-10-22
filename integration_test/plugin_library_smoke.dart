@@ -195,6 +195,17 @@ Future<void> main() async {
       (await library.get(id))!.snapshot.details.views == 123,
       'full interpreted details snapshot',
     );
+    _require(
+      jsonEncode((await library.get(id))!.snapshot.details.altNames) ==
+          jsonEncode([firstId, '星の別名', 'Другое имя']),
+      'interpreted mixed-script ordered aliases reach SQLite snapshot',
+    );
+    const personalAliases = ['My alias', '私の別名', 'Личное имя'];
+    await library.edits.metadata(
+      id,
+      LibraryField.alternativeTitles,
+      const LibraryOverride.replace(personalAliases),
+    );
     await library.edits.note(id, 'kept note');
     await library.edits.favorite(id, true);
     await library.edits.rating(id, 9);
@@ -240,6 +251,13 @@ Future<void> main() async {
     _require(
       entry.userState.note == 'kept note' && entry.userState.rating == 9,
       'refresh preserves personal state',
+    );
+    _require(
+      jsonEncode(entry.snapshot.details.altNames) ==
+              jsonEncode(['Refreshed source', '星の別名', 'Другое имя']) &&
+          jsonEncode(entry.metadata.value(LibraryField.alternativeTitles)) ==
+              jsonEncode(personalAliases),
+      'refresh updates flat source aliases and preserves mixed-script replacement',
     );
     trace.selects = 0;
     final refs = await library.refs([
@@ -331,6 +349,12 @@ Future<void> main() async {
           entry.metadata.value(LibraryField.description) == null,
       'transfer preserves cover, empty replacement and clear',
     );
+    _require(
+      jsonEncode(entry.snapshot.details.altNames) == jsonEncode([secondId, '星の別名', 'Другое имя']) &&
+          jsonEncode(entry.metadata.value(LibraryField.alternativeTitles)) ==
+              jsonEncode(personalAliases),
+      'transfer replaces source aliases and preserves ordered replacement',
+    );
     await plugins.manager.uninstall(reinstalled.reference);
     await plugins.manager.uninstall(second.reference);
     await _proveNativeWatches(library, database, id);
@@ -397,6 +421,12 @@ Future<void> main() async {
       'offline reopen reads durable effective projection',
     );
     _require(
+      jsonEncode(entry.snapshot.details.altNames) == jsonEncode([secondId, '星の別名', 'Другое имя']) &&
+          jsonEncode(entry.metadata.value(LibraryField.alternativeTitles)) ==
+              jsonEncode(personalAliases),
+      'offline reopen preserves flat snapshot and mixed-script alias override',
+    );
+    _require(
       (entry.metadata.value(LibraryField.cover)! as AssetLibraryCover).assetId == asset,
       'crash recovery keeps previously committed cover',
     );
@@ -430,6 +460,7 @@ Future<void> main() async {
     );
     stdout
       ..writeln('PASS transfer/reopen/offline-read/real-process-crash-recovery/remove/asset-GC')
+      ..writeln('PASS flat-aliases interpreted/SQLite/refresh/transfer/offline-reopen')
       ..writeln(
         'SMOKE_OK library=production sqlite=real runtime=D4rt secure-storage=in-memory-seam',
       );

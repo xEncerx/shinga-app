@@ -64,14 +64,14 @@ final class SourceTitlePreview {
 /// Status and type are absent when the source supplies no label. Genre and
 /// category labels preserve source order and multiplicity without search IDs.
 final class SourceTitleDetails {
-  /// Captures read-only collections, including every alternative-name list.
+  /// Captures read-only collections, preserving alternative-name order.
   SourceTitleDetails({
     required this.id,
     required this.title,
     required this.cover,
     this.status,
     this.type,
-    Map<LocaleTag, List<String>> altNames = const {},
+    List<String> altNames = const [],
     this.chapters,
     this.views,
     this.volumes,
@@ -84,7 +84,11 @@ final class SourceTitleDetails {
     List<LocalizedText> categories = const [],
     List<String> authors = const [],
     this.description,
-  }) : altNames = _validateAlternativeNames(altNames),
+  }) : altNames = _validateUnique<String>(
+         altNames,
+         'altNames',
+         SourceApiV1Limits.maxAlternativeNames,
+       ),
        genres = _validateMetadataLabels(genres),
        categories = _validateMetadataLabels(categories),
        authors = _validateUnique<String>(authors, 'authors', SourceApiV1Limits.maxAuthors) {
@@ -115,8 +119,8 @@ final class SourceTitleDetails {
   /// Source-owned title type when supplied.
   final LocalizedText? type;
 
-  /// Owned read-only alternative names grouped by locale.
-  final Map<LocaleTag, List<String>> altNames;
+  /// Owned read-only alternative names without locale grouping.
+  final List<String> altNames;
 
   /// Chapter count when supplied by the provider.
   final int? chapters;
@@ -919,32 +923,6 @@ void _requireUnique<T>(Iterable<T> values, String name) {
   for (final value in values) {
     if (!seen.add(value)) throw ArgumentError.value(value, name, 'contains a duplicate');
   }
-}
-
-Map<LocaleTag, List<String>> _validateAlternativeNames(Map<LocaleTag, List<String>> values) {
-  final length = values.length;
-  if (length < 0 || length > SourceApiV1Limits.maxLocales) {
-    throw ArgumentError.value(length, 'altNames', 'contains too many locales');
-  }
-  final captured = <LocaleTag, List<String>>{};
-  var count = 0;
-  for (final entry in values.entries) {
-    if (values.length != length || count++ >= length) {
-      throw ArgumentError('Alternative names changed during capture.');
-    }
-    if (captured.containsKey(entry.key)) {
-      throw ArgumentError('Duplicate alternative-name locale.');
-    }
-    captured[entry.key] = _validateUnique<String>(
-      entry.value,
-      'altNames',
-      SourceApiV1Limits.maxAlternativeNames,
-    );
-  }
-  if (values.length != length || count != length) {
-    throw ArgumentError('Alternative names changed during capture.');
-  }
-  return UnmodifiableMapView(captured);
 }
 
 List<SourceTitlePreview> _validatePreviewItems(

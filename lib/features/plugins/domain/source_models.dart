@@ -148,7 +148,7 @@ final class CatalogTitleDetails {
   CatalogTitleDetails({
     required this.preview,
     this.type,
-    Map<LocaleTag, List<String>> altNames = const {},
+    List<String> altNames = const [],
     this.chapters,
     this.views,
     this.volumes,
@@ -161,9 +161,7 @@ final class CatalogTitleDetails {
     List<LocalizedText> categories = const [],
     List<String> authors = const [],
     this.description,
-  }) : altNames = Map.unmodifiable({
-         for (final entry in altNames.entries) entry.key: List<String>.unmodifiable(entry.value),
-       }),
+  }) : altNames = List<String>.unmodifiable(altNames),
        genres = List.unmodifiable(genres),
        categories = List.unmodifiable(categories),
        authors = List.unmodifiable(authors);
@@ -174,8 +172,8 @@ final class CatalogTitleDetails {
   /// Source-owned title type.
   final LocalizedText? type;
 
-  /// Alternative display names by locale.
-  final Map<LocaleTag, List<String>> altNames;
+  /// Ordered alternative display names without locale grouping.
+  final List<String> altNames;
 
   /// Source chapter count.
   final int? chapters;

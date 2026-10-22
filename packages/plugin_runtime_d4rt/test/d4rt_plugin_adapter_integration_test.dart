@@ -20,7 +20,7 @@ final class SourceProvider extends SourceProviderBase {
   Future<SourceTitleDetails> getTitle(SourceTitleId id) async => SourceTitleDetails(
     id: id, title: _text('Title'), cover: SourceCover(originalUrl: Uri.parse('https://example.com/cover')),
     status: _text('Ongoing'), type: _text('Manga'),
-    altNames: {LocaleTag.tryParse('en')!: ['Alternate']},
+    altNames: ['Alternate', '星の別名', 'Другое имя'],
     chapters: 1, views: 2, volumes: 3, favorites: 4, rating: 5.5, scoredBy: 6,
     releasedAt: DateTime.utc(2020), endedAt: DateTime.utc(2021),
     genres: [_text('Action')], categories: [_text('Full color')],
@@ -35,6 +35,7 @@ LocalizedText _text(String value) => LocalizedText({LocaleTag.tryParse('en')!: v
     expect(details, hasLength(18));
     expect(details['id'], 'full-details');
     expect(details['description'], {'en': 'Description'});
+    expect(details['altNames'], ['Alternate', '星の別名', 'Другое имя']);
     expect(details['endedAt'], '2021-01-01T00:00:00.000Z');
   });
 
@@ -399,7 +400,7 @@ final class SourceProvider extends SourceProviderBase {
       SourceTitleDetails(id: id, title: LocalizedText({LocaleTag.tryParse('en')!: 'Title'}),
         cover: null, status: LocalizedText({LocaleTag.tryParse('en')!: 'Ongoing'}),
         type: LocalizedText({LocaleTag.tryParse('en')!: 'Manga'}),
-        altNames: {LocaleTag.tryParse('en')!: []}, genres: [], categories: [], authors: []);
+        altNames: [], genres: [], categories: [], authors: []);
   Future<SourceHome> getHome() async => SourceHome([]);
 }
 ''';
@@ -427,7 +428,7 @@ final class SourceProvider extends SourceProviderBase {
     });
     final title = await _invoke(source, method: 'getTitle', params: 'id');
     expect(title.isSuccess, isTrue, reason: title.error?.code);
-    expect((title.result! as Map<String, Object?>)['altNames'], {'en': <Object?>[]});
+    expect((title.result! as Map<String, Object?>)['altNames'], <Object?>[]);
     final home = await _invoke(source, method: 'getHome');
     expect(home.isSuccess, isTrue, reason: home.error?.code);
     expect(home.result, {'sections': <Object?>[]});
@@ -616,7 +617,7 @@ final class SourceProvider extends SourceProviderBase {
             'cover': null,
             'status': {'en': 'Ongoing'},
             'type': {'en': 'Manga'},
-            'altNames': <String, Object?>{},
+            'altNames': <Object?>[],
             'genres': <Object?>[],
             'categories': <Object?>[],
             'authors': <Object?>[],

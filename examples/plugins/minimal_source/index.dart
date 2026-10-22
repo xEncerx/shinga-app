@@ -134,9 +134,7 @@ final class SourceProvider extends SourceProviderBase {
       cover: preview.cover,
       status: preview.status,
       type: _label('Manga'),
-      altNames: <LocaleTag, List<String>>{
-        _english(): const ['Minimal Source Title'],
-      },
+      altNames: const ['Minimal Source Title'],
       chapters: entry.chapters,
       rating: 8.5,
       releasedAt: DateTime.utc(entry.year),

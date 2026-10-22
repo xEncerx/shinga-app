@@ -230,15 +230,12 @@ final class LibraryField<T> {
     canClear: false,
   );
 
-  /// Alternative names retain locale and empty-list distinctions.
-  static final alternativeTitles = LibraryField<Map<LocaleTag, List<String>>>._(
+  /// Ordered flat alternative names retain empty-replacement distinctions.
+  static final alternativeTitles = LibraryField<List<String>>._(
     'alternativeTitles',
     (v) => v.altNames,
-    (v) => {for (final e in v.entries) e.key.value: e.value},
-    (v) => Map<LocaleTag, List<String>>.unmodifiable({
-      for (final e in (v! as Map).entries)
-        LocaleTag.tryParse(e.key as String): List<String>.unmodifiable(e.value as List),
-    }),
+    (v) => v,
+    (v) => List<String>.unmodifiable(v! as List),
   );
 
   /// Localized description.

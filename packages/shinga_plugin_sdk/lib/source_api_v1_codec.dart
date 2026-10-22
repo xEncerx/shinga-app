@@ -150,16 +150,12 @@ abstract final class SourceApiV1Codec {
     _writeCover(result, 'cover', value.cover);
     if (value.status != null) _writeLocalizedText(result, 'status', value.status!);
     if (value.type != null) _writeLocalizedText(result, 'type', value.type!);
-    final altNames = result.addObject('altNames');
-    for (final entry in value.altNames.entries) {
-      final names = altNames.addList(entry.key.value);
-      _writeStrings(
-        names,
-        entry.value,
-        code: 'alt_names',
-        maxBytes: _maxLocalizedValueBytes,
-      );
-    }
+    _writeStrings(
+      result.addList('altNames'),
+      value.altNames,
+      code: 'alt_names',
+      maxBytes: _maxLocalizedValueBytes,
+    );
     if (value.chapters != null) {
       result.addScalar('chapters', _nonnegative(value.chapters!, 'chapters'));
     }
@@ -207,19 +203,13 @@ abstract final class SourceApiV1Codec {
               value,
             )!
             as Map<String, Object?>;
-    final altSource = map['altNames']! as Map<String, Object?>;
-    final altNames = <LocaleTag, List<String>>{};
-    for (final entry in altSource.entries) {
-      final locale = LocaleTag.tryParse(entry.key)!;
-      altNames[locale] = _decodeStrings(entry.value);
-    }
     return SourceTitleDetails(
       id: SourceTitleId(map['id']! as String),
       title: _decodeLocalizedText(map['title']),
       cover: _decodeCover(map['cover']),
       status: map['status'] == null ? null : _decodeLocalizedText(map['status']),
       type: map['type'] == null ? null : _decodeLocalizedText(map['type']),
-      altNames: altNames,
+      altNames: _decodeStrings(map['altNames']),
       chapters: map['chapters'] as int?,
       views: map['views'] as int?,
       volumes: map['volumes'] as int?,
@@ -1307,29 +1297,13 @@ final class _SourceValueReader {
     _cover(out, map['cover']);
     _optionalLocalized(out, map, 'status');
     _optionalLocalized(out, map, 'type');
-    final names = _dynamicMap(
+    _strings(
+      out.addList('altNames'),
       map['altNames'],
-      _maxLocales,
+      _maxAlternativeNames,
+      _maxLocalizedValueBytes,
       'alt_names',
-      'alt_names.too_many_locales',
     );
-    _container(out._depth + 1, names.length);
-    final alt = out.addObject('altNames');
-    final locales = <LocaleTag>{};
-    for (final entry in names.entries) {
-      final locale = LocaleTag.tryParse(entry.key);
-      if (locale == null) throw const SourceApiV1CodecException('locale.invalid');
-      if (!locales.add(locale)) throw const SourceApiV1CodecException('locale.duplicate');
-      _rawKey(entry.key);
-      _strings(
-        alt.addList(entry.key),
-        entry.value,
-        _maxAlternativeNames,
-        _maxLocalizedValueBytes,
-        'alt_names',
-      );
-    }
-    _finishMap(map['altNames'], names);
     for (final key in const ['chapters', 'views', 'volumes', 'favorites', 'scoredBy']) {
       if (map.containsKey(key)) {
         _optionalNonnegativeInt(map[key], key);

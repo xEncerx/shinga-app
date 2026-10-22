@@ -185,9 +185,7 @@ final class FixtureSources implements LibrarySources {
             thumbnailUrl: Uri.parse('https://example.com/thumb'),
           ),
         ),
-        altNames: {
-          locale: ['Alternative'],
-        },
+        altNames: ['$label alternative', '星の別名', 'Другое имя'],
         type: text('Manga'),
         chapters: 12,
         volumes: 3,
@@ -366,7 +364,23 @@ void main() {
     final initial = (await f.library.get(id))!;
     expect(initial.id, isNot(initial.key.titleId));
     expect(initial.createdAt.isUtc && initial.updatedAt.isUtc, isTrue);
-    expect(initial.snapshot.details.altNames[FixtureSources.locale], ['Alternative']);
+    expect(initial.snapshot.details.altNames, ['Source alternative', '星の別名', 'Другое имя']);
+    expect(initial.snapshot.details.altNames.clear, throwsUnsupportedError);
+    final callerNames = ['Owned alias', '星の別名'];
+    final owned = CatalogTitleDetails(
+      preview: initial.snapshot.details.preview,
+      altNames: callerNames,
+    );
+    callerNames.clear();
+    expect(owned.altNames, ['Owned alias', '星の別名']);
+    final emptyCallerNames = <String>[];
+    final emptyOwned = CatalogTitleDetails(
+      preview: initial.snapshot.details.preview,
+      altNames: emptyCallerNames,
+    );
+    emptyCallerNames.add('late');
+    expect(emptyOwned.altNames, isEmpty);
+    expect(() => emptyOwned.altNames.add('mutation'), throwsUnsupportedError);
     expect(
       initial.snapshot.details.preview.cover!.originalUrl.toString(),
       'https://example.com/original',
@@ -439,7 +453,7 @@ void main() {
     final id = await f.add();
     final replacements = <LibraryField<Object>, Object>{
       LibraryField.title: FixtureSources.text('Personal title'),
-      LibraryField.alternativeTitles: <LocaleTag, List<String>>{},
+      LibraryField.alternativeTitles: ['Personal alias', '私の別名', 'Личное имя'],
       LibraryField.description: FixtureSources.text('Personal description'),
       LibraryField.cover: UrlLibraryCover(Uri.parse('https://custom.example/cover')),
       LibraryField.authors: <String>[],
@@ -457,6 +471,12 @@ void main() {
       await f.library.edits.metadata(id, field, LibraryOverride.replace(replacements[field]!));
       final metadata = (await f.library.get(id))!.metadata;
       expect(field.encode(metadata.value(field)!), field.encode(replacements[field]!));
+      if (field == LibraryField.alternativeTitles) {
+        expect(
+          () => metadata.value(LibraryField.alternativeTitles)!.add('mutation'),
+          throwsUnsupportedError,
+        );
+      }
     }
     final original = (await f.library.get(id))!.snapshot;
     f.sources.label = 'Newest';
@@ -487,6 +507,11 @@ void main() {
       LibraryField.title,
       const LibraryOverride<LocalizedText>.inherit(),
     );
+    await f.library.edits.metadata(
+      id,
+      LibraryField.alternativeTitles,
+      const LibraryOverride<List<String>>.inherit(),
+    );
     final reset = (await f.library.get(id))!;
     expect(
       reset.metadata.value(LibraryField.title)!.resolve(FixtureSources.locale),
@@ -495,6 +520,10 @@ void main() {
     expect(reset.metadata.override(LibraryField.description).isInherited, isFalse);
     expect(reset.metadata.value(LibraryField.description), isNull);
     expect(reset.snapshot.details.description, isNotNull);
+    expect(
+      reset.metadata.value(LibraryField.alternativeTitles),
+      ['Newest alternative', '星の別名', 'Другое имя'],
+    );
     await f.close();
     await f.reopen();
     expect((await f.library.get(id))!.metadata.value(LibraryField.authors), isNull);
@@ -1116,15 +1145,23 @@ void main() {
     await f.library.edits.metadata(
       id,
       LibraryField.alternativeTitles,
-      const LibraryOverride<Map<LocaleTag, List<String>>>.replace({}),
+      const LibraryOverride<List<String>>.replace([]),
     );
     await f.library.refresh(id);
     await f.close();
     await f.reopen();
     final entry = (await f.library.get(id))!;
-    expect(entry.snapshot.details.altNames[FixtureSources.locale], ['Alternative']);
+    expect(entry.snapshot.details.altNames, ['Source alternative', '星の別名', 'Другое имя']);
     expect(entry.metadata.value(LibraryField.alternativeTitles), isEmpty);
     expect(entry.metadata.override(LibraryField.alternativeTitles).isInherited, isFalse);
+    expect(entry.metadata.value(LibraryField.alternativeTitles)!.clear, throwsUnsupportedError);
+    expect(LibraryField.alternativeTitles.encode(['Alias', '別名']), ['Alias', '別名']);
+    expect(
+      () => LibraryField.alternativeTitles.decode({
+        'en': ['Alias'],
+      }),
+      throwsA(isA<TypeError>()),
+    );
   });
 
   test(
