@@ -1,8 +1,3 @@
-import 'package:analyzer/dart/analysis/features.dart';
-import 'package:analyzer/dart/analysis/utilities.dart';
-import 'package:analyzer/dart/ast/ast.dart';
-import 'package:analyzer/dart/ast/visitor.dart';
-import 'package:analyzer/error/error.dart' as analyzer_error;
 import 'package:d4rt/d4rt.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
 import 'package:plugin_runtime_d4rt/src/d4rt_plugin_api_v1_profile.dart';
@@ -127,36 +122,30 @@ final class _DartSourceSafetyPreflight {
   final Set<String> requiredDirectImports;
 
   _DartSourceSafetyResult inspect(String source, {required String relativePath}) {
-    final parsed = parseString(
-      content: source,
-      throwIfDiagnostics: false,
-      featureSet: FeatureSet.latestLanguageVersion(),
-    );
-    if (parsed.errors.any(
-      (error) => error.diagnosticCode.severity == analyzer_error.DiagnosticSeverity.ERROR,
-    )) {
+    final unit = inspectSource(source: source);
+    if (unit.hasErrors) {
       return _DartSourceSafetyResult(
         diagnostics: [
-          for (final error in parsed.errors.where(
-            (error) => error.diagnosticCode.severity == analyzer_error.DiagnosticSeverity.ERROR,
+          for (final error in unit.diagnostics.where(
+            (error) => error.severity == SourceDiagnosticSeverity.error,
           ))
             PackageDiagnostic.error(
               code: 'plugin.source.invalid_dart',
               message: 'Entry must be valid Dart source.',
               relativePath: relativePath,
-              sourceSpan: PluginSourceSpan(offset: error.offset, length: error.length),
+              sourceSpan: PluginSourceSpan(offset: error.span.offset, length: error.span.length),
             ),
         ],
         unit: null,
       );
     }
-    final unit = parsed.unit;
+    // Syntax inspection intentionally does not load imports.
     final diagnostics = <PackageDiagnostic>[];
     final directImportCounts = <String, int>{};
     for (final directive in unit.directives) {
-      if (directive is! ImportDirective ||
-          directive.deferredKeyword != null ||
-          directive.configurations.isNotEmpty) {
+      if (directive.kind != SourceDirectiveKind.import ||
+          directive.isDeferred ||
+          directive.isConditional) {
         diagnostics.add(
           _error(
             'plugin.source.directive_forbidden',
@@ -167,7 +156,7 @@ final class _DartSourceSafetyPreflight {
         );
         continue;
       }
-      final uri = directive.uri.stringValue;
+      final uri = directive.uri;
       if (uri == null || !allowedImports.contains(uri)) {
         diagnostics.add(
           _error(
@@ -180,8 +169,7 @@ final class _DartSourceSafetyPreflight {
         continue;
       }
       final isRequiredDirectImport = requiredDirectImports.contains(uri);
-      if (isRequiredDirectImport &&
-          (directive.prefix != null || directive.combinators.isNotEmpty)) {
+      if (isRequiredDirectImport && (directive.prefix != null || directive.hasCombinators)) {
         diagnostics.add(
           _error(
             'plugin.source.required_import_invalid',
@@ -207,18 +195,18 @@ final class _DartSourceSafetyPreflight {
         );
       }
     }
-    if (unit.declarations.whereType<TopLevelVariableDeclaration>().isNotEmpty) {
+    if (unit.declarations.whereType<SourceVariables>().isNotEmpty) {
       diagnostics.add(
         _error(
           'plugin.source.top_level_state_forbidden',
           'Top-level state is forbidden before runtime analysis.',
           relativePath,
-          node: unit.declarations.whereType<TopLevelVariableDeclaration>().first,
+          node: unit.declarations.whereType<SourceVariables>().first,
         ),
       );
     }
     if (_hasUnambiguousBindings(unit, diagnostics, relativePath)) {
-      unit.accept(_DeclarationInitializationSafety(diagnostics, relativePath, unit));
+      _DeclarationInitializationSafety(diagnostics, relativePath, unit).inspect(unit);
     }
     return _DartSourceSafetyResult(
       diagnostics: diagnostics,
@@ -227,7 +215,7 @@ final class _DartSourceSafetyPreflight {
   }
 
   bool _hasUnambiguousBindings(
-    CompilationUnit unit,
+    SourceInspection unit,
     List<PackageDiagnostic> diagnostics,
     String path,
   ) {
@@ -237,11 +225,12 @@ final class _DartSourceSafetyPreflight {
     const getter = 2;
     const setter = 4;
     final bindings = <String, int>{
-      for (final directive in unit.directives.whereType<ImportDirective>())
-        if (directive.prefix case final prefix?) prefix.name: ordinary,
+      for (final directive in unit.directives)
+        if (directive.kind == SourceDirectiveKind.import && directive.prefix != null)
+          directive.prefix!: ordinary,
     };
     var unambiguous = true;
-    void declare(String name, AstNode node, int kind) {
+    void declare(String name, SourceNode node, int kind) {
       final previous = bindings[name];
       final accessorPair =
           previous != null && (previous | kind) == (getter | setter) && (previous & kind) == 0;
@@ -260,24 +249,15 @@ final class _DartSourceSafetyPreflight {
     }
 
     for (final declaration in unit.declarations) {
-      if (declaration is TopLevelVariableDeclaration) {
-        for (final variable in declaration.variables.variables) {
-          if (variable.name.lexeme != '_') declare(variable.name.lexeme, variable, ordinary);
+      if (declaration is SourceVariables) {
+        for (final variable in declaration.variables) {
+          if (variable.name != '_') declare(variable.name, variable, ordinary);
         }
         continue;
       }
-      final name = switch (declaration) {
-        ClassDeclaration() => declaration.namePart.typeName.lexeme,
-        MixinDeclaration() => declaration.name.lexeme,
-        EnumDeclaration() => declaration.namePart.typeName.lexeme,
-        ExtensionDeclaration() => declaration.name?.lexeme,
-        ExtensionTypeDeclaration() => declaration.namePart.typeName.lexeme,
-        TypeAlias() => declaration.name.lexeme,
-        FunctionDeclaration() => declaration.name.lexeme,
-        _ => null,
-      };
+      final name = declaration.name;
       if (name == null) continue;
-      final kind = declaration is FunctionDeclaration
+      final kind = declaration is SourceCallable
           ? declaration.isGetter
                 ? getter
                 : declaration.isSetter
@@ -290,26 +270,22 @@ final class _DartSourceSafetyPreflight {
   }
 }
 
-// D4rt loads static fields and enum values during analysis. Inert literal
-// syntax is insufficient: its explicit and inferred types are also resolved
-// through the enum's live member environment, which can invoke author getters.
-final class _DeclarationInitializationSafety extends RecursiveAstVisitor<void> {
-  _DeclarationInitializationSafety(this.diagnostics, this.path, CompilationUnit unit)
+// Keep initialization admission syntactic even though source inspection and
+// metadata analysis do not execute initializers. The accepted subset must also
+// remain safe when declarations are subsequently realized by the runtime.
+final class _DeclarationInitializationSafety {
+  _DeclarationInitializationSafety(this.diagnostics, this.path, SourceInspection unit)
     : _types = {
-        for (final declaration in unit.declarations)
-          if (declaration is ClassDeclaration)
-            declaration.namePart.typeName.lexeme: declaration
-          else if (declaration is MixinDeclaration)
-            declaration.name.lexeme: declaration,
+        for (final declaration in unit.declarations.whereType<SourceTypeDeclaration>())
+          if (declaration.kind == SourceDeclarationKind.classType ||
+              declaration.kind == SourceDeclarationKind.mixin)
+            declaration.name!: declaration,
       };
 
   final List<PackageDiagnostic> diagnostics;
   final String path;
-  final Map<String, CompilationUnitMember> _types;
-  Set<String>? _enumValueNames;
+  final Map<String, SourceTypeDeclaration> _types;
 
-  // Literal inference and constructor argument checks perform these lookups
-  // even when the author omitted every explicit type argument.
   static const _implicitTypeNames = {
     'Null',
     'String',
@@ -322,28 +298,79 @@ final class _DeclarationInitializationSafety extends RecursiveAstVisitor<void> {
     'Set',
   };
 
-  Set<String> _memberNames(Iterable<ClassMember> members, {bool instanceOnly = false}) => {
-    for (final member in members)
-      if (member is MethodDeclaration && (!instanceOnly || !member.isStatic))
-        member.name.lexeme
-      else if (member is FieldDeclaration && (!instanceOnly || !member.isStatic))
-        for (final variable in member.fields.variables) variable.name.lexeme
-      else if (!instanceOnly && member is ConstructorDeclaration && member.name != null)
-        member.name!.lexeme,
-  };
-
-  @override
-  void visitNamedType(NamedType node) {
-    // Native collection resolution also uses the unqualified name for nested
-    // generic types, so an import prefix is not sufficient for those nodes.
-    if ((node.importPrefix == null || node.typeArguments != null) &&
-        (_enumValueNames?.contains(node.name.lexeme) ?? false)) {
-      _reject(node);
+  void inspect(SourceInspection unit) {
+    for (final declaration in unit.declarations.whereType<SourceTypeDeclaration>()) {
+      final names = declaration.kind == SourceDeclarationKind.enumType
+          ? _enumNames(declaration)
+          : null;
+      if (names != null && !_inertEnum(declaration, names)) _reject(declaration);
+      for (final occurrence in declaration.syntax) {
+        if (occurrence is SourceType) {
+          // Nested native collection resolution also uses unqualified names.
+          if ((occurrence.prefix == null || occurrence.hasTypeArguments) &&
+              (names?.contains(occurrence.name) ?? false)) {
+            _reject(occurrence);
+          }
+        } else if (occurrence is SourceVariables && occurrence.isStatic) {
+          for (final variable in occurrence.variables) {
+            final initializer = variable.initializer;
+            if (initializer != null && !_inert(initializer)) _reject(initializer);
+          }
+        }
+      }
     }
-    super.visitNamedType(node);
   }
 
-  void _reject(AstNode node) => diagnostics.add(
+  Set<String> _enumNames(SourceTypeDeclaration declaration) {
+    final names = {
+      ...declaration.memberNames(),
+      for (final constant in declaration.constants) constant.name,
+    };
+    final visited = <String>{};
+    void addMixin(SourceType type) {
+      if (!visited.add(type.name!)) return;
+      final mixin = _types[type.name];
+      if (mixin == null) return;
+      names.addAll(mixin.memberNames(instanceOnly: true));
+      if (mixin.kind == SourceDeclarationKind.classType) {
+        if (mixin.superclass case final superclass?) addMixin(superclass);
+        mixin.mixins.forEach(addMixin);
+      }
+    }
+
+    declaration.mixins.forEach(addMixin);
+    return names;
+  }
+
+  bool _inertEnum(SourceTypeDeclaration declaration, Set<String> names) =>
+      !names.any(_implicitTypeNames.contains) &&
+      declaration.constants.every((constant) => constant.arguments.every(_inert)) &&
+      declaration.members.every(
+        (member) => switch (member) {
+          SourceCallable(kind: SourceDeclarationKind.constructor) => _inertEnumConstructor(member),
+          SourceVariables(isStatic: false) => member.variables.every(
+            (variable) => variable.initializer == null || _inert(variable.initializer!),
+          ),
+          _ => true,
+        },
+      );
+
+  bool _inertEnumConstructor(SourceCallable constructor) {
+    if (constructor.isFactory) return true;
+    if (!constructor.isConst ||
+        constructor.bodyKind != SourceBodyKind.empty ||
+        constructor.initializerCount != 0) {
+      return false;
+    }
+    return constructor.parameters.every(
+      (parameter) =>
+          (parameter.defaultValue == null || _inert(parameter.defaultValue!)) &&
+          (parameter.form == SourceParameterForm.field ||
+              parameter.form == SourceParameterForm.regular),
+    );
+  }
+
+  void _reject(SourceNode node) => diagnostics.add(
     _error(
       'plugin.source.declaration_initialization_forbidden',
       'Declaration initialization must not execute author code during inspection.',
@@ -352,102 +379,17 @@ final class _DeclarationInitializationSafety extends RecursiveAstVisitor<void> {
     ),
   );
 
-  @override
-  void visitFieldDeclaration(FieldDeclaration node) {
-    if (node.isStatic) {
-      for (final variable in node.fields.variables) {
-        final initializer = variable.initializer;
-        if (initializer != null && !_inert(initializer)) _reject(initializer);
-      }
-    }
-    super.visitFieldDeclaration(node);
-  }
-
-  @override
-  void visitEnumDeclaration(EnumDeclaration node) {
-    final names = {
-      ..._memberNames(node.body.members),
-      for (final constant in node.body.constants) constant.name.lexeme,
-    };
-    final visited = <String>{};
-    void addMixin(NamedType type) {
-      if (!visited.add(type.name.lexeme)) return;
-      switch (_types[type.name.lexeme]) {
-        case final MixinDeclaration mixin:
-          names.addAll(_memberNames(mixin.body.members, instanceOnly: true));
-        case final ClassDeclaration mixin:
-          names.addAll(_memberNames(mixin.body.members, instanceOnly: true));
-          if (mixin.extendsClause?.superclass case final superclass?) addMixin(superclass);
-          mixin.withClause?.mixinTypes.forEach(addMixin);
-        default:
-          break;
-      }
-    }
-
-    node.withClause?.mixinTypes.forEach(addMixin);
-    final previousNames = _enumValueNames;
-    _enumValueNames = names;
-    try {
-      if (names.any(_implicitTypeNames.contains) ||
-          node.body.constants.any(
-            (constant) =>
-                constant.arguments?.argumentList.arguments.any(
-                  (argument) => !_inert(argument.argumentExpression),
-                ) ??
-                false,
-          ) ||
-          node.body.members.any(
-            (member) => switch (member) {
-              ConstructorDeclaration() => !_inertEnumConstructor(member),
-              FieldDeclaration() =>
-                !member.isStatic &&
-                    member.fields.variables.any(
-                      (variable) => variable.initializer != null && !_inert(variable.initializer!),
-                    ),
-              _ => false,
-            },
-          )) {
-        _reject(node);
-      }
-      super.visitEnumDeclaration(node);
-    } finally {
-      _enumValueNames = previousNames;
-    }
-  }
-
-  bool _inertEnumConstructor(ConstructorDeclaration constructor) {
-    if (constructor.factoryKeyword != null) return true;
-    if (constructor.constKeyword == null ||
-        constructor.body is! EmptyFunctionBody ||
-        constructor.initializers.isNotEmpty) {
-      return false;
-    }
-    return constructor.parameters.parameters.every((parameter) {
-      final defaultValue = parameter.defaultClause?.value;
-      return (defaultValue == null || _inert(defaultValue)) &&
-          (parameter is FieldFormalParameter || parameter is RegularFormalParameter);
-    });
-  }
-
-  bool _inert(Expression expression) => switch (expression) {
-    IntegerLiteral() ||
-    DoubleLiteral() ||
-    BooleanLiteral() ||
-    NullLiteral() ||
-    SimpleStringLiteral() => true,
-    ParenthesizedExpression() => _inert(expression.expression),
-    PrefixExpression() =>
-      (expression.operator.lexeme == '-' || expression.operator.lexeme == '+') &&
-          (expression.operand is IntegerLiteral || expression.operand is DoubleLiteral),
-    ListLiteral() => expression.elements.every(
-      (element) => element is Expression && _inert(element),
-    ),
-    SetOrMapLiteral() => expression.elements.every(
-      (element) => switch (element) {
-        MapLiteralEntry() => _inert(element.key) && _inert(element.value),
-        Expression() => _inert(element),
-        _ => false,
-      },
+  bool _inert(SourceExpression expression) => switch (expression.kind) {
+    SourceExpressionKind.number || SourceExpressionKind.literal => true,
+    SourceExpressionKind.parenthesized => _inert(expression.children.single),
+    SourceExpressionKind.prefix =>
+      (expression.operator == '-' || expression.operator == '+') &&
+          expression.children.single.kind == SourceExpressionKind.number,
+    SourceExpressionKind.list => expression.children.every(_inert),
+    SourceExpressionKind.setOrMap => expression.children.every(
+      (element) => element.kind == SourceExpressionKind.mapEntry
+          ? element.children.every(_inert)
+          : _inert(element),
     ),
     _ => false,
   };
@@ -460,14 +402,16 @@ final class _DartSourceSafetyResult {
   });
 
   final List<PackageDiagnostic> diagnostics;
-  final CompilationUnit? unit;
+  final SourceInspection? unit;
 }
 
-PackageDiagnostic _error(String code, String message, String path, {AstNode? node}) {
+PackageDiagnostic _error(String code, String message, String path, {SourceNode? node}) {
   return PackageDiagnostic.error(
     code: code,
     message: message,
     relativePath: path,
-    sourceSpan: node == null ? null : PluginSourceSpan(offset: node.offset, length: node.length),
+    sourceSpan: node == null
+        ? null
+        : PluginSourceSpan(offset: node.span.offset, length: node.span.length),
   );
 }

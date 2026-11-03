@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
 import 'package:plugin_runtime_d4rt/plugin_runtime_d4rt.dart';
@@ -9,6 +8,112 @@ import 'package:plugin_runtime_d4rt/src/generated/sdk_source.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('source directives preserve rejection order and exact UTF-16 ranges', () {
+    const prefix = '// 😀 é\n';
+    const export = "export 'package:unavailable/private.dart';";
+    const forbidden = "import 'dart:io';";
+    const source = '$prefix$export\n$forbidden\n$_validSource';
+    final diagnostics = _sourceDiagnostics(source);
+    expect(diagnostics.map((item) => item.code), [
+      'plugin.source.directive_forbidden',
+      'plugin.source.import_forbidden',
+    ]);
+    expect(diagnostics[0].sourceSpan!.offset, prefix.length);
+    expect(diagnostics[0].sourceSpan!.length, export.length);
+    expect(diagnostics[1].sourceSpan!.offset, source.indexOf(forbidden));
+    expect(diagnostics[1].relativePath, 'entry.dart');
+  });
+
+  test('source inspection retains each direct import admission distinction', () {
+    const sdk = "import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';";
+    final cases = <String, List<String>>{
+      'library author;\n$_validSource': ['plugin.source.directive_forbidden'],
+      _validSource.replaceFirst(sdk, "$sdk\npart 'other.dart';"): [
+        'plugin.source.directive_forbidden',
+      ],
+      "import 'dart:math' deferred as math;\n$_validSource": ['plugin.source.directive_forbidden'],
+      "import 'dart:math' if (dart.library.io) 'dart:io';\n$_validSource": [
+        'plugin.source.directive_forbidden',
+      ],
+      _validSource.replaceFirst(sdk, ''): ['plugin.source.required_import_invalid'],
+      '$sdk\n$_validSource': ['plugin.source.required_import_invalid'],
+      _validSource.replaceFirst(
+        sdk,
+        "import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart' as sdk;",
+      ): [
+        'plugin.source.required_import_invalid',
+        'plugin.source.required_import_invalid',
+      ],
+      _validSource.replaceFirst(
+        sdk,
+        "import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart' hide SourceProviderBase;",
+      ): [
+        'plugin.source.required_import_invalid',
+        'plugin.source.required_import_invalid',
+      ],
+    };
+    for (final entry in cases.entries) {
+      expect(
+        _sourceDiagnostics(entry.key).map((item) => item.code),
+        entry.value,
+        reason: entry.key,
+      );
+    }
+    expect(_sourceDiagnostics("import 'dart:math' as math show max;\n$_validSource"), isEmpty);
+  });
+
+  test('malformed source retains safe messages and recovery spans', () {
+    const source = '// 😀 private-token\nint broken = ;';
+    final diagnostics = _sourceDiagnostics(source);
+    expect(diagnostics, isNotEmpty);
+    expect(diagnostics.every((item) => item.code == 'plugin.source.invalid_dart'), isTrue);
+    expect(diagnostics.first.sourceSpan!.offset, source.indexOf(';'));
+    expect(diagnostics.first.sourceSpan!.length, 1);
+    expect(diagnostics.first.message, 'Entry must be valid Dart source.');
+    expect(diagnostics.first.relativePath, 'entry.dart');
+  });
+
+  test('private aliases and unnamed extensions retain declaration-kind policy', () {
+    for (final declaration in [
+      'typedef _Hidden = int;',
+      'typedef int _Hidden();',
+      'class _Hidden = Object with _Marker; mixin _Marker {}',
+      'extension on String {}',
+      'extension type _Hidden(int value) {}',
+    ]) {
+      expect(
+        _sourceDiagnostics('$_validSource\n$declaration').map((item) => item.code),
+        contains('plugin.api.provider_count_invalid'),
+      );
+    }
+    expect(_sourceDiagnostics('$_validSource\nextension _Hidden on String {}'), isEmpty);
+  });
+
+  test('recursive initializer policy rejects executable collection elements', () {
+    for (final initializer in [
+      '[if (true) 1]',
+      '[for (final value in [1]) value]',
+      '[...[1]]',
+      "{'key': (() => 1)()}",
+      r"'value: ${(() => 1)()}'",
+      '-(1)',
+    ]) {
+      final diagnostics = _sourceDiagnostics(
+        '$_validSource\nclass _Helper { static final value = $initializer; }',
+      );
+      expect(
+        diagnostics.map((item) => item.code),
+        contains('plugin.source.declaration_initialization_forbidden'),
+      );
+    }
+    expect(
+      _sourceDiagnostics(
+        "$_validSource\nclass _Helper { static final value = [(-1), {'key': <int>{1, 2}}]; }",
+      ),
+      isEmpty,
+    );
+  });
+
   test(
     'author implementations cannot bypass closed search declaration or selection validation',
     () async {
@@ -687,6 +792,17 @@ extension _Length on String { int get doubled => length * 2; }
     );
     expect(_diagnostics(result), isNot(contains(secret)));
   });
+}
+
+List<PackageDiagnostic> _sourceDiagnostics(String source) {
+  const profile = D4rtPluginApiV1Profile();
+  return const D4rtPluginConformanceInspector().inspect(
+    source,
+    relativePath: 'entry.dart',
+    apiAdapter: profile,
+    runtimeBridgeIdentity: profile.bridgeForRuntime('d4rt')!,
+    sdkSources: apiV1SdkSources,
+  );
 }
 
 Future<PluginPackageInspection> _inspect(

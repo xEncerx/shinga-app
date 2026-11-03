@@ -9,7 +9,6 @@ environment:
 resolution: workspace
 
 dependencies:
-  analyzer: ^13.3.0
   d4rt:
     git:
       url: https://github.com/xEncerx/d4rt.git

@@ -1,8 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
-import 'package:analyzer/dart/analysis/features.dart';
-import 'package:analyzer/dart/analysis/utilities.dart';
-import 'package:analyzer/dart/ast/ast.dart';
+import 'package:d4rt/d4rt.dart';
 
 /// Generates parent-derived descriptors and the embedded interpreter libraries.
 ///
@@ -208,7 +206,7 @@ Future<String> _formatSource(File file, String source) async {
 
 String _dartString(String value) => jsonEncode(value).replaceAll(r'$', r'\$');
 
-String _dispatcherSource(String trustedSdkUri, List<MethodDeclaration> methods) =>
+String _dispatcherSource(String trustedSdkUri, List<SourceCallable> methods) =>
     '''
 import 'package:shinga_plugin_author/index.dart' as author;
 import '$trustedSdkUri';
@@ -244,14 +242,21 @@ ${_dispatcherCases(methods)}
 // adapted native sealed base so the profile preserves its closed author boundary.
 String _explicitAbstractSealedClasses(String source, Set<String> closedTypes) {
   var adapted = source;
-  final unit = parseString(content: source, featureSet: FeatureSet.latestLanguageVersion()).unit;
-  for (final owner in unit.declarations.whereType<ClassDeclaration>().toList().reversed) {
-    final sealed = owner.sealedKeyword;
+  final unit = _inspect(source);
+  for (final owner
+      in unit.declarations
+          .whereType<SourceTypeDeclaration>()
+          .where((owner) => owner.kind == SourceDeclarationKind.classType)
+          .toList()
+          .reversed) {
+    final sealed = owner.sealedSpan;
     if (sealed != null &&
-        owner.body.members.whereType<MethodDeclaration>().any(
-          (method) => method.body is EmptyFunctionBody,
+        owner.members.whereType<SourceCallable>().any(
+          (method) =>
+              method.kind == SourceDeclarationKind.method &&
+              method.bodyKind == SourceBodyKind.empty,
         )) {
-      final name = owner.namePart.typeName.lexeme;
+      final name = owner.name!;
       if (!name.startsWith('_')) closedTypes.add(name);
       adapted = adapted.replaceRange(sealed.offset, sealed.end, 'abstract');
     }
@@ -260,16 +265,21 @@ String _explicitAbstractSealedClasses(String source, Set<String> closedTypes) {
 }
 
 String _delegateUtf8Counter(String source) {
-  final unit = parseString(content: source, featureSet: FeatureSet.latestLanguageVersion()).unit;
-  final owner = unit.declarations.whereType<ClassDeclaration>().singleWhere(
-    (declaration) => declaration.namePart.typeName.lexeme == 'SourceApiV1Validation',
+  final unit = _inspect(source);
+  final owner = unit.declarations.whereType<SourceTypeDeclaration>().singleWhere(
+    (declaration) =>
+        declaration.kind == SourceDeclarationKind.classType &&
+        declaration.name == 'SourceApiV1Validation',
   );
-  final method = owner.body.members.whereType<MethodDeclaration>().singleWhere(
-    (method) => method.isStatic && method.name.lexeme == 'utf8Bytes',
+  final method = owner.members.whereType<SourceCallable>().singleWhere(
+    (method) =>
+        method.kind == SourceDeclarationKind.method &&
+        method.isStatic &&
+        method.name == 'utf8Bytes',
   );
   final delegated = source.replaceRange(
-    method.body.offset,
-    method.body.end,
+    method.bodySpan.offset,
+    method.bodySpan.end,
     '{ if (!_nonAscii.hasMatch(value)) return value.length; return _nativeUtf8Bytes(value); }',
   );
   return '''
@@ -283,19 +293,29 @@ int _nativeUtf8Bytes(String value) {
 ''';
 }
 
-List<MethodDeclaration> _readProviderMethods(String source) {
-  final parsed = parseString(
-    content: source,
-    featureSet: FeatureSet.latestLanguageVersion(),
+SourceInspection _inspect(String source) {
+  final inspection = inspectSource(source: source);
+  if (inspection.hasErrors) throw const FormatException('Generation input must be valid Dart.');
+  return inspection;
+}
+
+List<SourceCallable> _readProviderMethods(String source) {
+  final parent = _inspect(source).declarations.whereType<SourceTypeDeclaration>().singleWhere(
+    (declaration) =>
+        declaration.kind == SourceDeclarationKind.classType &&
+        declaration.name == 'SourceProviderBase',
   );
-  final parent = parsed.unit.declarations.whereType<ClassDeclaration>().singleWhere(
-    (declaration) => declaration.namePart.typeName.lexeme == 'SourceProviderBase',
-  );
-  return parent.body.members
-      .whereType<MethodDeclaration>()
-      .where((method) => !method.isGetter && !method.isSetter && !method.isStatic)
+  return parent.members
+      .whereType<SourceCallable>()
+      .where(
+        (method) =>
+            method.kind == SourceDeclarationKind.method &&
+            !method.isGetter &&
+            !method.isSetter &&
+            !method.isStatic,
+      )
       .map((method) {
-        if (method.typeParameters != null || method.body.star != null) {
+        if (method.hasTypeParameters || method.isGenerator) {
           throw const FormatException('Provider methods cannot be generic or generators.');
         }
         return method;
@@ -303,25 +323,26 @@ List<MethodDeclaration> _readProviderMethods(String source) {
       .toList(growable: false);
 }
 
-String _typeSource(TypeAnnotation? type) {
-  if (type is! NamedType || type.importPrefix != null || type.question != null) {
+String _typeSource(SourceType? type) {
+  final name = type?.canonicalName;
+  if (name == null) {
     throw const FormatException('Provider contract requires named non-nullable types.');
   }
-  final arguments = type.typeArguments?.arguments ?? const <TypeAnnotation>[];
-  return '${type.name.lexeme}${arguments.isEmpty ? '' : '<${arguments.map(_typeSource).join(',')}>'}';
+  return name;
 }
 
-String _resultType(MethodDeclaration method) {
+String _resultType(SourceCallable method) {
   final type = method.returnType;
-  if (type is! NamedType || type.name.lexeme != 'Future') {
+  if (type == null || type.kind != SourceTypeKind.named || type.name != 'Future') {
     throw const FormatException('Provider methods must return a typed Future.');
   }
-  return _typeSource(type.typeArguments!.arguments.single);
+  return _typeSource(type.arguments.single);
 }
 
-List<String> _parameterTypes(MethodDeclaration method) {
-  final parameters = method.parameters?.parameters ?? const <FormalParameter>[];
-  if (parameters.length > 1 || parameters.any((parameter) => !parameter.isRequiredPositional)) {
+List<String> _parameterTypes(SourceCallable method) {
+  final parameters = method.parameters;
+  if (parameters.length > 1 ||
+      parameters.any((parameter) => parameter.kind != SourceParameterKind.requiredPositional)) {
     throw const FormatException('Provider methods require zero or one positional input.');
   }
   return parameters.map((parameter) => _typeSource(parameter.type)).toList(growable: false);
@@ -334,7 +355,7 @@ String _valueKind(String type) {
 
 String _quotedType(String type) => "'$type'";
 
-String _contractSource(List<MethodDeclaration> methods) {
+String _contractSource(List<SourceCallable> methods) {
   final kinds = <String>{'none'};
   for (final method in methods) {
     kinds
@@ -357,13 +378,13 @@ String _contractSource(List<MethodDeclaration> methods) {
     ..writeln('/// Parent-derived source method identities and signature descriptors.')
     ..writeln('enum SourceProviderMethod {');
   for (final (index, method) in methods.indexed) {
-    final name = method.name.lexeme;
+    final name = method.name!;
     final parameters = _parameterTypes(method);
     output
       ..writeln('  /// The `$name` declaration in SourceProviderBase.')
       ..writeln('  $name(')
       ..writeln("    '$name',")
-      ..writeln('    ${method.body is EmptyFunctionBody},')
+      ..writeln('    ${method.bodyKind == SourceBodyKind.empty},')
       ..writeln(
         '    SourceProviderValueKind.${parameters.isEmpty ? 'none' : _valueKind(parameters.single)},',
       )
@@ -412,10 +433,10 @@ String _contractSource(List<MethodDeclaration> methods) {
   return output.toString();
 }
 
-String _dispatcherCases(List<MethodDeclaration> methods) {
+String _dispatcherCases(List<SourceCallable> methods) {
   final output = StringBuffer();
   for (final method in methods) {
-    final name = method.name.lexeme;
+    final name = method.name!;
     final parameters = _parameterTypes(method);
     final argument = parameters.isEmpty
         ? ''

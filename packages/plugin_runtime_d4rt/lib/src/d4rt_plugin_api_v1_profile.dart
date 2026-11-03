@@ -1,4 +1,4 @@
-import 'package:analyzer/dart/ast/ast.dart';
+import 'package:d4rt/d4rt.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
 import 'package:plugin_runtime_d4rt/src/generated/sdk_source.dart';
 import 'package:shinga_plugin_sdk/source_api_v1_codec.dart';
@@ -40,25 +40,27 @@ final class D4rtPluginApiV1Profile implements PluginApiAdapter {
   /// Adapted sealed SDK bases remain closed to author inheritance because their
   /// constructors and validators rely on the native closed model.
   List<PackageDiagnostic> inspect({
-    required CompilationUnit authorUnit,
+    required SourceInspection authorUnit,
     required String relativePath,
   }) {
     final contracts = _contractMethods;
 
     final publicDeclarations = authorUnit.declarations.where((declaration) {
-      return switch (declaration) {
-        ClassDeclaration() => !declaration.namePart.typeName.lexeme.startsWith('_'),
-        FunctionDeclaration() => !declaration.name.lexeme.startsWith('_'),
-        EnumDeclaration() => !declaration.namePart.typeName.lexeme.startsWith('_'),
-        MixinDeclaration() => !declaration.name.lexeme.startsWith('_'),
-        ExtensionDeclaration() =>
-          declaration.name == null || !declaration.name!.lexeme.startsWith('_'),
+      return switch (declaration.kind) {
+        SourceDeclarationKind.classType ||
+        SourceDeclarationKind.function ||
+        SourceDeclarationKind.enumType ||
+        SourceDeclarationKind.mixin => !declaration.name!.startsWith('_'),
+        SourceDeclarationKind.extension =>
+          declaration.name == null || !declaration.name!.startsWith('_'),
         _ => true,
       };
     }).toList();
     final providers = publicDeclarations
-        .whereType<ClassDeclaration>()
-        .where((item) => item.namePart.typeName.lexeme == 'SourceProvider')
+        .whereType<SourceTypeDeclaration>()
+        .where(
+          (item) => item.kind == SourceDeclarationKind.classType && item.name == 'SourceProvider',
+        )
         .toList();
     if (publicDeclarations.length != 1 || providers.length != 1) {
       return [_failure('plugin.api.provider_count_invalid', relativePath, authorUnit)];
@@ -68,39 +70,42 @@ final class D4rtPluginApiV1Profile implements PluginApiAdapter {
     if (_inheritsClosedSdkType(authorUnit)) {
       diagnostics.add(_failure('plugin.api.closed_sdk_type_inheritance', relativePath, authorUnit));
     }
-    final superclass = provider.extendsClause?.superclass;
-    if (provider.finalKeyword == null ||
-        provider.abstractKeyword != null ||
+    final superclass = provider.superclass;
+    if (!provider.modifiers.contains('final') ||
+        provider.modifiers.contains('abstract') ||
         superclass == null ||
-        superclass.name.lexeme != 'SourceProviderBase' ||
-        superclass.importPrefix != null ||
-        superclass.typeArguments != null ||
-        provider.withClause != null ||
-        provider.implementsClause != null) {
+        superclass.name != 'SourceProviderBase' ||
+        superclass.prefix != null ||
+        superclass.hasTypeArguments ||
+        provider.hasWithClause ||
+        provider.hasImplementsClause) {
       diagnostics.add(_failure('plugin.api.provider_declaration_invalid', relativePath, provider));
     }
-    final constructors = provider.body.members.whereType<ConstructorDeclaration>().toList();
+    final constructors = provider.members
+        .whereType<SourceCallable>()
+        .where((member) => member.kind == SourceDeclarationKind.constructor)
+        .toList();
     if (constructors.length > 1 ||
         constructors.any(
           (constructor) =>
               constructor.name != null ||
-              constructor.factoryKeyword != null ||
-              constructor.parameters.parameters.isNotEmpty,
+              constructor.isFactory ||
+              constructor.parameters.isNotEmpty,
         )) {
       diagnostics.add(_failure('plugin.api.constructor_invalid', relativePath, provider));
     }
     final methods = <String>{};
-    for (final member in provider.body.members) {
-      if (member is ConstructorDeclaration) continue;
-      if (member is! MethodDeclaration) {
-        if (member is FieldDeclaration &&
-            member.fields.variables.every((variable) => variable.name.lexeme.startsWith('_'))) {
+    for (final member in provider.members) {
+      if (member.kind == SourceDeclarationKind.constructor) continue;
+      if (member is! SourceCallable) {
+        if (member is SourceVariables &&
+            member.variables.every((variable) => variable.name.startsWith('_'))) {
           continue;
         }
         diagnostics.add(_failure('plugin.api.provider_member_forbidden', relativePath, member));
         continue;
       }
-      final name = member.name.lexeme;
+      final name = member.name!;
       if (name.startsWith('_')) continue;
       if (name == 'context' || name.startsWith(r'$')) {
         diagnostics.add(_failure('plugin.api.reserved_member_override', relativePath, member));
@@ -195,20 +200,18 @@ final class D4rtPluginApiV1Profile implements PluginApiAdapter {
   }
 }
 
-bool _isClosedSdkType(NamedType type) => apiV1ClosedAbstractSdkTypes.contains(type.name.lexeme);
+bool _isClosedSdkType(SourceType type) => apiV1ClosedAbstractSdkTypes.contains(type.name);
 
-bool _inheritsClosedSdkType(CompilationUnit unit) {
-  for (final declaration in unit.declarations) {
-    final inherits = switch (declaration) {
-      ClassDeclaration() =>
-        (declaration.extendsClause != null &&
-                _isClosedSdkType(declaration.extendsClause!.superclass)) ||
-            (declaration.implementsClause?.interfaces.any(_isClosedSdkType) ?? false) ||
-            (declaration.withClause?.mixinTypes.any(_isClosedSdkType) ?? false),
-      EnumDeclaration() =>
-        (declaration.implementsClause?.interfaces.any(_isClosedSdkType) ?? false) ||
-            (declaration.withClause?.mixinTypes.any(_isClosedSdkType) ?? false),
-      MixinDeclaration() => declaration.implementsClause?.interfaces.any(_isClosedSdkType) ?? false,
+bool _inheritsClosedSdkType(SourceInspection unit) {
+  for (final declaration in unit.declarations.whereType<SourceTypeDeclaration>()) {
+    final inherits = switch (declaration.kind) {
+      SourceDeclarationKind.classType =>
+        (declaration.superclass != null && _isClosedSdkType(declaration.superclass!)) ||
+            declaration.interfaces.any(_isClosedSdkType) ||
+            declaration.mixins.any(_isClosedSdkType),
+      SourceDeclarationKind.enumType =>
+        declaration.interfaces.any(_isClosedSdkType) || declaration.mixins.any(_isClosedSdkType),
+      SourceDeclarationKind.mixin => declaration.interfaces.any(_isClosedSdkType),
       _ => false,
     };
     if (inherits) return true;
@@ -216,49 +219,37 @@ bool _inheritsClosedSdkType(CompilationUnit unit) {
   return false;
 }
 
-bool _matchesMethod(MethodDeclaration author, SourceProviderMethod contract) {
+bool _matchesMethod(SourceCallable author, SourceProviderMethod contract) {
   if (author.isStatic ||
       author.isGetter ||
       author.isSetter ||
-      author.typeParameters != null ||
-      author.body is EmptyFunctionBody ||
-      author.body.star != null ||
-      _contractType(author.returnType) != contract.returnType) {
+      author.hasTypeParameters ||
+      author.bodyKind == SourceBodyKind.empty ||
+      author.isGenerator ||
+      author.returnType?.canonicalName != contract.returnType) {
     return false;
   }
   final expected = contract.parameterTypes;
-  final actual = author.parameters?.parameters ?? const <FormalParameter>[];
+  final actual = author.parameters;
   if (actual.length != expected.length) return false;
   for (var index = 0; index < actual.length; index++) {
     final parameter = actual[index];
-    if (!parameter.isRequiredPositional ||
+    if (parameter.kind != SourceParameterKind.requiredPositional ||
         parameter.name == null ||
-        parameter.constFinalOrVarKeyword != null ||
-        parameter.covariantKeyword != null ||
-        parameter.defaultClause != null ||
-        parameter.functionTypedSuffix != null ||
-        _contractType(parameter.type) != expected[index]) {
+        parameter.hasModifier ||
+        parameter.isCovariant ||
+        parameter.defaultValue != null ||
+        parameter.isFunctionTyped ||
+        parameter.type?.canonicalName != expected[index]) {
       return false;
     }
   }
   return true;
 }
 
-String? _contractType(TypeAnnotation? type) {
-  if (type is! NamedType || type.importPrefix != null || type.question != null) return null;
-  final arguments = type.typeArguments?.arguments ?? const <TypeAnnotation>[];
-  final types = <String>[];
-  for (final argument in arguments) {
-    final name = _contractType(argument);
-    if (name == null) return null;
-    types.add(name);
-  }
-  return '${type.name.lexeme}${types.isEmpty ? '' : '<${types.join(',')}>'}';
-}
-
-PackageDiagnostic _failure(String code, String path, AstNode node) => PackageDiagnostic.error(
+PackageDiagnostic _failure(String code, String path, SourceNode node) => PackageDiagnostic.error(
   code: code,
   message: 'Entry does not conform to the selected Plugin API profile.',
   relativePath: path,
-  sourceSpan: PluginSourceSpan(offset: node.offset, length: node.length),
+  sourceSpan: PluginSourceSpan(offset: node.span.offset, length: node.span.length),
 );
