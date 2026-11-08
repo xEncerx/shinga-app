@@ -16,6 +16,7 @@ dependencies:
 
   flutter:
     sdk: flutter
+  flutter_md: ^0.3.0
 
   hugeicons: ^1.2.0
   intl: ^0.20.3
@@ -24,8 +25,14 @@ dependencies:
   pinput: ^7.0.0
   shimmer: ^4.0.0
   sidebarx: ^0.17.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
   
 flutter:
+  shaders:
+    - packages/ui_kit/shaders/color_picker_sv.frag
   fonts:
     - family: Nunito
       fonts:

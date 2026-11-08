@@ -76,9 +76,7 @@ class SaEnumPickerTile<T extends Enum> extends StatelessWidget {
   /// Title widget displayed at the top of the picker dialog.
   final Widget? dialogTitle;
 
-  /// Label for the cancel button in the picker dialog.
-  ///
-  /// Defaults to `"Cancel"`.
+  /// Cancel label; omit to hide the cancel action.
   final String? cancelLabel;
 
   /// Icon shown next to the selected value in the picker dialog.
@@ -126,9 +124,9 @@ class SaEnumPickerTile<T extends Enum> extends StatelessWidget {
       contentPadding: contentPadding,
       tileColor: tileColor,
       borderRadius: borderRadius,
-      enabled: enabled,
+      enabled: enabled && onChanged != null,
       constraints: constraints,
-      onTap: () => _showPicker(context),
+      onTap: onChanged == null ? null : () => _showPicker(context),
     );
   }
 }
@@ -165,28 +163,32 @@ class _EnumPickerDialog<T extends Enum> extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             for (final item in values)
-              InkWell(
-                onTap: () => Navigator.of(context).pop(item),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.xl,
-                    vertical: AppSpacing.m,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: SaText(
-                          labelBuilder(item),
-                          style: AppTextStyle.bodyL,
+              Semantics(
+                selected: selected == item,
+                button: true,
+                child: InkWell(
+                  onTap: () => Navigator.of(context).pop(item),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.xl,
+                      vertical: AppSpacing.m,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: SaText(
+                            labelBuilder(item),
+                            style: AppTextStyle.bodyL,
+                          ),
                         ),
-                      ),
-                      if (selected == item)
-                        SaIcon(
-                          icon: const SaIconSource.material(Icons.check_rounded),
-                          color: effectiveCheckColor,
-                          size: 20,
-                        ),
-                    ],
+                        if (selected == item)
+                          SaIcon(
+                            icon: const SaIconSource.material(Icons.check_rounded),
+                            color: effectiveCheckColor,
+                            size: 20,
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),

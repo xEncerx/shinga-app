@@ -2,7 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:octo_image/octo_image.dart';
 
-/// Represents the source of an image (asset or network).
+/// An asset, network, or caller-owned provider image source.
 sealed class SaImageSource {
   /// Creates a [SaImageSource] instance.
   const SaImageSource();
@@ -11,7 +11,10 @@ sealed class SaImageSource {
   const factory SaImageSource.asset(String assetName) = _SaAssetImage;
 
   /// Creates a network image source from [url] with optional [useCache] (default = true).
-  const factory SaImageSource.network(String url, {bool useCache}) = _SaNetworkImage;
+  const factory SaImageSource.network(Uri url, {bool useCache}) = _SaNetworkImage;
+
+  /// Uses a caller-owned provider, including MemoryImage and FileImage.
+  const factory SaImageSource.provider(ImageProvider<Object> provider) = _SaProviderImage;
 }
 
 /// Asset image source implementation.
@@ -29,13 +32,22 @@ final class _SaNetworkImage extends SaImageSource {
   const _SaNetworkImage(this.url, {this.useCache = true});
 
   /// The network URL.
-  final String url;
+  final Uri url;
 
   /// Whether to cache the image.
   final bool useCache;
 }
 
-/// A versatile image widget that supports both asset and network images.
+/// Caller-owned provider image source implementation.
+final class _SaProviderImage extends SaImageSource {
+  /// Creates a [_SaProviderImage] instance.
+  const _SaProviderImage(this.provider);
+
+  /// The image provider.
+  final ImageProvider<Object> provider;
+}
+
+/// A versatile image widget supporting assets, network images, and providers.
 ///
 /// Provides built-in caching, loading placeholders, and error handling.
 class SaImage extends StatefulWidget {
@@ -53,6 +65,8 @@ class SaImage extends StatefulWidget {
     this.filterQuality = FilterQuality.medium,
     this.placeholder,
     this.errorWidget,
+    this.semanticLabel,
+    this.excludeFromSemantics = false,
   });
 
   /// The source of the image to display.
@@ -70,7 +84,7 @@ class SaImage extends StatefulWidget {
   /// The aspect ratio to maintain.
   final double? aspectRatio;
 
-  /// The scale factor for the image.
+  /// Asset/network resolution scale; a supplied provider owns its own scale.
   final double scale;
 
   /// How the image should be inscribed into the space.
@@ -87,6 +101,12 @@ class SaImage extends StatefulWidget {
 
   /// Custom error widget builder.
   final Widget Function(BuildContext ctx, Object error, StackTrace? stackTrace)? errorWidget;
+
+  /// Accessible description of the image; null leaves an unlabeled semantics node.
+  final String? semanticLabel;
+
+  /// Whether the image is decorative and should be hidden from accessibility.
+  final bool excludeFromSemantics;
 
   @override
   State<SaImage> createState() => _SaImageState();
@@ -107,44 +127,31 @@ class _SaImageState extends State<SaImage> {
     super.dispose();
   }
 
+  ImageProvider<Object> _providerFor(SaImageSource source) => switch (source) {
+    _SaAssetImage(:final assetName) => ExactAssetImage(assetName, scale: widget.scale),
+    _SaNetworkImage(:final url, :final useCache) =>
+      useCache
+          ? CachedNetworkImageProvider(url.toString(), scale: widget.scale)
+          : NetworkImage(url.toString(), scale: widget.scale),
+    _SaProviderImage(:final provider) => provider,
+  };
+
   @override
   Widget build(BuildContext context) {
-    Widget imageWidget;
-
-    switch (widget.image) {
-      // Build asset image
-      case _SaAssetImage(:final assetName):
-        imageWidget = Image.asset(
-          assetName,
-          fit: widget.fit,
-          scale: widget.scale,
-          filterQuality: widget.filterQuality,
-          opacity: widget.opacity != null ? AlwaysStoppedAnimation(widget.opacity!) : null,
-        );
-      // Build network image with or without cache
-      case _SaNetworkImage(:final url, :final useCache):
-        imageWidget = OctoImage(
-          image: ScrollAwareImageProvider(
-            context: _scrollAwareContext,
-            imageProvider: useCache
-                ? CachedNetworkImageProvider(
-                    url,
-                    scale: widget.scale,
-                  )
-                : NetworkImage(
-                    url,
-                    scale: widget.scale,
-                  ),
-          ),
-          fit: widget.fit,
-          filterQuality: widget.filterQuality,
-          placeholderBuilder: widget.placeholder,
-          errorBuilder: widget.errorWidget,
-          color: widget.opacity != null
-              ? const Color(0xFFFFFFFF).withValues(alpha: widget.opacity)
-              : null,
-          colorBlendMode: widget.opacity != null ? BlendMode.modulate : null,
-        );
+    final provider = _providerFor(widget.image);
+    Widget imageWidget = OctoImage(
+      key: ValueKey(provider),
+      image: ScrollAwareImageProvider(
+        context: _scrollAwareContext,
+        imageProvider: provider,
+      ),
+      fit: widget.fit,
+      filterQuality: widget.filterQuality,
+      placeholderBuilder: widget.placeholder,
+      errorBuilder: widget.errorWidget,
+    );
+    if (widget.opacity != null) {
+      imageWidget = Opacity(opacity: widget.opacity!, child: imageWidget);
     }
 
     // Apply border radius if specified
@@ -174,6 +181,11 @@ class _SaImageState extends State<SaImage> {
       );
     }
 
-    return imageWidget;
+    return Semantics(
+      image: !widget.excludeFromSemantics,
+      label: widget.excludeFromSemantics ? null : widget.semanticLabel,
+      excludeSemantics: true,
+      child: imageWidget,
+    );
   }
 }

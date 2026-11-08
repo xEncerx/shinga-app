@@ -13,7 +13,6 @@ import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:shinga/core/core.dart';
 import 'package:shinga/data/data.dart';
 import 'package:shinga/features/features.dart';
-import 'package:shinga/features/plugins/plugins.dart';
 import 'package:shinga/i18n/strings.g.dart';
 import 'package:system_proxy_reader/system_proxy_reader.dart';
 import 'package:talker/talker.dart';
@@ -129,7 +128,9 @@ final Map<String, FutureOr<void> Function($MutableDependencies deps)> _initializ
 
     deps.context['secure_storage'] = secureStorage;
     deps.context['http_cache'] = httpCache;
-    deps.appSettingsRepository = AppSettingsRepositoryImpl(database.appSettingsDao);
+    deps
+      ..appSettingsRepository = AppSettingsRepositoryImpl(database.appSettingsDao)
+      ..searchHistory = SearchHistoryRepositoryImpl(database.searchHistoryDao);
     deps.context['app_database'] = database;
   },
 

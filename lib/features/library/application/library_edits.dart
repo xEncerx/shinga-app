@@ -14,8 +14,8 @@ abstract interface class LibraryEdits {
   /// Changes the independent favorite marker.
   Future<void> favorite(String id, bool value, {PluginCancellationToken? cancellation});
 
-  /// Stores null or an integer from 1 through 10.
-  Future<void> rating(String id, int? value, {PluginCancellationToken? cancellation});
+  /// Stores a nullable score from 1 through 10 and returns its committed revision.
+  Future<int> rating(String id, int? value, {PluginCancellationToken? cancellation});
 
   /// Replaces the one plain-text note verbatim.
   Future<void> note(String id, String value, {PluginCancellationToken? cancellation});
@@ -25,6 +25,14 @@ abstract interface class LibraryEdits {
 
   /// Replaces only the manual volume string.
   Future<void> volume(String id, String value, {PluginCancellationToken? cancellation});
+
+  /// Replaces both verbatim manual checkpoints in one committed revision.
+  Future<void> checkpoint(
+    String id, {
+    required String chapter,
+    required String volume,
+    PluginCancellationToken? cancellation,
+  });
 
   /// Replaces the saved URL verbatim without source correspondence checks.
   Future<void> readUrl(String id, String? value, {PluginCancellationToken? cancellation});

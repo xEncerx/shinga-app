@@ -1,5 +1,5 @@
-import 'package:shinga/features/library/domain/library_models.dart';
-import 'package:shinga/features/library/domain/library_sources.dart';
+import 'package:plugin_runtime/plugin_runtime.dart';
+import 'package:shinga/features/library/domain/domain.dart';
 import 'package:shinga/features/plugins/plugins.dart';
 
 /// Resolves logical bindings through the live manager on every source call.

@@ -19,6 +19,8 @@ void requireLibraryNotCancelled(PluginCancellationToken? cancellation) {
 }
 
 /// Atomic local operations expressed without database rows or query details.
+///
+/// Expected local errors are [LibraryFailure]; programming errors remain unchanged.
 abstract interface class LibraryRepository {
   /// Reads a complete local membership projection.
   Future<LibraryEntry?> get(String id);
@@ -29,8 +31,26 @@ abstract interface class LibraryRepository {
   /// Watches coherent committed projections and their dependent metadata/state.
   Stream<List<LibraryEntry>> watch();
 
+  /// Watches one committed membership and emits null after removal.
+  Stream<LibraryEntry?> watchEntry(String id);
+
+  /// Watches a database-filtered prefix, including unseen membership changes.
+  Stream<LibraryPage> watchQuery(LibraryQuery query, {required int limit});
+
+  /// Reads a single SQL-filtered prefix with a limit-plus-one sentinel.
+  Future<LibraryPage> readQuery(LibraryQuery query, {required int limit});
+
+  /// Signals conservative dependent-table invalidation without reading title data.
+  ///
+  /// Native hints may follow rollback and do not prove a successful commit.
+  /// Consumers reread committed state; dictionary-only edits do not signal.
+  Stream<void> watchInvalidation();
+
   /// Reads bounded logical-key overlays without source execution.
   Future<Map<LibraryKey, LibraryRef>> refs(Iterable<LibraryKey> keys);
+
+  /// Watches logical key to bookmark ID overlays without decoding title payloads.
+  Stream<Map<LibraryKey, String>> watchBookmarkRefs(List<LibraryKey> keys);
 
   /// Validates a selected bookmark before obtaining source metadata.
   Future<void> requireBookmark(String bookmarkId);

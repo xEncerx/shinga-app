@@ -53,7 +53,7 @@ class SaOpacityButton extends StatelessWidget {
   /// When null the button sizes itself to its content along the main axis.
   final double? width;
 
-  /// The fixed height of the button. Defaults to `48`.
+  /// The fixed height of the button.
   final double height;
 
   /// The callback when button is pressed.
@@ -111,34 +111,39 @@ class SaOpacityButton extends StatelessWidget {
 
     final buttonStyle = _resolveStyle(colorScheme, pc);
 
-    return Material(
-      color: buttonStyle.bg,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: _effectiveBorderRadius,
-        side: border,
-      ),
-      child: Ink(
-        child: InkWell(
-          onTap: onPressed,
-          onLongPress: onLongPress,
-          splashColor: buttonStyle.fg.splashColor(),
-          highlightColor: buttonStyle.fg.highlightColor(),
-          hoverColor: buttonStyle.fg.hoverColor(),
-          mouseCursor: _isEnabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
-          child: Container(
-            width: width,
-            height: height,
-            padding: _effectivePadding,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              boxShadow: _resolveShadow(pc),
-            ),
-            child: DefaultTextStyle(
-              style: AppTextStyle.buttonS.copyWith(color: buttonStyle.fg),
-              child: IconTheme(
-                data: IconThemeData(color: buttonStyle.fg, size: 20),
-                child: child,
+    return Semantics(
+      button: true,
+      enabled: _isEnabled,
+      child: Material(
+        color: buttonStyle.bg,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: _effectiveBorderRadius,
+          side: border,
+        ),
+        child: Ink(
+          child: InkWell(
+            onTap: onPressed,
+            onLongPress: onLongPress,
+            focusColor: buttonStyle.fg.focusColor(),
+            splashColor: buttonStyle.fg.splashColor(),
+            highlightColor: buttonStyle.fg.highlightColor(),
+            hoverColor: buttonStyle.fg.hoverColor(),
+            mouseCursor: _isEnabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+            child: Container(
+              width: width,
+              height: height,
+              padding: _effectivePadding,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                boxShadow: _resolveShadow(pc),
+              ),
+              child: DefaultTextStyle(
+                style: AppTextStyle.buttonS.copyWith(color: buttonStyle.fg),
+                child: IconTheme(
+                  data: IconThemeData(color: buttonStyle.fg, size: 20),
+                  child: child,
+                ),
               ),
             ),
           ),

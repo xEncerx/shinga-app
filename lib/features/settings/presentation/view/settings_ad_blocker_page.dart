@@ -138,7 +138,7 @@ class _SettingsAdBlockerPageState extends State<SettingsAdBlockerPage> {
                                 child: SaFormTextField(
                                   initialValue: field.initialValue,
                                   hintText: 'https://example.com/filter.txt',
-                                  validator: FormValidator.url(isRequired: false),
+                                  // TODO: add url validator later
                                   onSaved: (value) => _savedValues[field.id] = value,
                                 ),
                               ),

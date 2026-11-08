@@ -1,6 +1,8 @@
+export 'adaptive_surface.dart';
 export 'animated_clip_rect.dart';
 export 'buttons/buttons.dart';
 export 'chip.dart';
+export 'color_picker/color_picker.dart';
 export 'copy_text.dart';
 export 'decorated_icon.dart';
 export 'dialog/dialog.dart';
@@ -11,7 +13,9 @@ export 'forms/forms.dart';
 export 'icon.dart';
 export 'icon_text.dart';
 export 'image.dart';
+export 'markdown.dart';
 export 'navigation/navigation.dart';
+export 'paged_view.dart';
 export 'progress_indicator.dart';
 export 'read_more_text.dart';
 export 'section_card.dart';

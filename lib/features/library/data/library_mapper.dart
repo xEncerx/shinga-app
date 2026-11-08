@@ -1,18 +1,26 @@
 import 'dart:convert';
 
 import 'package:shinga/data/database/app_database.dart';
-import 'package:shinga/features/library/library.dart';
+import 'package:shinga/features/library/data/snapshot_codec.dart';
+import 'package:shinga/features/library/domain/library_models.dart';
+import 'package:shinga/features/library/domain/library_repository.dart';
 
 /// Converts persisted rows without embedding SQL or operation policy in consumers.
 abstract final class LibraryMapper {
   /// Restores original/effective metadata and all membership-owned values.
-  static LibraryEntry entry(StoredLibraryEntry stored) => LibraryEntry(
+  static LibraryEntry entry(StoredLibraryEntry stored, {LibraryMetadata? metadata}) => LibraryEntry(
     id: stored.entry.id,
     key: LibraryKey(stored.entry.pluginId, stored.entry.titleId),
-    metadata: LibraryMetadata(
-      SnapshotCodec.decode(stored.snapshot.id, stored.snapshot.payload, stored.snapshot.fetchedAt),
-      (jsonDecode(stored.overrides) as Map).cast<String, String>(),
-    ),
+    metadata:
+        metadata ??
+        LibraryMetadata(
+          SnapshotCodec.decode(
+            stored.snapshot.id,
+            stored.snapshot.payload,
+            stored.snapshot.fetchedAt,
+          ),
+          (jsonDecode(stored.overrides) as Map).cast<String, String>(),
+        ),
     userState: LibraryUserState(
       bookmarkId: stored.entry.bookmarkId,
       isFavorite: stored.state.favorite,

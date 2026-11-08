@@ -1,4 +1,4 @@
-part of 'package:shinga/features/library/data/repositories/library_repository_impl.dart';
+part of 'library_repository_impl.dart';
 
 final class _DriftLibraryBookmarks implements LibraryBookmarks {
   _DriftLibraryBookmarks(
@@ -53,32 +53,49 @@ final class _DriftLibraryBookmarks implements LibraryBookmarks {
     return id;
   }, cancellation: cancellation);
 
-  Future<void> _edit(
-    String id,
-    LibraryBookmarksTableCompanion patch,
+  @override
+  Future<void> edit(
+    String id, {
+    required String? name,
+    required int argb,
+    required BookmarkIcon iconKey,
     PluginCancellationToken? cancellation,
-  ) => _publications.commit(() async {
+  }) => _publications.commit(() async {
     final now = DateTime.now().toUtc();
-    final row = await _dao.edit(id, patch, now);
+    final row = await _dao.edit(
+      id,
+      LibraryBookmarksTableCompanion(
+        nameOverride: Value(name),
+        argb: Value(argb),
+        iconKey: Value(iconKey.name),
+      ),
+      now,
+    );
     if (row == null) throw LibraryBookmarkMissing(id);
     await _changes.put(kind: 'bookmark', id: id, revision: row.revision, now: now);
   }, cancellation: cancellation);
 
   @override
-  Future<void> rename(String id, String? name, {PluginCancellationToken? cancellation}) =>
-      _edit(id, LibraryBookmarksTableCompanion(nameOverride: Value(name)), cancellation);
-
-  @override
-  Future<void> color(String id, int argb, {PluginCancellationToken? cancellation}) =>
-      _edit(id, LibraryBookmarksTableCompanion(argb: Value(argb)), cancellation);
-
-  @override
-  Future<void> icon(String id, BookmarkIcon value, {PluginCancellationToken? cancellation}) =>
-      _edit(id, LibraryBookmarksTableCompanion(iconKey: Value(value.name)), cancellation);
-
-  @override
-  Future<void> reorder(String id, int order, {PluginCancellationToken? cancellation}) =>
-      _edit(id, LibraryBookmarksTableCompanion(sortOrder: Value(order)), cancellation);
+  Future<void> reorder(List<String> ids, {PluginCancellationToken? cancellation}) =>
+      _publications.commit(() async {
+        final current = await _dao.getAll();
+        if (ids.length != current.length ||
+            ids.toSet().length != ids.length ||
+            !ids.toSet().containsAll(current.map((row) => row.id))) {
+          throw ArgumentError.value(ids, 'ids', 'Must be the complete bookmark permutation');
+        }
+        final byId = {for (final row in current) row.id: row};
+        final now = DateTime.now().toUtc();
+        for (final (order, id) in ids.indexed) {
+          if (byId[id]!.sortOrder == order) continue;
+          final row = (await _dao.edit(
+            id,
+            LibraryBookmarksTableCompanion(sortOrder: Value(order)),
+            now,
+          ))!;
+          await _changes.put(kind: 'bookmark', id: id, revision: row.revision, now: now);
+        }
+      }, cancellation: cancellation);
 
   @override
   Future<void> remove(String id, {String? reassignTo, PluginCancellationToken? cancellation}) =>

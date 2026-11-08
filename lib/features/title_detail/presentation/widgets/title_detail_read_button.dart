@@ -8,51 +8,99 @@ import 'package:shinga/i18n/strings.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-/// A button widget that allows the user to read the title.
+/// Opens the configured reader and edits saved reading checkpoints.
 class TitleDetailReadButton extends StatefulWidget {
-  /// Creates a [TitleDetailReadButton] instance.
-  const TitleDetailReadButton({super.key});
+  /// Creates reading controls with optional saved-membership editing.
+  const TitleDetailReadButton({
+    required this.resolveReadUrl,
+    super.key,
+    this.savedUrl,
+    this.onUrlChanged,
+    this.onCheckpointSave,
+    this.chapter = '',
+    this.volume = '',
+  });
+
+  /// Resolves the URL to open for reading.
+  final Future<String> Function() resolveReadUrl;
+
+  /// Saved reading URL, when available.
+  final String? savedUrl;
+
+  /// Saves a URL asynchronously; null disables URL editing.
+  final Future<void> Function(String?)? onUrlChanged;
+
+  /// Atomically saves chapter and volume; null hides manual editing.
+  final Future<void> Function(String, String)? onCheckpointSave;
+
+  /// Verbatim manual chapter checkpoint.
+  final String chapter;
+
+  /// Verbatim manual volume checkpoint.
+  final String volume;
 
   @override
   State<TitleDetailReadButton> createState() => _TitleDetailReadButtonState();
 }
 
 class _TitleDetailReadButtonState extends State<TitleDetailReadButton> {
-  final String _currentSavedUrl = '';
-
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context);
-
     return Column(
       spacing: AppSpacing.xs,
       children: [
-        SaPrimaryButton.icon(
-          width: double.infinity,
-          label: SaText(t.titleDetail.readButton.readTitle),
-          icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.bookOpen02)),
-          isLoading: false,
-          onPressed: _openReader,
-          onLongPress: _openEditLinkDialog, // Open only when has user data of title. Its mean he adds it to library.
+        Row(
+          spacing: AppSpacing.xs,
+          children: [
+            Expanded(
+              child: SaPrimaryButton.icon(
+                width: double.infinity,
+                label: SaText(t.titleDetail.readButton.readTitle),
+                icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.bookOpen02)),
+                onPressed: _openReader,
+                onLongPress: widget.onUrlChanged == null ? null : _openEditLinkDialog,
+              ),
+            ),
+            if (widget.onCheckpointSave != null)
+              SaIconButton(
+                icon: const SaIcon(icon: SaIconSource.material(Icons.edit_note_rounded)),
+                tooltip: t.titleDetail.checkpointDialog.title,
+                onPressed: _openCheckpoint,
+              ),
+          ],
         ),
-        // hasUserData? Yes = add info text
-        if (true)
+        if (widget.onUrlChanged != null)
           SaText(
             t.titleDetail.readButton.longPressAction,
             textAlign: TextAlign.center,
             style: AppTextStyle.captionS.copyWith(color: context.colors.onSurfaceVariant),
           ),
+        if (widget.chapter.isNotEmpty || widget.volume.isNotEmpty)
+          Wrap(
+            spacing: AppSpacing.s,
+            children: [
+              if (widget.chapter.isNotEmpty)
+                SaText(
+                  '${t.titleDetail.checkpointDialog.chapter}: ${widget.chapter}',
+                  style: AppTextStyle.captionS,
+                ),
+              if (widget.volume.isNotEmpty)
+                SaText(
+                  '${t.titleDetail.checkpointDialog.volume}: ${widget.volume}',
+                  style: AppTextStyle.captionS,
+                ),
+            ],
+          ),
       ],
     );
   }
 
-  Future<void> _openReader() {
-    final initialUrl = _currentSavedUrl.isNotEmpty
-        ? _currentSavedUrl
-        : buildGoogleSearchUrl('Title Name');
-
-    final readMode = context.read<AppSettingsCubit>().state.settings.readMode;
-    return switch (readMode) {
+  Future<void> _openReader() async {
+    final initialUrl = await widget.resolveReadUrl();
+    if (!mounted) return;
+    final mode = context.read<AppSettingsCubit>().state.settings.readMode;
+    await switch (mode) {
       TitleReadMode.externalBrowser => _openExternalBrowser(initialUrl),
       TitleReadMode.webView => _openWebView(initialUrl),
     };
@@ -62,57 +110,56 @@ class _TitleDetailReadButtonState extends State<TitleDetailReadButton> {
     await launchUrl(Uri.parse(initialUrl), mode: LaunchMode.externalApplication);
   }
 
-  Future<void> _openWebView(String initialUrl) async {
-    final newUrl = await context.router.push<String>(
-      WebviewReaderRoute(initialUrl: initialUrl),
-    );
-    if (!mounted) return;
-
-    if (newUrl != null && newUrl.isNotEmpty && newUrl != initialUrl) {
-      final t = Translations.of(context);
-      await showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (context) => SaTextFieldDialog(
-          initialText: newUrl,
-          title: t.titleDetail.saveProgressDialog.title,
-          description: t.titleDetail.saveProgressDialog.description,
-          confirmText: t.common.save,
-          cancelText: t.common.cancel,
-          icon: const SaIconSource.huge(HugeIconsStrokeRounded.bookmark02),
-          onConfirm: (_) {
-            // send change url action
-          },
-          textFieldBuilder: (context, controller) => SaTextField(
-            controller: controller,
-            hintText: t.titleDetail.saveProgressDialog.hint,
-          ),
-        ),
-      );
-    }
+  Future<void> _saveUrl(String value, String _) async {
+    final save = widget.onUrlChanged;
+    if (save == null) throw StateError('Title is no longer saved');
+    await save(value.isEmpty ? null : value);
   }
 
-  Future<void> _openEditLinkDialog() async {
-    final t = Translations.of(context);
+  Future<void> _saveCheckpoint(String chapter, String volume) async {
+    final save = widget.onCheckpointSave;
+    if (save == null) throw StateError('Title is no longer saved');
+    await save(chapter, volume);
+  }
 
+  Future<void> _openWebView(String initialUrl) async {
+    final newUrl = await context.router.push<String>(WebviewReaderRoute(initialUrl: initialUrl));
+    if (!mounted ||
+        widget.onUrlChanged == null ||
+        newUrl == null ||
+        newUrl.isEmpty ||
+        newUrl == initialUrl) {
+      return;
+    }
     await showDialog<void>(
       context: context,
-      builder: (_) => SaTextFieldDialog(
-        title: t.titleDetail.editUrlDialog.title,
-        description: t.titleDetail.editUrlDialog.description,
-        confirmText: t.common.save,
-        cancelText: t.common.cancel,
-        icon: const SaIconSource.huge(HugeIconsStrokeRounded.link01),
-        initialText: _currentSavedUrl,
-        onConfirm: (_) {
-          // send change url action
-        },
-        textFieldBuilder: (context, controller) => SaTextField(
-          controller: controller,
-          autofocus: true,
-          hintText: t.titleDetail.editUrlDialog.hint,
-        ),
+      barrierDismissible: false,
+      builder: (_) => TitleDetailEditDialog(
+        kind: TitleDetailEditKind.returnedUrl,
+        value: newUrl,
+        onSave: _saveUrl,
       ),
     );
   }
+
+  Future<void> _openEditLinkDialog() => showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => TitleDetailEditDialog(
+      kind: TitleDetailEditKind.url,
+      value: widget.savedUrl ?? '',
+      onSave: _saveUrl,
+    ),
+  );
+
+  Future<void> _openCheckpoint() => showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => TitleDetailEditDialog(
+      kind: TitleDetailEditKind.checkpoint,
+      value: widget.chapter,
+      volume: widget.volume,
+      onSave: _saveCheckpoint,
+    ),
+  );
 }

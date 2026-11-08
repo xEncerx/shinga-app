@@ -1,7 +1,8 @@
 import 'package:meta/meta.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
+import 'package:shinga/domain/failures/app_failure.dart';
 
-part 'package:shinga/features/plugins/domain/source_errors.dart';
+part 'source_errors.dart';
 
 /// A source installation identity; reinstalling the same plugin yields a new one.
 @immutable

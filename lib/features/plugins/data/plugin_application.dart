@@ -8,16 +8,16 @@ import 'package:plugin_host_persistence/plugin_host_persistence.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
 import 'package:plugin_runtime_d4rt/plugin_runtime_d4rt.dart';
-import 'package:shinga/features/plugins/data/source_error_mapper.dart';
-import 'package:shinga/features/plugins/domain/source_models.dart';
+import 'package:shinga/domain/failures/app_failure.dart';
+import 'package:shinga/features/features.dart';
 import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart' as sdk;
 import 'package:shinga_plugin_sdk/source_api_v1_codec.dart' as wire;
 
-part 'package:shinga/features/plugins/data/plugin_authoring.dart';
-part 'package:shinga/features/plugins/data/plugin_errors.dart';
-part 'package:shinga/features/plugins/data/plugin_manager.dart';
-part 'package:shinga/features/plugins/data/source_catalog.dart';
-part 'package:shinga/features/plugins/data/source_profile_adapter.dart';
+part 'plugin_authoring.dart';
+part 'plugin_errors.dart';
+part 'plugin_manager.dart';
+part 'source_catalog.dart';
+part 'source_profile_adapter.dart';
 
 /// Owns one profile graph, scheduler and lifecycle for application plugin APIs.
 final class PluginApplication {
@@ -68,9 +68,11 @@ final class PluginApplication {
       await persistence.registry.open();
       await app.manager._restore();
       return app;
-    } on Object {
+    } on Object catch (error, stack) {
       await app.dispose();
-      rethrow;
+      final failure = _expectedPluginFailure(error);
+      if (failure == null || identical(failure, error)) rethrow;
+      Error.throwWithStackTrace(failure, stack);
     }
   }
 

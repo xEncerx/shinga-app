@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
+import 'package:shinga/domain/failures/app_failure.dart';
 import 'package:shinga/features/plugins/data/plugin_application.dart';
 import 'package:shinga/features/plugins/data/source_error_mapper.dart';
 import 'package:shinga/features/plugins/domain/source_models.dart';
@@ -33,6 +34,8 @@ void main() {
       expect(reason, isA<SourceProviderFailure>());
       expect(reason.diagnostic!.category, PluginErrorCategory.pluginException);
       expect(reason.diagnostic!.diagnosticCode, code);
+      expect(reason.code, 'SourceProviderFailure');
+      expect(reason, isA<AppFailure>());
       final event = PluginEditorSourceFailure(reason).terminal(7, 'run');
       expect(event, isA<PluginEditorRunFailed>());
       expect(event.revision, 7);
@@ -127,8 +130,26 @@ void main() {
     final event = PluginEditorPreparationFailure(rejection).terminal(3, 'prepare');
     final reason = (event as PluginEditorRunFailed).reason as PluginEditorPreparationFailure;
     expect(reason.cause, same(rejection));
+    expect(reason.code, 'PluginManifestRejected');
+    expect(reason, isA<AppFailure>());
     expect((reason.cause as PluginManifestRejected).subject, PluginPreparationSubject.project);
     expect(event.revision, 3);
     expect(event.runId, 'prepare');
+  });
+
+  test('selection recovery retains identities through correlated editor failure', () {
+    const selection = SearchUnknownOption('genre', 'removed-option');
+    const source = SearchSelectionRejected(selection);
+    const editor = PluginEditorSourceFailure(source);
+    final terminal = editor.terminal(9, 'selection-run') as PluginEditorRunFailed;
+    final failure = terminal.reason as PluginEditorSourceFailure;
+    final cause = failure.cause as SearchSelectionRejected;
+    expect(terminal.revision, 9);
+    expect(terminal.runId, 'selection-run');
+    expect(cause.cause, same(selection));
+    expect(selection.fieldId, 'genre');
+    expect(selection.optionId, 'removed-option');
+    expect(failure.code, 'SearchUnknownOption');
+    expect(failure, isA<AppFailure>());
   });
 }

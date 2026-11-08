@@ -35,7 +35,7 @@ final class PluginSettingsView {
   /// Settings compare-and-swap revision.
   final int revision;
 
-  /// IDs whose saved values were changed by local manifest migration.
+  /// IDs changed by reconciliation, retained until explicitly acknowledged.
   final Set<String> migratedIds;
 }
 
@@ -49,6 +49,32 @@ final class PluginSettingsEngine {
   final PluginLogStore _logs;
   final _active = <Future<void>>{};
   Future<void>? _disposal;
+  final _migrationNotices = <String, Map<String, int>>{};
+
+  /// Acknowledges only notices included in a view actually presented by the UI.
+  ///
+  /// Later reconciliation revisions remain pending.
+  void acknowledgeMigration(String id, int revision) {
+    final pending = _migrationNotices[id];
+    pending?.removeWhere((_, changedAt) => changedAt <= revision);
+    if (pending?.isEmpty ?? false) _migrationNotices.remove(id);
+  }
+
+  void _retainMigration(String id, PluginSettingsView view) {
+    if (view.migratedIds.isEmpty) return;
+    final pending = _migrationNotices.putIfAbsent(id, () => {});
+    for (final field in view.migratedIds) {
+      pending[field] = view.revision;
+    }
+  }
+
+  PluginSettingsView _withNotices(String id, PluginSettingsView view) => PluginSettingsView._owned(
+    view.definitions,
+    view.values,
+    view.secretsPresent,
+    view.revision,
+    Set.unmodifiable(_migrationNotices[id]?.keys ?? const <String>[]),
+  );
 
   /// Reads a non-sensitive view after applying any local manifest migration.
   ///
@@ -62,7 +88,7 @@ final class PluginSettingsEngine {
       id,
       schema,
       needsVault: (_) => false,
-      effect: (_, plan) => plan.view,
+      effect: (_, plan) => _withNotices(id, plan.view),
     );
   }
 
@@ -124,7 +150,7 @@ final class PluginSettingsEngine {
         }
         await handle.settings.replace(writes, current.revision + 1);
         _logs.retainSecrets(id, plaintexts);
-        return (await _ReconciliationPlan.read(handle.settings, schema)).view;
+        return _withNotices(id, (await _ReconciliationPlan.read(handle.settings, schema)).view);
       },
     );
   }
@@ -210,6 +236,7 @@ final class PluginSettingsEngine {
           _checkCancellation(cancellationToken);
           if (plan.affectsCiphertext || needsVault(plan)) return _RequiresVault<T>();
           await plan.apply(handle.settings, cancellationToken);
+          _retainMigration(id, plan.view);
           _checkCancellation(cancellationToken);
           return _SettingsCompleted(await effect(handle, plan));
         },
@@ -228,6 +255,7 @@ final class PluginSettingsEngine {
                 final plan = await _ReconciliationPlan.read(handle.settings, schema);
                 _checkCancellation(cancellationToken);
                 await plan.apply(handle.settings, cancellationToken);
+                _retainMigration(id, plan.view);
                 _checkCancellation(cancellationToken);
                 return await effect(handle, plan);
               },

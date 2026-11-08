@@ -1,4 +1,4 @@
-part of 'package:shinga/features/plugins/data/plugin_application.dart';
+part of 'plugin_application.dart';
 
 // SDK-specific DTOs and validation stay at this one profile boundary. Neither
 // application source models nor application consumers import interpreted DTOs.

@@ -67,7 +67,7 @@ class SaIcon extends StatelessWidget {
       _SaHugeIcon(:final icon, :final strokeWidth) => HugeIcon(
         icon: icon,
         size: size,
-        strokeWidth: strokeWidth,
+        strokeWidth: strokeWidth ?? 1.8,
         color: iconColor,
       ),
     };

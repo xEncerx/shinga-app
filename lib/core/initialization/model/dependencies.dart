@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:plugin_host_persistence/plugin_host_persistence.dart';
 import 'package:shinga/core/core.dart';
 import 'package:shinga/features/features.dart';
-import 'package:shinga/features/plugins/plugins.dart';
 import 'package:talker/talker.dart';
 import 'package:webview_guardian/webview_guardian.dart';
 
@@ -23,6 +23,9 @@ abstract interface class Dependencies {
 
   /// Local-first membership, metadata, personal state and immutable cover APIs.
   abstract final LibraryApplication library;
+
+  /// Durable global and logical-source search history.
+  abstract final SearchHistoryRepository searchHistory;
 
   /// Host-owned authoring workspaces and isolated editor sessions.
   abstract final PluginAuthoring pluginAuthoring;
@@ -68,6 +71,8 @@ final class $MutableDependencies implements Dependencies {
   @override
   late LibraryApplication library;
   @override
+  late SearchHistoryRepository searchHistory;
+  @override
   late PluginAuthoring pluginAuthoring;
   @override
   late PluginSigningIdentity pluginSigningIdentity;
@@ -89,6 +94,7 @@ final class $MutableDependencies implements Dependencies {
     pluginManager: pluginManager,
     sourceCatalog: sourceCatalog,
     library: library,
+    searchHistory: searchHistory,
     pluginAuthoring: pluginAuthoring,
     pluginSigningIdentity: pluginSigningIdentity,
     appSettingsRepository: appSettingsRepository,
@@ -105,6 +111,7 @@ final class _$ImmutableDependencies implements Dependencies {
     required this.pluginManager,
     required this.sourceCatalog,
     required this.library,
+    required this.searchHistory,
     required this.pluginAuthoring,
     required this.pluginSigningIdentity,
     required this.appSettingsRepository,
@@ -124,6 +131,8 @@ final class _$ImmutableDependencies implements Dependencies {
   final SourceCatalog sourceCatalog;
   @override
   final LibraryApplication library;
+  @override
+  final SearchHistoryRepository searchHistory;
   @override
   final PluginAuthoring pluginAuthoring;
   @override

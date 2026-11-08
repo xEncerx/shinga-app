@@ -11,9 +11,12 @@ class AppRouter extends RootStackRouter {
   @override
   List<AutoRoute> get routes => [
     AutoRoute(
-      page: HomeShellRoute.page,
+      page: AppShellRoute.page,
       path: '/',
       children: [
+        AutoRoute(page: HomeRoute.page, path: '', initial: true),
+        AutoRoute(page: LibraryBrowserRoute.page, path: 'library'),
+        AutoRoute(page: PluginLibraryRoute.page, path: 'plugins'),
         AutoRoute(
           page: SettingsRoute.page,
           path: 'settings',
@@ -28,6 +31,9 @@ class AppRouter extends RootStackRouter {
         ),
       ],
     ),
+    AutoRoute(page: SourceHomeRoute.page, path: '/source'),
+    AutoRoute(page: PluginInfoRoute.page, path: '/plugin-info'),
+    AutoRoute(page: SearchRoute.page, path: '/search'),
     AutoRoute(page: LoggerRoute.page, path: '/logger'),
     AutoRoute(page: TitleDetailRoute.page, path: '/title'),
     AutoRoute(page: WebviewReaderRoute.page, path: '/reader'),

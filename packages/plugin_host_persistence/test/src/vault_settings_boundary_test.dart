@@ -133,7 +133,7 @@ void main() {
                 );
                 expect(
                   result.migratedIds,
-                  unavailable && operation == 'readSettings' ? {'token'} : isEmpty,
+                  unavailable ? {'token'} : isEmpty,
                 );
               } else {
                 expect(result, isA<PluginHostSession>());
@@ -379,6 +379,9 @@ void main() {
         host.bindings.bind(requiredArtifact, requiredWithoutDefault, id, platform: 'windows');
         expect(await host.prepare(requiredArtifact, null), isNull);
         final migrated = await host.readSettings(id, requiredWithoutDefault);
+        expect(migrated.migratedIds, {
+          'count',
+        }, reason: 'Provider admission must not consume UI feedback.');
         await expectLater(
           host.patchSettings(
             id,
@@ -403,7 +406,11 @@ void main() {
         final readsBeforeRetype = keys.reads;
         final reconciled = await host.readSettings(id, retyped);
         expect(reconciled.revision, configured.revision + 1);
-        expect(reconciled.migratedIds, {'name', 'token'});
+        expect(reconciled.migratedIds, {
+          'count',
+          'name',
+          'token',
+        }, reason: 'Earlier unacknowledged reconciliation remains visible with later changes.');
         expect(reconciled.secretsPresent, isEmpty);
         expect(reconciled.values, {
           'token': 'public-default',

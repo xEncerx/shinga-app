@@ -23,6 +23,8 @@ abstract final class ExceptionMapper {
   ) async {
     try {
       return Right(await call());
+    } on AppFailure catch (failure) {
+      return Left(failure);
     } on DioException catch (e) {
       return Left(_fromDioException(e));
     } on SocketException {
@@ -43,6 +45,8 @@ abstract final class ExceptionMapper {
     try {
       await call();
       return const Right(null);
+    } on AppFailure catch (failure) {
+      return Left(failure);
     } on DioException catch (e) {
       return Left(_fromDioException(e));
     } on SocketException {

@@ -22,7 +22,7 @@ class SaCardSelector<T> extends StatelessWidget {
   final T selected;
 
   /// Callback function that is called when the selected value changes.
-  final ValueChanged<T> onChanged;
+  final ValueChanged<T>? onChanged;
 
   /// The width of each option in the selector. If not provided, it will be calculated based on the available space and the number of items.
   final double? optionWidth;
@@ -40,6 +40,7 @@ class SaCardSelector<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
+        if (items.isEmpty) return const SizedBox.shrink();
         final optionWidth = this.optionWidth ?? (constraints.maxWidth / items.length) * 0.8;
 
         final itemCount = items.length;
@@ -57,11 +58,12 @@ class SaCardSelector<T> extends StatelessWidget {
           child: Stack(
             alignment: Alignment.center,
             children: [
-              _SlidingSelectionIndicator(
-                leftPosition: leftPosition,
-                width: optionWidth,
-                color: effectiveSelectedColor,
-              ),
+              if (selectedIndex >= 0)
+                _SlidingSelectionIndicator(
+                  leftPosition: leftPosition,
+                  width: optionWidth,
+                  color: effectiveSelectedColor,
+                ),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: items
@@ -69,7 +71,7 @@ class SaCardSelector<T> extends StatelessWidget {
                       (item) => _SaCardSelectorOption<T>(
                         item: item,
                         isSelected: selected == item.value,
-                        onTap: () => onChanged(item.value),
+                        onTap: onChanged == null ? null : () => onChanged!(item.value),
                         width: optionWidth,
                         selectedColor: effectiveSelectedColor,
                         unselectedColor: effectiveUnselectedColor,
@@ -133,47 +135,58 @@ class _SaCardSelectorOption<T> extends StatelessWidget {
 
   final SaCardSelectorItem<T> item;
   final bool isSelected;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final double width;
   final Color selectedColor;
   final Color unselectedColor;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox.square(
-      dimension: width,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.m),
-          child: TweenAnimationBuilder(
-            duration: Duration(milliseconds: isSelected ? 300 : 150),
-            curve: isSelected ? const Interval(0.5, 1, curve: Curves.easeOutCubic) : Curves.easeIn,
-            tween: Tween<double>(
-              begin: isSelected ? 1.0 : 0.0,
-              end: isSelected ? 1.0 : 0.0,
-            ),
-            builder: (_, progress, child) {
-              final currentColor = Color.lerp(unselectedColor, selectedColor, progress)!;
+    return Semantics(
+      selected: isSelected,
+      button: true,
+      enabled: onTap != null,
+      child: SizedBox(
+        width: width,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(AppRadius.card),
+            onTap: onTap,
+            focusColor: selectedColor.focusColor(),
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.m),
+              child: TweenAnimationBuilder(
+                duration: Duration(milliseconds: isSelected ? 300 : 150),
+                curve: isSelected
+                    ? const Interval(0.5, 1, curve: Curves.easeOutCubic)
+                    : Curves.easeIn,
+                tween: Tween<double>(
+                  begin: isSelected ? 1.0 : 0.0,
+                  end: isSelected ? 1.0 : 0.0,
+                ),
+                builder: (_, progress, child) {
+                  final currentColor = Color.lerp(unselectedColor, selectedColor, progress)!;
 
-              return Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                spacing: AppSpacing.s,
-                children: [
-                  SaDecoratedIcon(
-                    icon: item.icon,
-                    iconColor: currentColor,
-                    backgroundColor: progress > 0.5 ? null : Colors.transparent,
-                    shape: BoxShape.circle,
-                  ),
-                  SaText(
-                    item.label,
-                    style: AppTextStyle.body.copyWith(color: currentColor),
-                  ),
-                ],
-              );
-            },
+                  return Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    spacing: AppSpacing.s,
+                    children: [
+                      SaDecoratedIcon(
+                        icon: item.icon,
+                        iconColor: currentColor,
+                        backgroundColor: progress > 0.5 ? null : Colors.transparent,
+                        shape: BoxShape.circle,
+                      ),
+                      SaText(
+                        item.label,
+                        style: AppTextStyle.body.copyWith(color: currentColor),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
           ),
         ),
       ),

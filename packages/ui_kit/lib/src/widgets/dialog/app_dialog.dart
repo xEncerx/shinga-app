@@ -100,18 +100,20 @@ class SaAppDialog extends StatelessWidget {
     final colors = context.colors;
 
     return AlertDialog(
-      title: Row(
-        spacing: AppSpacing.s,
-        children: [
-          if (icon != null)
-            SaDecoratedIcon(
-              icon: icon!,
-              iconColor: iconColor ?? colors.primary,
-              padding: iconPadding,
+      title: icon == null && title == null
+          ? null
+          : Row(
+              spacing: AppSpacing.s,
+              children: [
+                if (icon != null)
+                  SaDecoratedIcon(
+                    icon: icon!,
+                    iconColor: iconColor ?? colors.primary,
+                    padding: iconPadding,
+                  ),
+                if (title != null) Expanded(child: title!),
+              ],
             ),
-          if (title != null) Expanded(child: title!),
-        ],
-      ),
       titlePadding: titlePadding,
       titleTextStyle: titleTextStyle ?? AppTextStyle.h6.copyWith(color: colors.onSurface),
       content: content,

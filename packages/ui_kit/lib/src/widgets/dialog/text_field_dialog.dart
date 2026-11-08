@@ -10,6 +10,8 @@ class SaTextFieldDialog extends StatefulWidget {
   const SaTextFieldDialog({
     required this.onConfirm,
     required this.textFieldBuilder,
+    required this.cancelText,
+    required this.confirmText,
     super.key,
     this.initialText,
     this.icon,
@@ -18,8 +20,6 @@ class SaTextFieldDialog extends StatefulWidget {
     this.titleTextStyle,
     this.description,
     this.descriptionTextStyle,
-    this.cancelText,
-    this.confirmText,
     this.cancelButton,
     this.confirmButton,
     this.backgroundColor,
@@ -55,10 +55,10 @@ class SaTextFieldDialog extends StatefulWidget {
   final TextStyle? descriptionTextStyle;
 
   /// Text for the cancel button.
-  final String? cancelText;
+  final String cancelText;
 
   /// Text for the confirm button.
-  final String? confirmText;
+  final String confirmText;
 
   /// Custom cancel button widget.
   final Widget? cancelButton;
@@ -132,13 +132,13 @@ class _SaTextFieldDialogState extends State<SaTextFieldDialog> {
         widget.cancelButton ??
             SaTextButton(
               onPressed: _onCancel,
-              child: SaText(widget.cancelText ?? 'Cancel'),
+              child: SaText(widget.cancelText),
             ),
         widget.confirmButton ??
             SaPrimaryButton(
               width: 120,
               onPressed: _onConfirm,
-              child: SaText(widget.confirmText ?? 'Confirm'),
+              child: SaText(widget.confirmText),
             ),
       ],
       backgroundColor: widget.backgroundColor,

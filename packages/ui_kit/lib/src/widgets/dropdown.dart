@@ -39,6 +39,8 @@ class SaDropdownItem<T> {
 
     if (label is Text && label.data != null) {
       return label.data!;
+    } else if (label is SaText) {
+      return label.data;
     }
 
     throw ArgumentError(
@@ -48,7 +50,7 @@ class SaDropdownItem<T> {
   }
 }
 
-/// A generic, customizable dropdown built on top of [DropdownMenuFormField].
+/// A controlled dropdown with [FormField] validation and [DropdownMenu] styling.
 ///
 /// Supports any value type [T] via [SaDropdownItem]. Visual properties can be
 /// overridden while the widget automatically falls back to the ambient
@@ -90,7 +92,7 @@ class SaDropdown<T> extends StatelessWidget {
 
   /// The currently selected value.
   ///
-  /// Must be `null` or equal to one of the [items] values.
+  /// Values absent from [items] are displayed and saved as unset.
   final T? value;
 
   /// Called whenever the user selects a different item.
@@ -191,52 +193,66 @@ class SaDropdown<T> extends StatelessWidget {
         );
     const trailingAnimationDuration = Duration(milliseconds: 200);
 
-    return DropdownMenuFormField<T>(
-      initialSelection: value,
+    final effectiveValue = items.any((item) => item.value == value) ? value : null;
+    return _SaDropdownField<T>(
+      value: effectiveValue,
+      label:
+          items.where((item) => item.value == effectiveValue).firstOrNull?.effectiveSemanticLabel ??
+          '',
       enabled: _isInteractive,
-      menuHeight: menuMaxHeight,
-      leadingIcon: prefixIcon,
-      trailingIcon: AnimatedRotation(
-        turns: 0,
-        duration: trailingAnimationDuration,
-        child: trailingIcon,
-      ),
-      selectedTrailingIcon: AnimatedRotation(
-        turns: 0.5,
-        duration: trailingAnimationDuration,
-        child: trailingIcon,
-      ),
-      requestFocusOnTap: false,
-      hintText: decoration == null ? hintText : null,
-      label: decoration == null && labelText != null ? Text(labelText!) : null,
-      textStyle:
-          style ??
-          AppTextStyle.bodyL.copyWith(
-            color: context.colors.onSurface,
-          ),
-      inputDecorationTheme: _buildInputDecorationTheme(context),
-      decorationBuilder: _buildDecoration,
-      menuStyle: _buildMenuStyle(context),
-      focusNode: focusNode,
-      selectOnly: true,
-      enableSearch: false,
-      expandedInsets: isExpanded ? EdgeInsets.zero : null,
-      dropdownMenuEntries: items
-          .map(
-            (item) => DropdownMenuEntry<T>(
-              value: item.value,
-              label: item.effectiveSemanticLabel,
-              labelWidget: item.label,
-              enabled: item.enabled,
-            ),
-          )
-          .toList(),
-
-      onSelected: _isInteractive ? onChanged : null,
       onSaved: onSaved,
       validator: validator,
       autovalidateMode: autovalidateMode,
       forceErrorText: errorText,
+      builder: (field, controller) => DropdownMenu<T>(
+        controller: controller,
+        initialSelection: field.value,
+        enabled: _isInteractive,
+        menuHeight: menuMaxHeight,
+        leadingIcon: prefixIcon,
+        trailingIcon: AnimatedRotation(
+          turns: 0,
+          duration: trailingAnimationDuration,
+          child: trailingIcon,
+        ),
+        selectedTrailingIcon: AnimatedRotation(
+          turns: 0.5,
+          duration: trailingAnimationDuration,
+          child: trailingIcon,
+        ),
+        requestFocusOnTap: false,
+        textStyle:
+            style ??
+            AppTextStyle.bodyL.copyWith(
+              color: context.colors.onSurface,
+            ),
+        inputDecorationTheme: _buildInputDecorationTheme(context),
+        decorationBuilder: (context, menu) => _buildDecoration(context, menu).copyWith(
+          errorText: field.errorText ?? decoration?.errorText,
+        ),
+        menuStyle: _buildMenuStyle(context),
+        focusNode: focusNode,
+        selectOnly: true,
+        enableSearch: false,
+        expandedInsets: isExpanded ? EdgeInsets.zero : null,
+        dropdownMenuEntries: items
+            .map(
+              (item) => DropdownMenuEntry<T>(
+                value: item.value,
+                label: item.effectiveSemanticLabel,
+                labelWidget: item.label,
+                enabled: item.enabled,
+              ),
+            )
+            .toList(),
+
+        onSelected: _isInteractive
+            ? (value) {
+                field.didChange(value);
+                onChanged?.call(value);
+              }
+            : null,
+      ),
     );
   }
 
@@ -249,6 +265,8 @@ class SaDropdown<T> extends StatelessWidget {
   ) {
     return decoration ??
         InputDecoration(
+          labelText: labelText,
+          hintText: hintText,
           filled: filled,
           fillColor: fillColor,
           contentPadding:
@@ -280,5 +298,58 @@ class SaDropdown<T> extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+class _SaDropdownField<T> extends FormField<T> {
+  _SaDropdownField({
+    required T? value,
+    required this.label,
+    required Widget Function(FormFieldState<T>, TextEditingController) builder,
+    required super.enabled,
+    super.onSaved,
+    super.validator,
+    super.autovalidateMode,
+    super.forceErrorText,
+  }) : super(
+         initialValue: value,
+         builder: (field) => builder(field, (field as _SaDropdownFieldState<T>)._controller),
+       );
+
+  final String label;
+
+  @override
+  FormFieldState<T> createState() => _SaDropdownFieldState<T>();
+}
+
+class _SaDropdownFieldState<T> extends FormFieldState<T> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: (widget as _SaDropdownField<T>).label);
+  }
+
+  @override
+  void didUpdateWidget(covariant _SaDropdownField<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final current = widget as _SaDropdownField<T>;
+    if (value != current.initialValue || oldWidget.label != current.label) {
+      setValue(current.initialValue);
+      _controller.text = current.label;
+    }
+  }
+
+  @override
+  void reset() {
+    super.reset();
+    _controller.text = (widget as _SaDropdownField<T>).label;
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
   }
 }

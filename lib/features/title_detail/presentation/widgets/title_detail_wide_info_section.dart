@@ -1,17 +1,57 @@
 import 'package:dotted_border/dotted_border.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:plugin_protocol/plugin_values.dart' show LocalizedText;
+import 'package:shinga/i18n/extensions/locale_extensions.dart';
 import 'package:shinga/i18n/strings.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// A widget that displays detailed information about a title in a wide layout.
 class TitleDetailWideInfoSection extends StatelessWidget {
   /// Creates a [TitleDetailWideInfoSection] widget.
-  const TitleDetailWideInfoSection({super.key});
+  const TitleDetailWideInfoSection({
+    super.key,
+    this.type,
+    this.status,
+    this.chapters,
+    this.volumes,
+    this.views,
+    this.releasedAt,
+    this.endedAt,
+  });
+
+  /// Localized publication type.
+  final LocalizedText? type;
+
+  /// Localized publication status.
+  final LocalizedText? status;
+
+  /// Available chapter count.
+  final int? chapters;
+
+  /// Available volume count.
+  final int? volumes;
+
+  /// Source view count.
+  final int? views;
+
+  /// Publication start date.
+  final DateTime? releasedAt;
+
+  /// Publication end date.
+  final DateTime? endedAt;
 
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context);
-    final releasedAt = DateTime.now();
+    if (type == null &&
+        status == null &&
+        chapters == null &&
+        volumes == null &&
+        views == null &&
+        releasedAt == null &&
+        endedAt == null) {
+      return const SizedBox.shrink();
+    }
 
     return DottedBorder(
       options: RoundedRectDottedBorderOptions(
@@ -27,47 +67,69 @@ class TitleDetailWideInfoSection extends StatelessWidget {
         ),
         child: Wrap(
           children: [
-            SaStatisticBox(
-              value: 'Title Type',
-              description: t.titleDetail.type,
-              icon: const SaIconSource.huge(HugeIconsStrokeRounded.library),
-              showBorder: false,
-              iconAlignment: SaIconAlignment.start,
-              crossAxisAlignment: CrossAxisAlignment.start,
-            ),
-            SaStatisticBox(
-              value: 'Title Status',
-              description: t.titleDetail.status,
-              icon: const SaIconSource.huge(HugeIconsStrokeRounded.status),
-              showBorder: false,
-              iconAlignment: SaIconAlignment.start,
-              crossAxisAlignment: CrossAxisAlignment.start,
-            ),
-            SaStatisticBox(
-              value: 'Chapters',
-              description: t.titleDetail.chapters,
-              icon: const SaIconSource.huge(HugeIconsStrokeRounded.leftToRightListBullet),
-              showBorder: false,
-              iconAlignment: SaIconAlignment.start,
-              crossAxisAlignment: CrossAxisAlignment.start,
-            ),
-            SaStatisticBox(
-              value: numberFormatter.format(1231), // Title Views
-              description: t.titleDetail.views,
-              icon: const SaIconSource.huge(HugeIconsStrokeRounded.chart01),
-              showBorder: false,
-              iconAlignment: SaIconAlignment.start,
-              crossAxisAlignment: CrossAxisAlignment.start,
-            ),
-            SaStatisticBox(
-              // value: releasedAt != null ? releasedAt.year.toString() : '--',
-              value: releasedAt.year.toString(),
-              description: t.titleDetail.year,
-              icon: const SaIconSource.huge(HugeIconsStrokeRounded.clock01),
-              showBorder: false,
-              iconAlignment: SaIconAlignment.start,
-              crossAxisAlignment: CrossAxisAlignment.start,
-            ),
+            if (type != null)
+              SaStatisticBox(
+                value: type!.resolveLocale(),
+                description: t.titleDetail.type,
+                icon: const SaIconSource.huge(HugeIconsStrokeRounded.library),
+                showBorder: false,
+                iconAlignment: SaIconAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.start,
+              ),
+            if (status != null)
+              SaStatisticBox(
+                value: status!.resolveLocale(),
+                description: t.titleDetail.status,
+                icon: const SaIconSource.huge(HugeIconsStrokeRounded.status),
+                showBorder: false,
+                iconAlignment: SaIconAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.start,
+              ),
+            if (chapters != null)
+              SaStatisticBox(
+                value: numberFormatter.format(chapters),
+                description: t.titleDetail.chapters,
+                icon: const SaIconSource.huge(HugeIconsStrokeRounded.leftToRightListBullet),
+                showBorder: false,
+                iconAlignment: SaIconAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.start,
+              ),
+            if (volumes != null)
+              SaStatisticBox(
+                value: numberFormatter.format(volumes),
+                description: t.library.details.volumes,
+                icon: const SaIconSource.huge(HugeIconsStrokeRounded.bookOpen02),
+                showBorder: false,
+                iconAlignment: SaIconAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.start,
+              ),
+            if (views != null)
+              SaStatisticBox(
+                value: numberFormatter.format(views),
+                description: t.titleDetail.views,
+                icon: const SaIconSource.huge(HugeIconsStrokeRounded.chart01),
+                showBorder: false,
+                iconAlignment: SaIconAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.start,
+              ),
+            if (releasedAt != null)
+              SaStatisticBox(
+                value: releasedAt!.year.toString(),
+                description: t.titleDetail.year,
+                icon: const SaIconSource.huge(HugeIconsStrokeRounded.clock01),
+                showBorder: false,
+                iconAlignment: SaIconAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.start,
+              ),
+            if (endedAt != null)
+              SaStatisticBox(
+                value: endedAt!.year.toString(),
+                description: t.library.details.publicationEnd,
+                icon: const SaIconSource.huge(HugeIconsStrokeRounded.clock01),
+                showBorder: false,
+                iconAlignment: SaIconAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.start,
+              ),
           ],
         ),
       ),

@@ -41,7 +41,16 @@ class LibraryBookmarksTable extends Table {
     "CHECK (builtin_key IN ('reading','completed','dropped','planning'))",
     'CHECK (builtin_key IS NOT NULL OR name_override IS NOT NULL)',
     'CHECK (argb BETWEEN 0 AND 4294967295)',
-    "CHECK (icon_key IN ('book','check','brokenHeart','clock'))",
+    "CHECK (icon_key IN ('book','openBook','closedBook','library','bookmark','bookmarkOutline',"
+        "'bookmarks','folder','folderOpen','archive','list','layers','check','tick','checkCircle',"
+        "'clock','clockFilled','calendar','hourglass','play','pause','stop','replay','block',"
+        "'heart','heartOutline','heartRounded','brokenHeart','brokenHeartFilled','star',"
+        "'starOutline','starRounded','trophy','medal','award','crown','thumbUp','thumbDown',"
+        "'smile','sad','fire','lightning','sun','moon','sparkles','ghost','skull','sword','swords',"
+        "'shield','magicWand','magicWandOutline','rocket','globe','flower','leaf','coffee',"
+        "'coffeeOutline','music','gamepad','paw','food','school','science','compass','palette',"
+        "'movie','flag','pin','eye','eyeOff','lock','gift','diamond','diamondOutline','puzzle',"
+        "'lightbulb','cloud','umbrella','anchor'))",
     'CHECK (revision > 0)',
   ];
 }

@@ -1,24 +1,36 @@
 import 'package:auto_route/auto_route.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shinga/features/features.dart';
+import 'package:shinga/features/title_detail/presentation/bloc/title_detail_cubit.dart';
+import 'package:shinga/features/title_detail/presentation/widgets/narrow_menu_overlay/title_detail_rating_slider.dart';
+import 'package:shinga/i18n/strings.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// Displays an overlay menu in the title detail screen, providing options for users to change their bookmark status and rating for a title.
-Future<void> showTitleDetailMenuOverlay(BuildContext context) async {
-  await showGeneralDialog(
-    context: context,
-    barrierColor: Theme.of(context).scaffoldBackgroundColor.withValues(alpha: 0.7),
-    pageBuilder: (_, _, _) => const TitleDetailMenuOverlay(),
-  );
+/// Returns whether the page should open its shared bookmark dialog.
+Future<bool> showTitleDetailMenuOverlay(BuildContext context) async {
+  final cubit = context.read<TitleDetailCubit>();
+  return await showGeneralDialog<bool>(
+        context: context,
+        barrierLabel: Translations.of(context).common.close,
+        barrierDismissible: true,
+        barrierColor: Theme.of(context).scaffoldBackgroundColor.withValues(alpha: 0.7),
+        pageBuilder: (_, _, _) =>
+            BlocProvider.value(value: cubit, child: const TitleDetailMenuOverlay()),
+      ) ??
+      false;
 }
 
-/// The overlay widget that contains bookmark actions and the rating slider.
+/// Displays immediate rating controls and a single bookmark action.
 class TitleDetailMenuOverlay extends StatelessWidget {
-  /// Creates a [TitleDetailMenuOverlay] widget.
+  /// Creates controls bound to the page's live state.
   const TitleDetailMenuOverlay({super.key});
+
+  void _close(BuildContext context) => context.router.pop(false);
+  void _bookmark(BuildContext context) => context.router.pop(true);
 
   @override
   Widget build(BuildContext context) {
+    final t = Translations.of(context);
     return Scaffold(
       backgroundColor: Colors.transparent,
       floatingActionButton: Column(
@@ -26,34 +38,34 @@ class TitleDetailMenuOverlay extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          const Padding(
-            // FAB size = 56, Bookmark ActionButton size = 48
-            // So padding = (FAB size - ActionButton size) / 2 = (56 - 48) / 2 = 4
-            padding: EdgeInsets.only(right: 4),
-            child: TitleDetailBookmarkActions(),
+          SaPrimaryButton(
+            onPressed: () => _bookmark(context),
+            child: SaText(t.titleDetail.bookmarkDialog.title),
           ),
           Row(
             spacing: AppSpacing.s,
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Padding(
-                padding: EdgeInsets.only(left: AppSpacing.m),
-                child: TitleDetailRatingSlider(),
+              BlocSelector<TitleDetailCubit, TitleDetailState, (bool, int?)>(
+                selector: (state) => (state.data?.entry != null, state.displayedRating),
+                builder: (context, value) => value.$1
+                    ? TitleDetailRatingSlider(
+                      rating: value.$2,
+                      onRatingChanged: context.read<TitleDetailCubit>().rate,
+                    )
+                    : const SizedBox.shrink(),
               ),
               SaFloatingActionButton(
-                onPressed: () => context.router.pop(),
-                child: const SaIcon(
-                  icon: SaIconSource.huge(HugeIconsStrokeRounded.cancel01),
-                ),
+                onPressed: () => _close(context),
+                child: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.cancel01)),
               ),
             ],
           ),
         ],
       ),
-      // Dismiss Area: Detects taps outside the menu to dismiss the overlay.
       body: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => context.router.pop(),
+        onTap: () => _close(context),
         child: const SizedBox.expand(),
       ),
     );

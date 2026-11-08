@@ -1,7 +1,12 @@
 import 'dart:async';
 
 import 'package:plugin_runtime/plugin_runtime.dart';
-import 'package:shinga/features/library/library.dart';
+import 'package:shinga/features/library/application/library_assets.dart';
+import 'package:shinga/features/library/application/library_bookmarks.dart';
+import 'package:shinga/features/library/application/library_edits.dart';
+import 'package:shinga/features/library/domain/library_models.dart';
+import 'package:shinga/features/library/domain/library_repository.dart';
+import 'package:shinga/features/library/domain/library_sources.dart';
 import 'package:shinga/features/plugins/domain/source_models.dart';
 
 /// Orchestrates full source acquisition without holding local publication transactions.
@@ -51,8 +56,28 @@ final class LibraryApplication {
   Future<Map<LibraryKey, LibraryRef>> refs(Iterable<LibraryKey> keys) =>
       _admit(() => _repository.refs(keys));
 
+  /// Watches only memberships represented by the current catalog dataset.
+  Stream<Map<LibraryKey, String>> watchBookmarkRefs(List<LibraryKey> keys) =>
+      _repository.watchBookmarkRefs(keys);
+
   /// Watches coherent local commits and terminates with the application lifetime.
   Stream<List<LibraryEntry>> watch() => _repository.watch();
+
+  /// Watches one committed title without decoding the rest of the library.
+  Stream<LibraryEntry?> watchEntry(String id) => _repository.watchEntry(id);
+
+  /// Watches filtered database pages with coherent loaded/unloaded boundaries.
+  Stream<LibraryPage> watchQuery(LibraryQuery query, {int limit = 40}) =>
+      _repository.watchQuery(query, limit: limit);
+
+  /// Reads one coherent bounded prefix without creating a query subscription.
+  Future<LibraryPage> readQuery(LibraryQuery query, {int limit = 40}) =>
+      _admit(() => _repository.readQuery(query, limit: limit));
+
+  /// Observes native invalidation hints independently of cached tab count.
+  ///
+  /// A rollback may also signal; subsequent reads still return committed state.
+  Stream<void> watchInvalidation() => _repository.watchInvalidation();
 
   Future<LibrarySnapshot> _fetch(LibraryKey key, PluginCancellationToken? cancellation) async {
     requireLibraryNotCancelled(cancellation);
@@ -87,6 +112,23 @@ final class LibraryApplication {
     await _repository.requireBookmark(bookmarkId);
     final snapshot = await _fetch(key, cancellation);
     return await _repository.add(key, snapshot, bookmarkId, cancellation: cancellation);
+  });
+
+  /// Creates membership or changes only its bookmark when another writer added it.
+  Future<String> addOrBookmark(LibraryKey key, {required String bookmarkId}) => _admit(() async {
+    final existing = (await _repository.refs([key]))[key];
+    if (existing != null) {
+      await edits.bookmark(existing.id, bookmarkId);
+      return existing.id;
+    }
+    try {
+      return await add(key, bookmarkId: bookmarkId);
+    } on LibraryDuplicateEntry {
+      final winner = (await _repository.refs([key]))[key];
+      if (winner == null) rethrow;
+      await edits.bookmark(winner.id, bookmarkId);
+      return winner.id;
+    }
   });
 
   /// Refreshes only source data and rejects stale binding generations.

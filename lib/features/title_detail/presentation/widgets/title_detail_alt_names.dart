@@ -5,7 +5,10 @@ import 'package:ui_kit/ui_kit.dart';
 /// Widget to display alternative names of a title.
 class TitleDetailAltNames extends StatelessWidget {
   /// Creates a [TitleDetailAltNames] widget.
-  const TitleDetailAltNames({super.key});
+  const TitleDetailAltNames({required this.names, super.key});
+
+  /// Alternative names supplied by the parent.
+  final List<String> names;
 
   @override
   Widget build(BuildContext context) {
@@ -16,7 +19,7 @@ class TitleDetailAltNames extends StatelessWidget {
       headerIcon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.translate)),
       child: SelectionArea(
         child: SaReadMoreText(
-          'Alt Names',
+          names.isEmpty ? t.titleDetail.noAltNames : names.join('\n'),
           trimLines: 3,
           trimMode: TrimMode.line,
           style: AppTextStyle.bodyL,

@@ -18,17 +18,17 @@ abstract interface class LibraryBookmarks {
     PluginCancellationToken? cancellation,
   });
 
-  /// Renames a custom/builtin bookmark; null resets a builtin localized name.
-  Future<void> rename(String id, String? name, {PluginCancellationToken? cancellation});
+  /// Saves a complete presentation draft atomically; null resets builtin naming.
+  Future<void> edit(
+    String id, {
+    required String? name,
+    required int argb,
+    required BookmarkIcon iconKey,
+    PluginCancellationToken? cancellation,
+  });
 
-  /// Changes persisted unsigned ARGB for either kind of bookmark.
-  Future<void> color(String id, int argb, {PluginCancellationToken? cancellation});
-
-  /// Changes the supported application icon identity.
-  Future<void> icon(String id, BookmarkIcon value, {PluginCancellationToken? cancellation});
-
-  /// Changes user-controlled dictionary ordering.
-  Future<void> reorder(String id, int order, {PluginCancellationToken? cancellation});
+  /// Persists a complete dictionary permutation in one transaction.
+  Future<void> reorder(List<String> ids, {PluginCancellationToken? cancellation});
 
   /// Atomically reassigns used custom bookmarks before deletion.
   Future<void> remove(String id, {String? reassignTo, PluginCancellationToken? cancellation});

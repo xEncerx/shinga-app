@@ -1,119 +1,100 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:shinga/i18n/strings.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// A slider widget that allows users to view and change their rating for a title.
+/// Immediately edits a nullable personal score in a compact rating control.
 class TitleDetailRatingSlider extends StatelessWidget {
-  /// Creates a [TitleDetailRatingSlider] widget.
-  const TitleDetailRatingSlider({super.key});
+  /// Uses zero only as the visual reset position.
+  const TitleDetailRatingSlider({this.rating, this.onRatingChanged, super.key});
+
+  /// Nullable personal score from one through ten.
+  final int? rating;
+
+  /// Receives null for reset and a score otherwise.
+  final ValueChanged<int?>? onRatingChanged;
+
+  void _change(double value) => onRatingChanged?.call(value.round() == 0 ? null : value.round());
 
   @override
   Widget build(BuildContext context) {
-    const userRating = 9.0;
-
-    /// Depends on real user rating value, if he has
-    // ignore: unnecessary_null_comparison
-    return userRating != null
-        ? Container(
-            height: 48,
-            padding: const EdgeInsets.only(left: AppSpacing.xl, right: AppSpacing.m),
-            decoration: BoxDecoration(
-              color: context.colors.surface,
-              borderRadius: BorderRadius.circular(AppRadius.card),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.2),
-                  blurRadius: 8,
-                  offset: const Offset(0, 4),
+    final t = Translations.of(context);
+    return SizedBox(
+      width: 240,
+      height: 48,
+      child: Material(
+        color: context.colors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        child: Padding(
+          padding: const EdgeInsets.only(right: AppSpacing.m, left: AppSpacing.l),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 24,
+                child: SaText(rating?.toString() ?? '—', style: AppTextStyle.bodyBold),
+              ),
+              Expanded(
+                child: Semantics(
+                  label: t.titleDetail.rating.my,
+                  child: SliderTheme(
+                    data: SliderTheme.of(context).copyWith(
+                      trackHeight: 3,
+                      thumbShape: _StarThumbShape(
+                        color: context.colors.primary,
+                        iconColor: context.colors.onPrimary,
+                        disabledColor: context.colors.surfaceContainerHighest,
+                        disabledIconColor: context.colors.onSurfaceVariant,
+                      ),
+                      overlayShape: SliderComponentShape.noOverlay,
+                      tickMarkShape: SliderTickMarkShape.noTickMark,
+                    ),
+                    child: Slider(
+                      max: 10,
+                      divisions: 10,
+                      value: (rating ?? 0).toDouble(),
+                      label: rating?.toString() ?? t.titleDetail.rating.reset,
+                      semanticFormatterCallback: (value) =>
+                          value == 0 ? t.titleDetail.rating.reset : value.round().toString(),
+                      onChanged: onRatingChanged == null ? null : _change,
+                    ),
+                  ),
                 ),
-              ],
-            ),
-            child: _RatingSlider(
-              initialRating: userRating,
-              onRatingChanged: (value) {
-                /* Change value */
-              },
-            ),
-          )
-        /// ^^^
-        // ignore: dead_code
-        : const SizedBox.shrink();
-  }
-}
-
-class _RatingSlider extends StatefulWidget {
-  const _RatingSlider({
-    required this.initialRating,
-    required this.onRatingChanged,
-  });
-
-  final double initialRating;
-  final ValueChanged<double> onRatingChanged;
-
-  @override
-  State<_RatingSlider> createState() => __RatingSliderState();
-}
-
-class __RatingSliderState extends State<_RatingSlider> {
-  late double _currentRating;
-
-  @override
-  void initState() {
-    super.initState();
-    _currentRating = widget.initialRating;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.end,
-      children: [
-        SizedBox(
-          width: 20,
-          child: SaText(
-            _currentRating.toStringAsFixed(0),
-            style: AppTextStyle.bodyBold,
+              ),
+            ],
           ),
         ),
-        SliderTheme(
-          data: SliderTheme.of(context).copyWith(
-            thumbShape: const _IconThumbShape(icon: Icons.star),
-            overlayShape: SliderComponentShape.noOverlay,
-            tickMarkShape: SliderTickMarkShape.noTickMark,
-          ),
-          child: Slider(
-            max: 10,
-            divisions: 11,
-            value: _currentRating,
-            onChanged: (value) {
-              setState(() => _currentRating = value);
-            },
-            onChangeEnd: widget.onRatingChanged,
-          ),
-        ),
-      ],
+      ),
     );
   }
 }
 
-class _IconThumbShape extends SliderComponentShape {
-  const _IconThumbShape({
-    required this.icon,
-
-    /// Used in paint method
-    // ignore: unused_element_parameter
-    this.thumbRadius = 14,
-
-    /// Used to set getPreferredSize
-    // ignore: unused_element_parameter
-    this.pressedThumbRadius = 16,
+class _StarThumbShape extends SliderComponentShape {
+  const _StarThumbShape({
+    required this.color,
+    required this.iconColor,
+    required this.disabledColor,
+    required this.disabledIconColor,
   });
 
-  final IconData icon;
-  final double thumbRadius;
-  final double pressedThumbRadius;
+  final Color color;
+  final Color iconColor;
+  final Color disabledColor;
+  final Color disabledIconColor;
+
+  static final _star = Path()
+    ..moveTo(0, -1)
+    ..lineTo(0.294, -0.405)
+    ..lineTo(0.951, -0.309)
+    ..lineTo(0.476, 0.155)
+    ..lineTo(0.588, 0.809)
+    ..lineTo(0, 0.5)
+    ..lineTo(-0.588, 0.809)
+    ..lineTo(-0.476, 0.155)
+    ..lineTo(-0.951, -0.309)
+    ..lineTo(-0.294, -0.405)
+    ..close();
 
   @override
-  Size getPreferredSize(bool isEnabled, bool isDiscrete) => Size.fromRadius(pressedThumbRadius);
+  Size getPreferredSize(bool isEnabled, bool isDiscrete) => const Size.fromRadius(16);
 
   @override
   void paint(
@@ -130,34 +111,15 @@ class _IconThumbShape extends SliderComponentShape {
     required double textScaleFactor,
     required Size sizeWithOverflow,
   }) {
-    final canvas = context.canvas;
-
-    final currentRadius = Tween<double>(
-      begin: thumbRadius,
-      end: pressedThumbRadius,
-    ).evaluate(activationAnimation);
-
-    final paint = Paint()
-      ..color = sliderTheme.thumbColor ?? Colors.deepOrange
-      ..style = PaintingStyle.fill;
-    canvas.drawCircle(center, currentRadius, paint);
-
-    final iconPainter = TextPainter(
-      text: TextSpan(
-        text: String.fromCharCode(icon.codePoint),
-        style: TextStyle(
-          fontSize: currentRadius,
-          fontFamily: icon.fontFamily,
-          package: icon.fontPackage,
-          color: Colors.white,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-
-    iconPainter.paint(
-      canvas,
-      center - Offset(iconPainter.width / 2, iconPainter.height / 2),
-    );
+    final radius = 14 + 2 * activationAnimation.value;
+    final paint = Paint()..color = Color.lerp(disabledColor, color, enableAnimation.value)!;
+    final canvas = context.canvas..drawCircle(center, radius, paint);
+    paint.color = Color.lerp(disabledIconColor, iconColor, enableAnimation.value)!;
+    canvas
+      ..save()
+      ..translate(center.dx, center.dy)
+      ..scale(radius * 0.55)
+      ..drawPath(_star, paint)
+      ..restore();
   }
 }

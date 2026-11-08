@@ -1,42 +1,33 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:modal_bottom_sheet/modal_bottom_sheet.dart';
+import 'package:plugin_protocol/plugin_values.dart' show LocaleTag, LocalizedText;
+import 'package:shinga/i18n/extensions/locale_extensions.dart';
 import 'package:shinga/i18n/strings.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// Widget for displaying the title name. On tap, it opens a dialog with all the names.
+/// Displays the title and opens its Russian, English, and alternative names.
 class TitleDetailLocalizableName extends StatelessWidget {
   /// Creates a [TitleDetailLocalizableName] widget.
-  const TitleDetailLocalizableName({super.key});
+  const TitleDetailLocalizableName({required this.name, required this.altNames, super.key});
+
+  /// Localized title names supplied by the parent.
+  final LocalizedText name;
+
+  /// Alternative names; the sheet displays the first fifteen.
+  final List<String> altNames;
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () => showMaterialModalBottomSheet<void>(
-        context: context,
-        builder: (context) => _buildNamesDialog(
-          context,
-          nameRu: 'Name Ru',
-          nameEn: 'Name En',
-          altNames: ['Alt Names'],
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: () => showModalBottomSheet<void>(
+          context: context,
+          builder: _buildNamesDialog,
+          constraints: BoxConstraints(minWidth: context.isPhone ? double.infinity : 20),
         ),
-      ),
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: Text.rich(
-          const TextSpan(
-            children: [
-              WidgetSpan(
-                alignment: PlaceholderAlignment.middle,
-                child: Padding(
-                  padding: EdgeInsets.only(right: AppSpacing.s),
-                  child: SaIcon(
-                    icon: SaIconSource.huge(HugeIconsStrokeRounded.informationCircle),
-                  ),
-                ),
-              ),
-              TextSpan(text: 'Preview Name'),
-            ],
-          ),
+        child: SaText.icon(
+          name.resolveLocale(),
+          icon: const SaIconSource.huge(HugeIconsStrokeRounded.informationCircle),
           textAlign: TextAlign.right,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
@@ -46,13 +37,10 @@ class TitleDetailLocalizableName extends StatelessWidget {
     );
   }
 
-  Widget _buildNamesDialog(
-    BuildContext context, {
-    required String? nameRu,
-    required String? nameEn,
-    required List<String> altNames,
-  }) {
+  Widget _buildNamesDialog(BuildContext context) {
     final t = Translations.of(context);
+    final russianName = name.values[LocaleTag.tryParse('ru')!];
+    final englishName = name.values[LocaleTag.tryParse('en')!];
 
     return SafeArea(
       top: false,
@@ -64,29 +52,22 @@ class TitleDetailLocalizableName extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SaText('${t.titleDetail.nameRu}:', style: AppTextStyle.title),
-              SelectionArea(
-                child: SaText(
-                  nameRu ?? 'N/A',
-                  style: AppTextStyle.bodyL,
+              if (russianName != null) ...[
+                SaText('${t.titleDetail.nameRu}:', style: AppTextStyle.title),
+                SelectionArea(child: SaText(russianName, style: AppTextStyle.bodyL)),
+              ],
+              if (englishName != null) ...[
+                if (russianName != null) const SaDivider(),
+                SaText('${t.titleDetail.nameEn}:', style: AppTextStyle.title),
+                SelectionArea(child: SaText(englishName, style: AppTextStyle.bodyL)),
+              ],
+              if (altNames.isNotEmpty) ...[
+                if (russianName != null || englishName != null) const SaDivider(),
+                SaText('${t.titleDetail.altNames}:', style: AppTextStyle.title),
+                SelectionArea(
+                  child: SaText(altNames.take(15).join('\n'), style: AppTextStyle.bodyL),
                 ),
-              ),
-              const SaDivider(),
-              SaText('${t.titleDetail.nameEn}:', style: AppTextStyle.title),
-              SelectionArea(
-                child: SaText(
-                  nameEn ?? 'N/A',
-                  style: AppTextStyle.bodyL,
-                ),
-              ),
-              const SaDivider(),
-              SaText('${t.titleDetail.altNames}:', style: AppTextStyle.title),
-              SelectionArea(
-                child: SaText(
-                  altNames.isNotEmpty ? altNames.take(15).join('\n') : t.titleDetail.noAltNames,
-                  style: AppTextStyle.bodyL,
-                ),
-              ),
+              ],
             ],
           ),
         ),

@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:meta/meta.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
+import 'package:shinga/domain/failures/app_failure.dart';
 import 'package:shinga/features/plugins/domain/source_models.dart';
 
 part 'package:shinga/features/library/domain/library_errors.dart';
@@ -37,20 +38,348 @@ final class LibraryKey {
   int get hashCode => Object.hash(pluginId, titleId);
 }
 
+/// Normalizes literal Unicode searches consistently with the SQLite function.
+String normalizeLibraryText(String text) => text.trim().toLowerCase();
+
+/// Direction shared by every supported library ordering.
+enum LibrarySortDirection {
+  /// Smallest values first, with absent values still last.
+  ascending,
+
+  /// Largest values first, with absent values still last.
+  descending,
+}
+
+/// A closed set of supported database orderings.
+@immutable
+sealed class LibrarySort {
+  /// Keeps direction independent of the selected field.
+  const LibrarySort([this.direction = LibrarySortDirection.descending]);
+
+  /// Database direction; UUID ties always remain ascending.
+  final LibrarySortDirection direction;
+
+  /// Returns the same field with a new direction.
+  LibrarySort withDirection(LibrarySortDirection direction) => switch (this) {
+    LibraryUpdatedSort() => LibraryUpdatedSort(direction),
+    LibraryYearSort() => LibraryYearSort(direction),
+    LibraryTitleSort() => LibraryTitleSort(direction),
+    LibraryRatingSort() => LibraryRatingSort(direction),
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is LibrarySort && runtimeType == other.runtimeType && direction == other.direction;
+
+  @override
+  int get hashCode => Object.hash(runtimeType, direction);
+}
+
+/// Orders by the latest local aggregate edit.
+final class LibraryUpdatedSort extends LibrarySort {
+  /// Defaults to recently updated first.
+  const LibraryUpdatedSort([super.direction]);
+}
+
+/// Orders by the effective publication-start year.
+final class LibraryYearSort extends LibrarySort {
+  /// Defaults to newest publication first.
+  const LibraryYearSort([super.direction]);
+}
+
+/// Orders by the displayed localized title, case-insensitively.
+final class LibraryTitleSort extends LibrarySort {
+  /// Defaults to alphabetic order.
+  const LibraryTitleSort([super.direction = LibrarySortDirection.ascending]);
+}
+
+/// Orders by the user's own rating, not the provider rating.
+final class LibraryRatingSort extends LibrarySort {
+  /// Defaults to highest personal rating first.
+  const LibraryRatingSort([super.direction]);
+}
+
+/// One database-owned filter and deterministic bounded ordering.
+final class LibraryQuery {
+  /// Combines dictionary selection, independent favorite and all-language names.
+  const LibraryQuery({
+    this.bookmarkId,
+    this.favoriteOnly = false,
+    this.text = '',
+    this.locale = 'en',
+    this.sort = const LibraryUpdatedSort(),
+  });
+
+  /// Null selects every bookmark.
+  final String? bookmarkId;
+
+  /// Retained domain capability, independent of bookmark membership.
+  final bool favoriteOnly;
+
+  /// Literal substring over all effective names.
+  final String text;
+
+  /// Display locale used by the exact LocalizedText fallback.
+  final String locale;
+
+  /// Supported SQL ordering.
+  final LibrarySort sort;
+}
+
+/// A coherent bounded prefix; expanding it replaces rather than appends pages.
+final class LibraryPage {
+  /// Retains ordering and boundaries from one database query.
+  LibraryPage(List<LibraryEntry> entries, {required this.hasMore})
+    : entries = List.unmodifiable(entries);
+
+  /// Currently requested committed prefix.
+  final List<LibraryEntry> entries;
+
+  /// A database sentinel proves another portion exists.
+  final bool hasMore;
+}
+
 /// Stable persisted icon identities, not Flutter font code points.
-// TODO: Add more user-selectable and custom bookmark icons.
 enum BookmarkIcon {
-  /// An open book.
+  /// An outlined open book.
   book,
 
-  /// A completion mark.
+  /// A filled open book.
+  openBook,
+
+  /// A closed book.
+  closedBook,
+
+  /// A collection of books.
+  library,
+
+  /// A filled bookmark.
+  bookmark,
+
+  /// An outlined bookmark.
+  bookmarkOutline,
+
+  /// Multiple bookmarks.
+  bookmarks,
+
+  /// A closed folder.
+  folder,
+
+  /// An open folder.
+  folderOpen,
+
+  /// An archive box.
+  archive,
+
+  /// A checklist.
+  list,
+
+  /// A stack of layers.
+  layers,
+
+  /// An outlined completion mark.
   check,
 
-  /// A dropped title.
+  /// A simple tick.
+  tick,
+
+  /// A filled completion mark.
+  checkCircle,
+
+  /// An outlined clock.
+  clock,
+
+  /// A filled clock.
+  clockFilled,
+
+  /// A calendar.
+  calendar,
+
+  /// An hourglass.
+  hourglass,
+
+  /// A play symbol.
+  play,
+
+  /// A pause symbol.
+  pause,
+
+  /// A stop symbol.
+  stop,
+
+  /// A replay arrow.
+  replay,
+
+  /// A prohibition sign.
+  block,
+
+  /// A filled heart.
+  heart,
+
+  /// An outlined heart.
+  heartOutline,
+
+  /// A rounded outlined heart.
+  heartRounded,
+
+  /// An outlined broken heart.
   brokenHeart,
 
-  /// A planned title.
-  clock,
+  /// A filled broken heart.
+  brokenHeartFilled,
+
+  /// A filled star.
+  star,
+
+  /// An outlined star.
+  starOutline,
+
+  /// A rounded outlined star.
+  starRounded,
+
+  /// A trophy.
+  trophy,
+
+  /// A medal.
+  medal,
+
+  /// A ribbon award.
+  award,
+
+  /// A crown.
+  crown,
+
+  /// A thumbs-up gesture.
+  thumbUp,
+
+  /// A thumbs-down gesture.
+  thumbDown,
+
+  /// A smiling face.
+  smile,
+
+  /// A sad face.
+  sad,
+
+  /// A flame.
+  fire,
+
+  /// A lightning bolt.
+  lightning,
+
+  /// A sun.
+  sun,
+
+  /// A moon.
+  moon,
+
+  /// A cluster of sparkles.
+  sparkles,
+
+  /// A ghost.
+  ghost,
+
+  /// A skull.
+  skull,
+
+  /// A sword.
+  sword,
+
+  /// Crossed swords.
+  swords,
+
+  /// A shield.
+  shield,
+
+  /// A filled magic wand.
+  magicWand,
+
+  /// An outlined magic wand.
+  magicWandOutline,
+
+  /// A rocket.
+  rocket,
+
+  /// A globe.
+  globe,
+
+  /// A flower.
+  flower,
+
+  /// A leaf.
+  leaf,
+
+  /// A filled coffee cup.
+  coffee,
+
+  /// An outlined coffee cup.
+  coffeeOutline,
+
+  /// A musical note.
+  music,
+
+  /// A game controller.
+  gamepad,
+
+  /// A paw print.
+  paw,
+
+  /// A fork and knife.
+  food,
+
+  /// A graduation cap.
+  school,
+
+  /// A laboratory flask.
+  science,
+
+  /// A compass.
+  compass,
+
+  /// An artist's palette.
+  palette,
+
+  /// A film clapperboard.
+  movie,
+
+  /// A flag.
+  flag,
+
+  /// A push pin.
+  pin,
+
+  /// An open eye.
+  eye,
+
+  /// A hidden eye.
+  eyeOff,
+
+  /// A padlock.
+  lock,
+
+  /// A wrapped gift.
+  gift,
+
+  /// A filled diamond.
+  diamond,
+
+  /// An outlined diamond.
+  diamondOutline,
+
+  /// A puzzle piece.
+  puzzle,
+
+  /// A light bulb.
+  lightbulb,
+
+  /// A cloud.
+  cloud,
+
+  /// A beach umbrella.
+  umbrella,
+
+  /// An anchor.
+  anchor,
 }
 
 /// The four nondeletable, locally named bookmark identities.
@@ -71,7 +400,12 @@ enum BuiltinBookmark {
   String get id => '00000000-0000-4000-8000-00000000000${index + 1}';
 
   /// Initial icon; subsequent presentation belongs to the persisted bookmark.
-  BookmarkIcon get initialIcon => BookmarkIcon.values[index];
+  BookmarkIcon get initialIcon => switch (this) {
+    reading => BookmarkIcon.book,
+    completed => BookmarkIcon.check,
+    dropped => BookmarkIcon.brokenHeart,
+    planning => BookmarkIcon.clock,
+  };
 
   /// Initial ARGB color, editable just like a custom bookmark.
   int get initialArgb => const [0xff2196f3, 0xff4caf50, 0xffef5350, 0xffffa726][index];

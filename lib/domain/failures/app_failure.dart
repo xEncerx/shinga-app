@@ -1,7 +1,7 @@
-/// The base sealed class for all domain-level failures in the application.
+/// The base class for application failures that can be returned or thrown.
 ///
 /// Every failure carries a [code] that uniquely identifies the error type.
-abstract class AppFailure {
+abstract class AppFailure implements Exception {
   /// Creates an [AppFailure] with the given [code].
   const AppFailure({required this.code, this.details});
 
@@ -13,4 +13,10 @@ abstract class AppFailure {
 
   /// Optional additional details about the failure, such as error messages or stack traces.
   final String? details;
+}
+
+/// An unexpected application failure without user-facing diagnostic details.
+final class UnknownFailure extends AppFailure {
+  /// Creates a generic failure when no known cause can be mapped.
+  const UnknownFailure() : super(code: 'Unknown');
 }

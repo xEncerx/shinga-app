@@ -5,9 +5,6 @@ import 'package:ui_kit/ui_kit.dart';
 ///
 /// The [foregroundColor] is automatically derived from [backgroundColor]
 /// luminance when not provided, ensuring accessible contrast at all times.
-///
-/// When [isLoading] is `true`, the button is non-interactive and its [child]
-/// is replaced by a [CircularProgressIndicator].
 class SaPrimaryButton extends StatelessWidget {
   /// Creates a [SaPrimaryButton] widget.
   const SaPrimaryButton({
@@ -55,7 +52,7 @@ class SaPrimaryButton extends StatelessWidget {
   /// When null the button sizes itself to its content along the main axis.
   final double? width;
 
-  /// The fixed height of the button. Defaults to `36`.
+  /// The fixed height of the button.
   final double height;
 
   /// Called when the button is pressed.
@@ -69,9 +66,8 @@ class SaPrimaryButton extends StatelessWidget {
 
   /// Whether the button is in a loading state.
   ///
-  /// When `true`, [child] is replaced by a [CircularProgressIndicator] and the
-  /// button ignores all interaction. The background color is preserved so the
-  /// layout remains stable.
+  /// When `true`, shows a spinner without discarding the accessible action label.
+  /// All callbacks are disabled until loading ends.
   final bool? isLoading;
 
   /// The elevation of the button, producing a drop shadow.
@@ -103,7 +99,7 @@ class SaPrimaryButton extends StatelessWidget {
 
   /// The widget displayed inside the button.
   ///
-  /// Replaced by a [CircularProgressIndicator] when [isLoading] is `true`.
+  /// Retained in semantics while the loading indicator is visible.
   final Widget child;
 
   bool get _isLoading => isLoading ?? false;
@@ -126,40 +122,54 @@ class SaPrimaryButton extends StatelessWidget {
 
     final buttonStyle = _resolveStyle(context, pc);
 
-    return Material(
-      color: buttonStyle.bg,
-      elevation: _isEnabled ? elevation : 0,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: _effectiveBorderRadius,
-        side: border,
-      ),
-      child: InkWell(
-        onTap: _isEnabled ? onPressed : null,
-        onLongPress: _isEnabled ? onLongPress : null,
-        splashColor: buttonStyle.fg.splashColor(),
-        highlightColor: buttonStyle.fg.highlightColor(),
-        hoverColor: buttonStyle.fg.hoverColor(),
-        mouseCursor: _isEnabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
-        child: Container(
-          width: width,
-          height: height,
-          padding: _effectivePadding,
-          alignment: Alignment.center,
-          child: DefaultTextStyle(
-            style: AppTextStyle.buttonS.copyWith(color: buttonStyle.fg),
-            child: IconTheme(
-              data: IconThemeData(color: buttonStyle.fg),
-              child: _isLoading
-                  ? SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.5,
-                        valueColor: AlwaysStoppedAnimation<Color>(buttonStyle.fg),
+    return Semantics(
+      button: true,
+      enabled: _isEnabled,
+      child: Material(
+        color: buttonStyle.bg,
+        elevation: _isEnabled ? elevation : 0,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: _effectiveBorderRadius,
+          side: border,
+        ),
+        child: InkWell(
+          onTap: _isEnabled ? onPressed : null,
+          onLongPress: _isEnabled ? onLongPress : null,
+          focusColor: buttonStyle.fg.focusColor(),
+          splashColor: buttonStyle.fg.splashColor(),
+          highlightColor: buttonStyle.fg.highlightColor(),
+          hoverColor: buttonStyle.fg.hoverColor(),
+          mouseCursor: _isEnabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+          child: Container(
+            width: width,
+            height: height,
+            padding: _effectivePadding,
+            child: DefaultTextStyle(
+              style: AppTextStyle.buttonS.copyWith(color: buttonStyle.fg),
+              child: IconTheme(
+                data: IconThemeData(color: buttonStyle.fg),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Opacity(
+                      opacity: _isLoading ? 0 : 1,
+                      alwaysIncludeSemantics: true,
+                      child: child,
+                    ),
+                    if (_isLoading)
+                      ExcludeSemantics(
+                        child: SizedBox.square(
+                          dimension: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.5,
+                            valueColor: AlwaysStoppedAnimation<Color>(buttonStyle.fg),
+                          ),
+                        ),
                       ),
-                    )
-                  : child,
+                  ],
+                ),
+              ),
             ),
           ),
         ),

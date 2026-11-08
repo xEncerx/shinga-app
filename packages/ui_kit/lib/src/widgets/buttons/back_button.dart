@@ -20,6 +20,7 @@ class SaBackButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return UnconstrainedBox(
       child: SaIconButton(
+        tooltip: MaterialLocalizations.of(context).backButtonTooltip,
         icon: SaIcon(
           icon: icon ?? const SaIconSource.material(Icons.arrow_back_ios_new_rounded),
           size: 18,

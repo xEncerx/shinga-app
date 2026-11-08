@@ -69,6 +69,15 @@ final class LibraryEntriesDao extends DatabaseAccessor<AppDatabase> with _$Libra
     return rows.isEmpty ? null : _stored(rows.single, projection.overrides);
   }
 
+  /// Watches one coherent membership, including its removal.
+  Stream<StoredLibraryEntry?> watchEntry(String id) {
+    final projection = _projection();
+    projection.query.where(libraryEntriesTable.id.equals(id));
+    return projection.query.watch().map(
+      (rows) => rows.isEmpty ? null : _stored(rows.single, projection.overrides),
+    );
+  }
+
   /// Reads stable creation order through one joined statement.
   Future<List<StoredLibraryEntry>> getAll() async {
     final projection = _projection();
@@ -91,24 +100,125 @@ final class LibraryEntriesDao extends DatabaseAccessor<AppDatabase> with _$Libra
     );
   }
 
+  ({JoinedSelectStatement<HasResultSet, dynamic> query, Expression<String> overrides}) _filtered(
+    LibraryQuery filter,
+    int limit,
+  ) {
+    final projection = _projection();
+    if (filter.bookmarkId case final id?) {
+      projection.query.where(libraryEntriesTable.bookmarkId.equals(id));
+    }
+    if (filter.favoriteOnly) projection.query.where(libraryUserStateTable.favorite.equals(true));
+    final text = normalizeLibraryText(filter.text);
+    if (text.isNotEmpty) projection.query.where(_LibraryNameMatch(text));
+    final value = _sortValue(filter);
+    projection.query
+      ..orderBy([
+        OrderingTerm.asc(value.isNull()),
+        OrderingTerm(
+          expression: value,
+          mode: filter.sort.direction == LibrarySortDirection.ascending
+              ? OrderingMode.asc
+              : OrderingMode.desc,
+        ),
+        OrderingTerm.asc(libraryEntriesTable.id),
+      ])
+      ..limit(limit);
+    return projection;
+  }
+
+  Expression<Object> _sortValue(LibraryQuery filter) => switch (filter.sort) {
+    LibraryUpdatedSort() => libraryEntriesTable.updatedAt,
+    LibraryRatingSort() => libraryUserStateTable.rating,
+    LibraryYearSort() => CustomExpression<int>(
+      "CAST(substr(json_extract(${_effectiveField('publicationStart')}, '\$'), 1, 4) AS INTEGER)",
+    ),
+    LibraryTitleSort() => FunctionCallExpression<String>('library_lower', [
+      FunctionCallExpression<String>('library_title', [
+        CustomExpression<String>(_effectiveField('title')),
+        Variable<String>(filter.locale),
+      ]),
+    ]),
+  };
+
+  /// Reads one bounded prefix through the same SQL builder as native watches.
+  Future<List<StoredLibraryEntry>> readQuery(LibraryQuery filter, {required int limit}) async {
+    final projection = _filtered(filter, limit);
+    return (await projection.query.get()).map((row) => _stored(row, projection.overrides)).toList();
+  }
+
+  /// Observes coherent bounded prefixes for non-browser domain consumers.
+  Stream<List<StoredLibraryEntry>> watchQuery(LibraryQuery filter, {required int limit}) {
+    final projection = _filtered(filter, limit);
+    return projection.query.watch().map(
+      (rows) => rows.map((row) => _stored(row, projection.overrides)).toList(),
+    );
+  }
+
+  /// Emits native table invalidation hints without SELECTs or title decoding.
+  ///
+  /// Drift may forward affected tables after rollback, so a hint is not proof
+  /// of a successful commit. Reads remain the authority for committed state.
+  Stream<void> watchInvalidation() => attachedDatabase
+      .tableUpdates(
+        TableUpdateQuery.onAllTables([
+          libraryEntriesTable,
+          librarySnapshotsTable,
+          libraryUserStateTable,
+          libraryOverridesTable,
+        ]),
+      )
+      .map((_) {});
+
   /// Resolves a bounded group of logical source keys with one actual SELECT.
   Future<List<StoredLibraryEntry>> getByKeys(List<LibraryKey> keys) async {
     if (keys.isEmpty) return const [];
     final projection = _projection();
-    // A balanced expression keeps parser depth logarithmic on SQLite builds
-    // with smaller parser stacks, while retaining the bounded variable count.
-    Expression<bool> anyKey(int start, int end) {
-      if (end - start == 1) {
-        final key = keys[start];
-        return libraryEntriesTable.pluginId.equals(key.pluginId) &
-            libraryEntriesTable.titleId.equals(key.titleId);
-      }
-      final middle = start + (end - start) ~/ 2;
-      return anyKey(start, middle) | anyKey(middle, end);
-    }
-
-    projection.query.where(anyKey(0, keys.length));
+    projection.query.where(_keyMatch(keys, 0, keys.length));
     return (await projection.query.get()).map((row) => _stored(row, projection.overrides)).toList();
+  }
+
+  /// Watches lightweight bookmark overlays with a bounded number of variables.
+  Stream<Map<LibraryKey, String>> watchBookmarkRefs(List<LibraryKey> keys) =>
+      Stream.multi((events) {
+        if (keys.isEmpty) {
+          events
+            ..addSync(const {})
+            ..closeSync();
+          return;
+        }
+        final chunks = <int, Map<LibraryKey, String>>{};
+        final subscriptions = <StreamSubscription<List<LibraryEntryRow>>>[];
+        final count = (keys.length + 399) ~/ 400;
+        for (var start = 0; start < keys.length; start += 400) {
+          final index = start ~/ 400;
+          final batch = keys.skip(start).take(400).toList();
+          final query = select(libraryEntriesTable)
+            ..where((row) => _keyMatch(batch, 0, batch.length));
+          subscriptions.add(
+            query.watch().listen((rows) {
+              chunks[index] = {
+                for (final row in rows) LibraryKey(row.pluginId, row.titleId): row.bookmarkId,
+              };
+              if (chunks.length == count) {
+                events.addSync(Map.unmodifiable({for (final chunk in chunks.values) ...chunk}));
+              }
+            }, onError: events.addErrorSync),
+          );
+        }
+        events.onCancel = () async {
+          await Future.wait(subscriptions.map((subscription) => subscription.cancel()));
+        };
+      });
+
+  Expression<bool> _keyMatch(List<LibraryKey> keys, int start, int end) {
+    if (end - start == 1) {
+      final key = keys[start];
+      return libraryEntriesTable.pluginId.equals(key.pluginId) &
+          libraryEntriesTable.titleId.equals(key.titleId);
+    }
+    final middle = start + (end - start) ~/ 2;
+    return _keyMatch(keys, start, middle) | _keyMatch(keys, middle, end);
   }
 
   /// Reads binding/revision data without decoding source metadata.
@@ -341,4 +451,33 @@ final class LibraryChangesDao extends DatabaseAccessor<AppDatabase> with _$Libra
   /// Records a group reassignment without a statement per membership.
   Future<void> putAll(List<LibraryChangesTableCompanion> rows) =>
       batch((batch) => batch.insertAllOnConflictUpdate(libraryChangesTable, rows));
+}
+
+// SQL NULL (no override) inherits, whereas the JSON text 'null' explicitly clears.
+String _effectiveField(String field) =>
+    '(COALESCE((SELECT value FROM library_overrides '
+    "WHERE entry_id = library_entries.id AND field = '$field'), "
+    "json_quote(json_extract(library_snapshots.payload, '\$.fields.$field'))))";
+
+/// Binds literal text while SQLite iterates only effective name values.
+final class _LibraryNameMatch extends Expression<bool> {
+  _LibraryNameMatch(this.text);
+  final String text;
+
+  @override
+  void writeInto(GenerationContext context) {
+    context.buffer.write('(');
+    for (final (index, field) in ['title', 'alternativeTitles'].indexed) {
+      if (index != 0) context.buffer.write(' OR ');
+      context.buffer.write(
+        'EXISTS (SELECT 1 FROM json_each(COALESCE( '
+        '(SELECT value FROM library_overrides WHERE entry_id = library_entries.id '
+        "AND field = '$field'), json_extract(library_snapshots.payload, '\$.fields.$field'))) "
+        'WHERE instr(library_lower(CAST(value AS TEXT)), ',
+      );
+      Variable<String>(text).writeInto(context);
+      context.buffer.write(') > 0)');
+    }
+    context.buffer.write(')');
+  }
 }

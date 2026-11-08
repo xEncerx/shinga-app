@@ -38,7 +38,7 @@ class SaTextField extends StatefulWidget {
     this.obscuringCharacter = '•',
     this.obscureText = false,
     this.autocorrect,
-    this.enableSuggestions = true,
+    this.enableSuggestions,
     this.maxLines = 1,
     this.errorMaxLines,
     this.minLines,
@@ -55,7 +55,11 @@ class SaTextField extends StatefulWidget {
     this.passwordVisible,
     this.onPasswordVisibilityChanged,
     this.passwordToggleIconBuilder,
-  });
+    this.passwordToggleLabel,
+  }) : assert(
+         !isPassword || passwordToggleLabel != null,
+         'Password fields need a localized toggle label.',
+       );
 
   /// Controls the text being edited.
   final TextEditingController? controller;
@@ -124,11 +128,11 @@ class SaTextField extends StatefulWidget {
   /// Whether to hide the text being edited.
   final bool obscureText;
 
-  /// Whether to enable autocorrection.
+  /// Enables autocorrection; defaults to false for passwords and true otherwise.
   final bool? autocorrect;
 
-  /// Whether to show input suggestions as the user types.
-  final bool enableSuggestions;
+  /// Enables suggestions; defaults to false for passwords and true otherwise.
+  final bool? enableSuggestions;
 
   /// The maximum number of lines to show at one time, wrapping if necessary.
   final int? maxLines;
@@ -177,6 +181,11 @@ class SaTextField extends StatefulWidget {
   final Widget Function({required bool isVisible, required VoidCallback onToggle})?
   passwordToggleIconBuilder;
 
+  /// Label text describing the visibility action offered by the toggle.
+  ///
+  /// Receives the current visibility, not the proposed next value.
+  final String Function(bool isVisible)? passwordToggleLabel;
+
   /// Called when the user changes the text.
   final void Function(String)? onChanged;
 
@@ -212,8 +221,8 @@ class _SaTextFieldState extends State<SaTextField> {
       autofocus: widget.autofocus,
       obscuringCharacter: widget.obscuringCharacter,
       obscureText: widget.isPassword ? !_isPasswordVisible : widget.obscureText,
-      autocorrect: widget.autocorrect,
-      enableSuggestions: widget.enableSuggestions,
+      autocorrect: widget.autocorrect ?? !widget.isPassword,
+      enableSuggestions: widget.enableSuggestions ?? !widget.isPassword,
       maxLines: widget.maxLines,
       minLines: widget.minLines,
       maxLength: widget.maxLength,
@@ -225,6 +234,7 @@ class _SaTextFieldState extends State<SaTextField> {
       onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
       onEditingComplete: widget.onEditingComplete,
       mouseCursor: widget.mouseCursor,
+      contextMenuBuilder: _buildContextMenu,
       // IconConstraints are fixed due to a bug in the hugeicons-flutter library
       // Issue: https://github.com/hugeicons/hugeicons-flutter/issues/30
       // Temporary solution - set a minimum width for icons so they don't expand to the full height of the TextField.
@@ -232,13 +242,18 @@ class _SaTextFieldState extends State<SaTextField> {
           widget.decoration?.copyWith(
             errorMaxLines: widget.errorMaxLines ?? widget.decoration?.errorMaxLines,
             errorText: widget.errorText ?? widget.decoration?.errorText,
+            suffixIcon: widget.isPassword ? _buildPasswordToggle() : widget.decoration?.suffixIcon,
             prefixIconConstraints: const BoxConstraints(minWidth: 40),
             suffixIconConstraints: const BoxConstraints(minWidth: 40),
           ) ??
           InputDecoration(
             constraints: widget.constraints,
             contentPadding:
-                widget.contentPadding ?? const EdgeInsets.symmetric(horizontal: AppSpacing.s),
+                widget.contentPadding ??
+                EdgeInsets.symmetric(
+                  horizontal: AppSpacing.s,
+                  vertical: widget.maxLines != 1 ? AppSpacing.m : 0,
+                ),
             hintText: widget.hintText,
             labelText: widget.labelText,
             errorText: widget.errorText,
@@ -254,37 +269,67 @@ class _SaTextFieldState extends State<SaTextField> {
     );
   }
 
+  static Widget _buildContextMenu(BuildContext context, EditableTextState editableTextState) =>
+      AdaptiveTextSelectionToolbar.buttonItems(
+        anchors: editableTextState.contextMenuAnchors,
+        buttonItems: [
+          for (final item in editableTextState.contextMenuButtonItems)
+            if (switch (item.type) {
+              ContextMenuButtonType.cut ||
+              ContextMenuButtonType.copy ||
+              ContextMenuButtonType.paste ||
+              ContextMenuButtonType.selectAll => true,
+              _ => false,
+            })
+              item,
+        ],
+      );
+
   /// Determines the current password visibility state, using external control if provided, otherwise internal state.
   bool get _isPasswordVisible {
     return widget.passwordVisible ?? _internalPasswordVisible;
   }
 
   void _togglePasswordVisibility() {
-    if (widget.onPasswordVisibilityChanged != null) {
-      widget.onPasswordVisibilityChanged!(!_isPasswordVisible);
-    } else {
-      setState(() {
-        _internalPasswordVisible = !_internalPasswordVisible;
-      });
+    if (widget.enabled == false) return;
+    final next = !_isPasswordVisible;
+    if (widget.passwordVisible == null) {
+      setState(() => _internalPasswordVisible = next);
     }
+    widget.onPasswordVisibilityChanged?.call(next);
   }
 
   /// Builds the password visibility toggle widget, using a custom builder if provided, otherwise default icons.
   Widget _buildPasswordToggle() {
+    final label = widget.passwordToggleLabel!(_isPasswordVisible);
     if (widget.passwordToggleIconBuilder != null) {
-      return widget.passwordToggleIconBuilder!(
-        isVisible: _isPasswordVisible,
-        onToggle: _togglePasswordVisibility,
+      return Semantics(
+        label: label,
+        button: true,
+        enabled: widget.enabled != false,
+        onTap: widget.enabled == false ? null : _togglePasswordVisibility,
+        excludeSemantics: true,
+        child: ExcludeFocus(
+          excluding: widget.enabled == false,
+          child: IgnorePointer(
+            ignoring: widget.enabled == false,
+            child: widget.passwordToggleIconBuilder!(
+              isVisible: _isPasswordVisible,
+              onToggle: _togglePasswordVisibility,
+            ),
+          ),
+        ),
       );
     }
 
     return SaIconButton(
+      tooltip: label,
       icon: SaIcon(
         icon: SaIconSource.huge(
           _isPasswordVisible ? HugeIconsStrokeRounded.viewOff : HugeIconsStrokeRounded.view,
         ),
       ),
-      onPressed: _togglePasswordVisibility,
+      onPressed: widget.enabled == false ? null : _togglePasswordVisibility,
     );
   }
 }

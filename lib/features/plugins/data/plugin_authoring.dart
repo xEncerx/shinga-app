@@ -1,4 +1,4 @@
-part of 'package:shinga/features/plugins/data/plugin_application.dart';
+part of 'plugin_application.dart';
 
 /// A host-owned workspace handle; manifest flags cannot mint project provenance.
 final class PluginProject {
@@ -27,15 +27,17 @@ final class PluginProject {
     final manifest = _manifest;
     final source = _source;
     final revision = _revision;
-    final result = _writes.then((_) async {
-      final file = File.fromUri(_directory.uri.resolve('draft.json'));
-      final temporary = File('${file.path}.pending');
-      await temporary.writeAsString(
-        jsonEncode({'manifest': manifest, 'source': source, 'revision': revision}),
-        flush: true,
-      );
-      await temporary.rename(file.path);
-    });
+    final result = _writes.then(
+      (_) => _pluginBoundary(() async {
+        final file = File.fromUri(_directory.uri.resolve('draft.json'));
+        final temporary = File('${file.path}.pending');
+        await temporary.writeAsString(
+          jsonEncode({'manifest': manifest, 'source': source, 'revision': revision}),
+          flush: true,
+        );
+        await temporary.rename(file.path);
+      }),
+    );
     _writes = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
     return result;
   }
@@ -435,13 +437,13 @@ final class PluginAuthoring {
           throw PluginTemplateUnavailable(response.statusCode);
         }
         if (response.contentLength > PluginZipArchive.maxInputBytes) {
-          throw const PluginZipException(PluginZipFailure.tooLarge);
+          throw const PluginArchiveTooLarge();
         }
         while (await next) {
           _checkOperation(token);
           final chunk = body.current;
           if (bytes.length + chunk.length > PluginZipArchive.maxInputBytes) {
-            throw const PluginZipException(PluginZipFailure.tooLarge);
+            throw const PluginArchiveTooLarge();
           }
           bytes.add(chunk);
           next = body.moveNext()..ignore();
@@ -500,7 +502,7 @@ final class PluginAuthoring {
   }
 
   /// Validates exact captured bytes and signs only deterministic selected-file export.
-  Future<Uint8List> exportZip(PluginProject project) async {
+  Future<Uint8List> exportZip(PluginProject project) => _pluginBoundary(() async {
     _requireProject(project);
     final snapshot = PluginEditorSnapshot._(project);
     final files = _files(snapshot);
@@ -514,7 +516,7 @@ final class PluginAuthoring {
       entryBytes: files[valid.manifest.entry.value]!,
     );
     return PluginZipArchive.encode({...files, 'signature.json': signature.toBytes()});
-  }
+  });
 
   Map<String, List<int>> _files(PluginEditorSnapshot snapshot) {
     _boundText(snapshot.manifestText, snapshot.sourceText);
@@ -537,7 +539,7 @@ final class PluginAuthoring {
   }
 
   void _requireOpen() {
-    if (_closed || _app._closed) throw StateError('Authoring is closed');
+    if (_closed || _app._closed) throw const SourceClosed();
   }
 
   void _requireProject(PluginProject project) {
@@ -559,9 +561,18 @@ final class PluginAuthoring {
     return () async {
       try {
         _checkOperation(controller.token);
-        final result = await action(controller.token);
+        final result = await _pluginBoundary(() => action(controller.token));
         _checkOperation(controller.token);
         return result;
+      } on TimeoutException {
+        _checkOperation(controller.token);
+        throw const PluginTemplateDownloadFailed();
+      } on SocketException {
+        _checkOperation(controller.token);
+        throw const PluginTemplateDownloadFailed();
+      } on HttpException {
+        _checkOperation(controller.token);
+        throw const PluginTemplateDownloadFailed();
       } on Object {
         _checkOperation(controller.token);
         rethrow;
@@ -669,7 +680,7 @@ final class PluginEditorSession {
             ? _SourceProfileAdapter.descriptors(result.artifact)
             : const [],
       );
-    } on PluginPreparationException catch (error) {
+    } on PluginPreparationFailure catch (error) {
       return PluginAnalysisReport._(captured, false, error.diagnostics, const []);
     }
   }
@@ -688,7 +699,7 @@ final class PluginEditorSession {
     if (hosts.any(
       (host) => !requested.any((pattern) => PluginNetworkPolicy.covers(pattern, host)),
     )) {
-      throw StateError('Test approval exceeds requested permissions');
+      throw const PluginPermissionRejected();
     }
     _approved
       ..clear()
@@ -698,7 +709,9 @@ final class PluginEditorSession {
   /// Reads isolated typed test settings, never an installed plugin's settings.
   Future<PluginSettingsView> readTestSettings() {
     _requireOpen();
-    return _authoring._app._persistence.readSettings(_testId, _manifest(snapshot));
+    return _pluginBoundary(
+      () => _authoring._app._persistence.readSettings(_testId, _manifest(snapshot)),
+    );
   }
 
   /// Applies existing typed CAS setting semantics only to this editor's test state.
@@ -707,11 +720,13 @@ final class PluginEditorSession {
     required List<PluginSettingChange> changes,
   }) {
     _requireOpen();
-    return _authoring._app._persistence.patchSettings(
-      _testId,
-      _manifest(snapshot),
-      expectedRevision: expectedRevision,
-      changes: changes,
+    return _pluginBoundary(
+      () => _authoring._app._persistence.patchSettings(
+        _testId,
+        _manifest(snapshot),
+        expectedRevision: expectedRevision,
+        changes: changes,
+      ),
     );
   }
 
@@ -740,7 +755,7 @@ final class PluginEditorSession {
     unawaited(() async {
       try {
         await _run(captured, id, request, cancellation.token, approvals);
-      } on PluginPreparationException catch (error) {
+      } on PluginPreparationFailure catch (error) {
         _terminal(captured, id, cancellation.token, PluginEditorPreparationFailure(error));
       } on Object {
         _terminal(captured, id, cancellation.token, const PluginEditorUnexpectedFailure());
@@ -965,7 +980,7 @@ final class PluginEditorSession {
     _requireOpen();
     final completion = Completer<void>();
     _clearing = completion.future;
-    return () async {
+    return _pluginBoundary(() async {
       try {
         await cancel();
         await _authoring._app._persistence.retireTestState(_testId);
@@ -977,11 +992,11 @@ final class PluginEditorSession {
         _clearing = null;
         completion.complete();
       }
-    }();
+    });
   }
 
   /// Cancels/drains the run and removes isolated state before closing event delivery.
-  Future<void> close() => _closure ??= _close();
+  Future<void> close() => _closure ??= _pluginBoundary(_close);
 
   Future<void> _close() async {
     _closed = true;
@@ -997,7 +1012,7 @@ final class PluginEditorSession {
   }
 
   void _requireOpen() {
-    if (_closed || _authoring._app._closed) throw StateError('Editor is closed');
+    if (_closed || _authoring._app._closed) throw const SourceClosed();
     if (_clearing != null) throw StateError('Test state is being cleared');
   }
 }

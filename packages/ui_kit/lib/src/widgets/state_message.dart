@@ -30,6 +30,7 @@ class SaStateMessage extends StatelessWidget {
     this.buttonText,
     this.onPressed,
     this.stateType = SaStateMessageType.empty,
+    this.compact = false,
     super.key,
   });
 
@@ -38,6 +39,7 @@ class SaStateMessage extends StatelessWidget {
     required this.title,
     this.description,
     this.spacing,
+    this.compact = false,
     super.key,
   }) : stateType = SaStateMessageType.empty,
        icon = null,
@@ -52,6 +54,7 @@ class SaStateMessage extends StatelessWidget {
     this.buttonText,
     this.onPressed,
     super.key,
+    this.compact = false,
   }) : stateType = SaStateMessageType.warning,
        icon = const SaIconSource.material(Icons.warning_rounded);
 
@@ -63,6 +66,7 @@ class SaStateMessage extends StatelessWidget {
     this.buttonText,
     this.onPressed,
     super.key,
+    this.compact = false,
   }) : stateType = SaStateMessageType.error,
        icon = const SaIconSource.material(Icons.error_rounded);
 
@@ -72,6 +76,7 @@ class SaStateMessage extends StatelessWidget {
     this.description,
     this.spacing,
     super.key,
+    this.compact = false,
   }) : stateType = SaStateMessageType.success,
        icon = const SaIconSource.material(Icons.check_circle_outline_rounded),
        buttonText = null,
@@ -83,6 +88,7 @@ class SaStateMessage extends StatelessWidget {
     this.description,
     this.spacing,
     super.key,
+    this.compact = false,
   }) : stateType = SaStateMessageType.info,
        icon = const SaIconSource.material(Icons.info_outline_rounded),
        buttonText = null,
@@ -109,52 +115,47 @@ class SaStateMessage extends StatelessWidget {
   /// The type of state message.
   final SaStateMessageType stateType;
 
+  /// Uses a content-sized inline layout instead of a centered page state.
+  final bool compact;
+
   /// Builds the widget tree for this state message.
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.colors;
     final (fg, bg) = _getColors(context);
 
-    return ConstrainedBox(
-      constraints: const BoxConstraints(
-        maxHeight: 400,
-        maxWidth: 400,
-      ),
-      child: Center(
-        child: Column(
-          spacing: spacing ?? AppSpacing.s,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (icon != null) _buildStateIcon(fg, bg),
-            const SizedBox(height: AppSpacing.s),
-            SaText(
-              title,
-              textAlign: TextAlign.center,
-              style: AppTextStyle.h5,
-            ),
-            if (description != null)
-              SaText(
-                description!,
-                textAlign: TextAlign.center,
-                style: AppTextStyle.titleM.copyWith(color: colorScheme.onSurfaceVariant),
-              ),
-            const SizedBox(height: AppSpacing.s),
-            if (buttonText != null)
-              SaPrimaryButton(
-                width: 140,
-                height: 38,
-                foregroundColor: fg,
-                backgroundColor: bg,
-                borderRadius: BorderRadius.circular(AppRadius.full),
-                onPressed: onPressed,
-                child: SaText(
-                  buttonText!,
-                  style: AppTextStyle.bodyBold,
-                ),
-              ),
-          ],
+    final content = Column(
+      spacing: spacing ?? AppSpacing.s,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (icon != null) _buildStateIcon(fg, bg),
+        SaText(
+          title,
+          textAlign: compact ? TextAlign.start : TextAlign.center,
+          style: compact ? AppTextStyle.bodyBold : AppTextStyle.h5,
         ),
-      ),
+        if (description != null)
+          SaText(
+            description!,
+            textAlign: compact ? TextAlign.start : TextAlign.center,
+            style: (compact ? AppTextStyle.body : AppTextStyle.titleM).copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+        if (buttonText != null)
+          SaPrimaryButton(
+            foregroundColor: fg,
+            backgroundColor: bg,
+            borderRadius: BorderRadius.circular(AppRadius.full),
+            onPressed: onPressed,
+            child: SaText(buttonText!, style: AppTextStyle.bodyBold),
+          ),
+      ],
+    );
+    if (compact) return content;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 400),
+      child: Center(child: content),
     );
   }
 
@@ -179,7 +180,7 @@ class SaStateMessage extends StatelessWidget {
   Widget _buildStateIcon(Color iconColor, Color backgroundColor) {
     return SaDecoratedIcon(
       icon: icon!,
-      iconSize: 48,
+      iconSize: compact ? 24 : 48,
       shape: BoxShape.circle,
       iconColor: iconColor,
       backgroundColor: backgroundColor,

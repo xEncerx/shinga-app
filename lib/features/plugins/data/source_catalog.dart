@@ -1,4 +1,4 @@
-part of 'package:shinga/features/plugins/data/plugin_application.dart';
+part of 'plugin_application.dart';
 
 /// Current state of one source load, including unavailable sources and failures.
 final class SourceLoadState<T> {
@@ -69,7 +69,7 @@ final class SourceCatalog {
     cancellation: cancellation,
   );
 
-  /// Loads and caches a schema under the actual post-admission environment.
+  /// Reuses declarations for the same installation, artifact, settings and locale.
   Future<SourceResult<CatalogSearchSchema>> getSearchSchema(
     SourceReference source, {
     PluginCancellationToken? cancellation,
@@ -217,7 +217,7 @@ final class SourceCatalog {
     PluginReadiness.incompatible => const SourceIncompatible(),
   };
   void _requireOpen() {
-    if (_closed || _app._closed) throw StateError('Source catalog is closed');
+    if (_closed || _app._closed) throw const SourceClosed();
   }
 
   Future<SourceResult<T>> _call<T>(
@@ -278,6 +278,25 @@ final class SourceCatalog {
     SourceReference source,
     PluginCancellationToken? cancellation,
   ) async {
+    if (_closed || _app._closed) return const SourceFailure(SourceClosed());
+    if (cancellation?.isCancelled ?? false) return const SourceFailure(SourceCancelled());
+    final entry = _app.manager._installed[source.pluginId];
+    if (entry == null || entry.record.installationId != source.installationId) {
+      return const SourceFailure(SourceStaleInstallation());
+    }
+    final unavailable = _unavailable(entry.descriptor);
+    if (unavailable != null) return SourceFailure(unavailable);
+    if (entry.settingsRevision case final revision?) {
+      final environment = SourceEnvironment(
+        source: source,
+        digest: entry.record.digest,
+        settingsRevision: revision,
+        locale: _app._locale(),
+      );
+      if (_schemas[environment] case final cached?) {
+        return SourceSuccess(cached, environment);
+      }
+    }
     final result = await _call(
       source,
       PluginSourceMethod.searchSchema,
@@ -422,10 +441,10 @@ final class SourceSearchSession {
 
   /// Requests at most one next page for the named source; siblings are untouched.
   Future<void> loadMore(SourceReference source) {
-    if (_closed) return Future.error(StateError('Search session is closed'));
+    if (_closed) return Future.error(const SourceClosed());
     final flow = _flows[source];
     if (flow == null) return Future.error(ArgumentError('Source is not in this session'));
-    if (flow.retired) return Future.error(StateError('Source changed; open a new search session'));
+    if (flow.retired) return Future.error(const SourceChanged());
     if (flow.pending != null) return flow.pending!;
     if (!flow.hasMore) return Future<void>.value();
     final completion = Completer<void>();
@@ -499,7 +518,7 @@ final class SourceSearchController {
       _replace(() => _catalog.openLocalSearch(source, input));
   Future<SourceSearchSession> _replace(SourceSearchSession Function() create) {
     final result = _tail.then((_) async {
-      if (_closed) throw StateError('Search controller is closed');
+      if (_closed) throw const SourceClosed();
       await _current?.close();
       return _current = create();
     });

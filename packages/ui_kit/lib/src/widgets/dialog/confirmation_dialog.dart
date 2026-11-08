@@ -8,6 +8,8 @@ class SaConfirmationDialog extends StatelessWidget {
   /// Creates a [SaConfirmationDialog] widget.
   const SaConfirmationDialog({
     required this.onConfirm,
+    required this.cancelText,
+    required this.confirmText,
     super.key,
     this.icon,
     this.iconColor,
@@ -15,8 +17,6 @@ class SaConfirmationDialog extends StatelessWidget {
     this.titleTextStyle,
     this.description,
     this.descriptionTextStyle,
-    this.cancelText,
-    this.confirmText,
     this.cancelButton,
     this.confirmButton,
     this.backgroundColor,
@@ -44,10 +44,10 @@ class SaConfirmationDialog extends StatelessWidget {
   final TextStyle? descriptionTextStyle;
 
   /// Text for the cancel button.
-  final String? cancelText;
+  final String cancelText;
 
   /// Text for the confirm button.
-  final String? confirmText;
+  final String confirmText;
 
   /// Custom cancel button widget.
   final Widget? cancelButton;
@@ -92,13 +92,12 @@ class SaConfirmationDialog extends StatelessWidget {
         cancelButton ??
             SaTextButton(
               onPressed: () => _onCancel(context),
-              child: SaText(cancelText ?? 'Cancel'),
+              child: SaText(cancelText),
             ),
         confirmButton ??
             SaPrimaryButton(
-              width: 120,
               onPressed: () => _onConfirm(context),
-              child: SaText(confirmText ?? 'Yes'),
+              child: SaText(confirmText),
             ),
       ],
       backgroundColor: backgroundColor,

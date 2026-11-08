@@ -100,6 +100,12 @@ final class PluginHostPersistence implements PluginHostCapabilities {
     return _settings.read(installationId, manifest);
   }
 
+  /// Marks reconciliation feedback presented without consuming future notices.
+  void acknowledgeSettingsMigration(String installationId, int revision) {
+    if (_disposed) throw StateError('Persistence is disposed');
+    _settings.acknowledgeMigration(installationId, revision);
+  }
+
   /// Atomically applies partial changes only if the expected revision is current.
   ///
   /// Manifest migration completes before comparing revisions, so a conflict

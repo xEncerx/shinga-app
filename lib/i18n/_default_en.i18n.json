@@ -7,76 +7,242 @@
         "no": "No",
         "success": "Success",
         "retry": "Retry",
-        "save": "Save"
-    },
-    "auth": {
-        "validation": {
-            "fieldRequired": "This field is required.",
-            "invalidEmail": "Please enter a valid email address.",
-            "minLength": "Minimum length is $min characters.",
-            "maxLength": "Maximum length is $max characters.",
-            "betweenLength": "Length must be between $min and $max characters.",
-            "passwordStrength": "Use uppercase, lowercase, and numbers",
-            "invalidUsername": "Only letters, numbers, _ and - are allowed",
-            "invalidVerificationCode": "Enter a 6-digit verification code.",
-            "invalidUrl": "Invalid URL."
-        },
-        "common": {
-            "identifier": "Username/Email",
-            "username": "Username",
-            "email": "Email",
-            "password": "Password"
-        },
-        "login": {
-            "title": "Welcome back",
-            "subtitle": "Welcome back! Please log in to your account",
-            "loginButton": "Log In",
-            "forgotPasswordButton": "Forgot Password?",
-            "noAccount": "Don't have an account?",
-            "successMessage": "You have successfully logged in."
-        },
-        "signUp": {
-            "title": "Create an Account",
-            "subtitle": "Sign up to start using Shinga",
-            "signUpButton": "Sign Up",
-            "alreadyHaveAccount": "Already have an account?",
-            "successMessage": "Account successfully created. You can now log in."
-        },
-        "passwordReset": {
-            "backToLogin": "Remembered your password?",
-            "title": "Password Reset",
-            "emailStep": {
-                "title": "Password Reset",
-                "subtitle": "Enter the email address associated with your account and we'll send you a recovery code.",
-                "sendButton": "Send Code",
-                "successMessage": "If an account with that email exists, you'll receive a recovery email with a code."
-            },
-            "verificationStep": {
-                "title": "Verification Code",
-                "subtitle": "Enter the code we sent to your email address.",
-                "verifyButton": "Verify Code",
-                "resendButton": "Resend Code"
-            },
-            "newPasswordStep": {
-                "title": "New Password",
-                "subtitle": "Enter a new password for your account.",
-                "newPasswordLabel": "New Password",
-                "confirmPasswordLabel": "Confirm Password",
-                "resetButton": "Reset Password",
-                "passwordsDoNotMatchError": "Passwords do not match.",
-                "successMessage": "Your password has been successfully reset. You can now log in with your new password."
-            }
+        "save": "Save",
+        "loading": "Loading…",
+        "refresh": "Refresh",
+        "reload": "Reload",
+        "none": "None",
+        "close": "Close",
+        "clear": "Clear",
+        "apply": "Apply",
+        "reset": "Reset",
+        "loadMore": "Load more",
+        "add": "Add",
+        "edit": "Edit",
+        "delete": "Delete",
+        "moveUp": "Move up",
+        "moveDown": "Move down",
+        "scrollUp": "Scroll to top",
+        "fields": {
+            "hideLabel": "Hide",
+            "showLabel": "Show"
         }
     },
-    "favorites": {
-        "sectionName": "Favorites",
-        "searchBarTitle": "Start searching ...",
-        "emptyState": {
-            "title": "No Favorites Yet",
-            "description": "Start adding your favorite titles to see them here."
+        "home": {
+        "title": "Home",
+        "noSources": {
+            "title": "Empty content.",
+            "description": "No source content yet. Install or configure a plugin to get started."
+        },
+        "empty": "No titles",
+        "unsupported": "This source does not provide this content.",
+        "failed": "Unable to load source content",
+        "connectionAdvice": "Check your connection and source settings, then try again.",
+        "partialFailure": "Some source content could not be loaded",
+        "recommended": "Recommended",
+        "latest": "Latest",
+        "popular": "Popular",
+        "trending": "Trending"
+    },
+    "search": {
+        "title": "Search",
+        "hint": "Search manga...",
+        "submit": "Search",
+        "empty": "No matching titles",
+        "failed": "Search failed",
+        "scrollUp": "Scroll to top",
+        "history": {
+            "title": "HISTORY",
+            "empty": "Find your next title",
+            "invitation": "Enter a query to start searching.",
+            "delete": "Remove query"
+        },
+        "filters": {
+            "title": "Search filters",
+            "advanced": "Advanced",
+            "sort": "Sort by",
+            "ascending": "Ascending",
+            "descending": "Descending",
+            "unset": "Not set",
+            "selection": {
+                "neutral": "Not selected",
+                "exclude": "Excluded",
+                "include": "Selected"
+            },
+            "looseSearch": "Loose matching",
+            "matchModes": {
+                "title": "Matching modes",
+                "loose": "Loose — a title must match at least one of the selected values.",
+                "strict": "Strict — a title must match all selected values at the same time."
+            },
+            "searchOptions": "Search options",
+            "selected": "Selected: $count",
+            "selectionSummary": "Included: $included · excluded: $excluded",
+            "min": "From",
+            "max": "To",
+            "invalidNumber": "Enter a valid number.",
+            "unavailable": "Filters are unavailable"
+        }
+    },
+    "library": {
+        "screen": {
+            "title": "Library",
+            "empty": "No saved titles in this bookmark.",
+            "noMatches": "No saved titles match your search."
+        },
+        "sort": {
+            "title": "Sort library",
+            "updated": "Last updated",
+            "year": "Publication year",
+            "name": "Title",
+            "rating": "Personal rating",
+            "ascending": "Ascending",
+            "descending": "Descending",
+            "titleAscending": "A to Z",
+            "titleDescending": "Z to A"
+        },
+        "manager": {
+            "title": "Manage bookmarks",
+            "reorder": "Drag to reorder",
+            "deleteTitle": "Delete bookmark",
+            "deleteDescription": "Saved titles will be moved to the selected bookmark.",
+            "destination": "Move saved titles to"
+        },
+        "editor": {
+            "create": "New bookmark",
+            "edit": "Edit bookmark",
+            "name": "Name",
+            "color": "Choose color",
+            "changeColor": "Change color",
+            "changeIcon": "Change icon",
+            "resetName": "Use localized builtin name"
+        },
+        "errors": {
+            "load": "Unable to load library",
+            "saveBookmark": "Unable to save bookmark",
+            "delete": "Unable to delete bookmark"
+        },
+        "details": {
+            "saved": "Saved title",
+            "source": "Source title",
+            "volumes": "Volumes",
+            "sourceFavorites": "Source favorites",
+            "publicationStart": "Publication start",
+            "publicationEnd": "Publication end"
+        },
+        "bookmarks": {
+            "reading": "Reading",
+            "completed": "Completed",
+            "dropped": "Dropped",
+            "planning": "Planning"
+        }
+    },
+    "plugins": {
+        "title": "Plugins",
+        "pluginListEmpty": "The list of plugins is empty",
+        "status": {
+            "ready": "Ready",
+            "disabled": "Disabled",
+            "configurationRequired": "Configuration required",
+            "incompatible": "Incompatible: import a compatible update."
+        },
+        "addPlugin": {
+            "title": "Add plugin",
+            "importZip": "Import ZIP"
+        },
+        "installationDialog": {
+            "title": "Plugin Installation",
+            "version": "Version",
+            "versionChanged": "$oldVersion → $newVersion",
+            "downgradeWarning": "You are installing an older version. Saved data may not work correctly.",
+            "samePrecedenceWarning": "The plugin's contents changed without a version increase. The current package will be replaced.",
+            "cleanReplacementWarning": "The plugin's origin has changed. Settings and private data will be deleted. Library titles will be kept.",
+            "signer": "Signer",
+            "networkPermission": {
+                "title": "Network Permissions",
+                "description": "The plugin will have access to the following network hosts:"
+            },
+            "approveMessage": "I trust this plugin and approve its installation.",
+            "approve": "Install"
+        },
+        "passwordDialog": {
+            "title": "ZIP password",
+            "description": "Enter the archive password. A failed decode can mean a wrong password or damaged encrypted data.",
+            "prepare": "Prepare"
+        },
+        "settings": {
+            "title": "Plugin settings",
+            "missing": "This source is not installed.",
+            "information": "About the plugin",
+            "parameters": "Settings",
+            "version": "Version",
+            "enabled": "Enabled",
+            "enable": "Enable plugin",
+            "disable": "Disable plugin",
+            "more": "More actions",
+            "copied": "Copied",
+            "noSettings": "No settings available.",
+            "required": "Required",
+            "invalidValue": "Enter a valid value.",
+            "requiredValue": "Set a value.",
+            "saved": "Settings saved",
+            "reset": "Default",
+            "undo": "Undo change",
+            "select": "Select",
+            "selected": "Selected: $count",
+            "search": "Search options",
+            "secretSaved": "Saved",
+            "secretMissing": "Not set",
+            "secretReplacement": "New value",
+            "secretRemoved": "Will be removed",
+            "secretHint": "Enter a new value",
+            "migration": "Settings updated",
+            "migrationHelp": "Some settings changed after the plugin update:",
+            "signature": {
+                "title": "Signature",
+                "publicKey": "Public key",
+                "digest": "Package fingerprint",
+                "signed": "The signature confirms that the package was signed with this key.",
+                "unknown": "The signature is valid. This publisher is not in Shinga’s trust registry.",
+                "unsigned": "This local plugin is not signed.",
+                "invalid": "The package signature could not be verified."
+            },
+            "permissions": {
+                "title": "Permissions",
+                "description": "The plugin requests network access to these domains:",
+                "empty": "No network access requested."
+            },
+            "uninstall": {
+                "title": "Uninstall plugin?",
+                "description": "All plugin data will be deleted. Your library will be kept.",
+                "action": "Uninstall plugin"
+            }
+        },
+        "signer": {
+            "developer": "Shinga developer",
+            "trusted": "Trusted publisher",
+            "unknown": "Unknown signed publisher",
+            "unsigned": "Unsigned local project",
+            "invalid": "Invalid signature"
         }
     },
     "titleDetail": {
+        "editError": "Could not save. Your changes are still here; try again.",
+        "bookmarkDialog": {
+            "title": "Change bookmark"
+        },
+        "checkpointDialog": {
+            "title": "Edit reading checkpoint",
+            "chapter": "Chapter",
+            "volume": "Volume"
+        },
+        "note": {
+            "title": "Note",
+            "add": "Add note"
+        },
+        "noteDialog": {
+            "title": "Edit note"
+        },
         "common": {
             "showMoreChips": "More",
             "showLessChips": "Show Less",
@@ -93,6 +259,7 @@
         "views": "Views",
         "year": "Year",
         "rating": {
+            "reset": "Clear rating",
             "my": "My Rating",
             "totalScores": "$scores ratings",
             "userScore": "Rating: $score",
@@ -101,7 +268,6 @@
             "excellent": "Excellent",
             "dialogTitle": "Did you like the title? Rate it!"
         },
-        "addToBookmarks": "Add to Bookmarks",
         "readButton": {
             "readTitle": "Read",
             "longPressAction": "Edit link via long press"
@@ -110,11 +276,6 @@
             "title": "Edit Title URL",
             "description": "Enter the URL you want to use for reading this title.",
             "hint": "Enter URL ..."
-        },
-        "replaceUrlDialog": {
-            "title": "Want to change the URL?",
-            "description": "You have stopped on this link. Do you want to update it?",
-            "hint": "Enter new URL ..."
         },
         "saveProgressDialog": {
             "title": "Save Reading Progress?",
@@ -134,39 +295,6 @@
                 "title": "Title ID:",
                 "copiedMessage": "Title ID copied to clipboard."
             }
-        }
-    },
-    "profile": {
-        "sectionName": "Profile",
-        "totalBookmarks": "Total",
-        "header": {
-            "fallbackDescription": "No description yet.",
-            "role": {
-                "user": "User",
-                "admin": "Admin",
-                "moderator": "Moderator",
-                "staff": "Staff"
-            }
-        },
-        "summary": {
-            "bookmarks": "Bookmarks",
-            "ratedTitles": "Rated titles",
-            "averageRating": "Average rating",
-            "topStatus": "Top status",
-            "noTopStatus": "No data"
-        },
-        "bookmarks": {
-            "title": "Bookmarks",
-            "emptyTitle": "No bookmarks yet",
-            "emptyDescription": "Add titles to bookmarks and your reading stats will appear here."
-        },
-        "ratings": {
-            "title": "Ratings",
-            "emptyTitle": "No ratings yet",
-            "emptyDescription": "Rate titles to build your rating distribution."
-        },
-        "state": {
-            "retry": "Retry"
         }
     },
     "reader": {
@@ -233,95 +361,6 @@
                     "description": "This action will delete all downloaded ad blocker rules. Are you sure you want to continue?",
                     "success": "Ad blocker cache cleared successfully."
                 }
-            }
-        }
-    },
-    "titleSearch": {
-        "searchBarTitle": "Start searching ...",
-        "historyTitle": "HISTORY",
-        "historyClear": "Clear history"
-    },
-    "userTitles": {
-        "bookmark": {
-            "notReading": "Not Reading",
-            "reading": "Reading",
-            "completed": "Completed",
-            "dropped": "Dropped",
-            "planning": "Planning"
-        }
-    },
-    "titles": {
-        "common": {
-            "status": "Status",
-            "type": "Type",
-            "rating": "Rating",
-            "chapters": "Chapters count",
-            "from": "From",
-            "to": "To"
-        },
-        "filter": {
-            "apply": "Apply",
-            "reset": "Reset",
-            "selected": "Selected: $count",
-            "chaptersLimitError": "Maximum: $max.",
-            "genres": {
-                "title": "Genres",
-                "selectTitle": "Select Genres",
-                "searchHint": "Search genres ..."
-            },
-            "categories": {
-                "title": "Categories",
-                "selectTitle": "Select Categories",
-                "searchHint": "Search categories ..."
-            }
-        },
-        "sorting": {
-            "title": "Sorting",
-            "by": {
-                "label": "Sort by",
-                "id": "ID",
-                "rating": "Rating",
-                "popularity": "Popularity",
-                "chapters": "Chapters count",
-                "views": "Views",
-                "favorites": "Favorites count",
-                "releaseDate": "Release Date",
-                "updateDate": "Update Date"
-            },
-            "order": {
-                "ascending": "Ascending",
-                "descending": "Descending"
-            }
-        },
-        "statuses": {
-            "ongoing": "Ongoing",
-            "finished": "Finished",
-            "discontinued": "Discontinued",
-            "licensed": "Licensed",
-            "frozen": "Frozen",
-            "anons": "Anons",
-            "unknown": "Unknown"
-        },
-        "types": {
-            "manga": "Manga",
-            "novel": "Novel",
-            "lightNovel": "Light Novel",
-            "oneshot": "Oneshot",
-            "doujinshi": "Doujinshi",
-            "manhwa": "Manhwa",
-            "manhua": "Manhua",
-            "comics": "Comics",
-            "webtoon": "Webtoon",
-            "other": "Other"
-        },
-        "errors": {
-            "emptyList": {
-                "title": "No items found",
-                "description": "The list is currently empty."
-            },
-            "fetchError": {
-                "title": "Failed to Load Titles",
-                "description": "An error occurred while fetching titles. Please try again."
             }
         }
     },
@@ -437,6 +476,286 @@
         "webViewIsolateCrashFailure": {
             "title": "WebView Isolate Crash Error",
             "description": "An error occurred in the WebView isolate process."
+        },
+        "sourceMissing": {
+            "title": "Plugin Not Installed",
+            "description": "Install this title's plugin to load fresh source data. Saved library data remains available."
+        },
+        "sourceClosed": {
+            "title": "Plugin Service Stopped",
+            "description": "The plugin service is no longer running. Reopen the application to continue."
+        },
+        "sourceDisabled": {
+            "title": "Plugin Disabled",
+            "description": "Enable this plugin in its settings to load source data."
+        },
+        "sourceConfigurationRequired": {
+            "title": "Plugin Setup Required",
+            "description": "Complete the required plugin settings before trying again."
+        },
+        "sourceIncompatible": {
+            "title": "Incompatible Plugin",
+            "description": "Install a plugin version compatible with this application."
+        },
+        "sourceChanged": {
+            "title": "Plugin Changed",
+            "description": "The plugin installation or source binding changed. Reload the page to use the current source."
+        },
+        "operationCancelled": {
+            "title": "Operation Cancelled",
+            "description": "The operation was cancelled."
+        },
+        "sourceTimedOut": {
+            "title": "Plugin Request Timed Out",
+            "description": "The plugin did not finish within the allowed time. Try again later."
+        },
+        "sourceResourceLimited": {
+            "title": "Plugin Limit Reached",
+            "description": "The plugin exceeded its execution limits. Try a smaller request or use an updated plugin."
+        },
+        "sourceHostDenied": {
+            "title": "Plugin Access Denied",
+            "description": "The application denied a capability requested by the plugin. Check its permissions."
+        },
+        "sourceInvalidResult": {
+            "title": "Invalid Plugin Response",
+            "description": "The plugin returned data that the application cannot accept. Check for a plugin update."
+        },
+        "sourceFailed": {
+            "title": "Plugin Execution Failed",
+            "description": "The plugin could not complete the request. Try again or check for a plugin update."
+        },
+        "sourceNotFound": {
+            "title": "Title Not Found at Source",
+            "description": "The source could not find this title. Saved library data has not been removed."
+        },
+        "sourceRequestRejected": {
+            "title": "Source Rejected the Request",
+            "description": "The source could not process this request. Check the search or filter values."
+        },
+        "sourceUnavailable": {
+            "title": "Source Temporarily Unavailable",
+            "description": "The source is temporarily unavailable. Try again later."
+        },
+        "sourceRateLimited": {
+            "title": "Source Request Limit Reached",
+            "description": "The source has limited requests. Wait before trying again."
+        },
+        "sourceUnsupported": {
+            "title": "Operation Not Supported",
+            "description": "This plugin does not support the requested operation."
+        },
+        "searchInputInvalid": {
+            "title": "Invalid Search",
+            "description": "Check the search text and filter values before trying again."
+        },
+        "searchUnknownField": {
+            "title": "Search Filter No Longer Available",
+            "description": "A selected filter is no longer supported. Reopen the filters and update your selection."
+        },
+        "searchWrongValueType": {
+            "title": "Invalid Filter Value",
+            "description": "A selected value does not match its filter type. Edit the affected filter."
+        },
+        "searchValueOutOfBounds": {
+            "title": "Filter Value Out of Range",
+            "description": "Enter a value within the limits shown by the filter."
+        },
+        "searchTextTooLong": {
+            "title": "Filter Text Too Long",
+            "description": "Shorten the text entered in the filter."
+        },
+        "searchUnknownOption": {
+            "title": "Filter Option No Longer Available",
+            "description": "A selected option is no longer supported. Reopen the filters and choose an available option."
+        },
+        "searchExclusionDisabled": {
+            "title": "Exclusion Not Supported",
+            "description": "This filter does not allow excluded options. Clear its exclusions."
+        },
+        "searchPositiveModeUnsupported": {
+            "title": "Filter Match Mode Not Supported",
+            "description": "Choose a matching mode supported by this filter."
+        },
+        "searchUnknownSort": {
+            "title": "Sort No Longer Available",
+            "description": "Choose an available sort order for this source."
+        },
+        "searchDirectionUnsupported": {
+            "title": "Sort Direction Not Supported",
+            "description": "Choose a direction supported by the selected sort."
+        },
+        "pluginManifestRejected": {
+            "title": "Invalid Plugin Manifest",
+            "description": "The plugin manifest is invalid. Ask the author for a corrected package."
+        },
+        "pluginContentRejected": {
+            "title": "Invalid Plugin Contents",
+            "description": "The plugin failed content validation. Use a corrected package from its author."
+        },
+        "pluginSignatureRejected": {
+            "title": "Invalid Plugin Signature",
+            "description": "The plugin signature is missing or invalid. Obtain an authentic signed package."
+        },
+        "pluginInstallationInvalid": {
+            "title": "Invalid Plugin Installation",
+            "description": "The saved installation metadata is inconsistent. Repair the plugin installation."
+        },
+        "pluginProjectTooLarge": {
+            "title": "Plugin Project Too Large",
+            "description": "Reduce the manifest or source size to fit the supported limits."
+        },
+        "pluginTemplateUnavailable": {
+            "title": "Template Unavailable",
+            "description": "The plugin template could not be downloaded. Check your connection and try again."
+        },
+        "pluginTemplateInvalid": {
+            "title": "Invalid Plugin Template",
+            "description": "The downloaded archive is not a supported plugin template."
+        },
+        "pluginEditorSearchStale": {
+            "title": "Search Results Outdated",
+            "description": "The project or search input changed. Start a new search."
+        },
+        "pluginSettingsConflict": {
+            "title": "Plugin Settings Changed",
+            "description": "The settings changed while being edited. Reload them before saving again."
+        },
+        "pluginSettingsRejected": {
+            "title": "Invalid Plugin Settings",
+            "description": "Check the plugin settings and correct the invalid values."
+        },
+        "pluginSecretKeyUnavailable": {
+            "title": "Secure Storage Unavailable",
+            "description": "The application could not access the key required for plugin secrets. Check your system's secure storage."
+        },
+        "pluginPersistenceUnavailable": {
+            "title": "Plugin Storage Unavailable",
+            "description": "The application could not read or save plugin data. Check storage access and available space."
+        },
+        "pluginInstallDecisionStale": {
+            "title": "Installation Request Outdated",
+            "description": "The plugin changed after preparation. Prepare the package again before confirming."
+        },
+        "pluginInstallConfirmationRequired": {
+            "title": "Installation Confirmation Required",
+            "description": "Review and acknowledge the plugin warnings and requested permissions."
+        },
+        "pluginPermissionRejected": {
+            "title": "Invalid Plugin Permissions",
+            "description": "The selected permissions do not match those requested by the plugin. Review the installation confirmation."
+        },
+        "pluginOperationFailed": {
+            "title": "Plugin Operation Failed",
+            "description": "The plugin operation could not be completed. Try again."
+        },
+        "libraryEntryMissing": {
+            "title": "Saved Title Not Found",
+            "description": "This title is no longer in your library. Reload the library to continue."
+        },
+        "libraryBookmarkMissing": {
+            "title": "Bookmark Not Found",
+            "description": "The selected bookmark no longer exists. Choose another bookmark."
+        },
+        "libraryDuplicateEntry": {
+            "title": "Title Already Saved",
+            "description": "This title is already in your library. Open the saved title instead."
+        },
+        "libraryTargetOccupied": {
+            "title": "Transfer Destination Already Saved",
+            "description": "The destination title already belongs to your library. Choose a different destination."
+        },
+        "libraryBindingChanged": {
+            "title": "Saved Title Changed",
+            "description": "The title was refreshed or transferred during this operation. Reload its details before trying again."
+        },
+        "libraryBuiltinBookmarkProtected": {
+            "title": "Built-in Bookmark",
+            "description": "Built-in bookmarks cannot be deleted."
+        },
+        "libraryBookmarkReplacementRequired": {
+            "title": "Replacement Bookmark Required",
+            "description": "Choose a bookmark for the saved titles before deleting this bookmark."
+        },
+        "libraryBookmarkReplacementInvalid": {
+            "title": "Invalid Replacement Bookmark",
+            "description": "Choose a different existing bookmark as the replacement."
+        },
+        "libraryFieldRequired": {
+            "title": "Required Title Field",
+            "description": "This field cannot be cleared. Enter a value or restore the source value."
+        },
+        "libraryCoverMustInherit": {
+            "title": "Restore the Source Cover",
+            "description": "Use the inherit option to restore the source cover instead of saving it as a custom cover."
+        },
+        "libraryCountInvalid": {
+            "title": "Invalid Chapter or Volume Count",
+            "description": "Chapter and volume counts must be zero or greater."
+        },
+        "libraryRatingInvalid": {
+            "title": "Invalid Personal Rating",
+            "description": "Choose a whole-number rating from 1 to 10, or clear the rating."
+        },
+        "libraryAssetMissing": {
+            "title": "Cover File Unavailable",
+            "description": "The saved cover file is unavailable. Select the file again or restore the source cover."
+        },
+        "libraryImageByteLengthInvalid": {
+            "title": "Invalid Cover File Size",
+            "description": "Choose a non-empty image within the supported file size limit."
+        },
+        "libraryImageFormatUnsupported": {
+            "title": "Unsupported Cover Format",
+            "description": "Choose an image in a supported format."
+        },
+        "libraryImageDimensionsInvalid": {
+            "title": "Unsupported Cover Dimensions",
+            "description": "Choose an image with dimensions within the supported limits."
+        },
+        "libraryImageAnimated": {
+            "title": "Animated Cover Not Supported",
+            "description": "Choose a still image instead of an animated cover."
+        },
+        "librarySourceIdentityMismatch": {
+            "title": "Source Returned a Different Title",
+            "description": "The source response does not match the requested title. The saved title was not updated."
+        },
+        "libraryStorageFailure": {
+            "title": "Library Storage Error",
+            "description": "The application could not read or save library data. Check storage access and available space."
+        },
+        "libraryImageInvalid": {
+            "title": "Invalid Cover Image",
+            "description": "The selected file could not be decoded as an image. Choose another image."
+        },
+        "pluginArchivePasswordRequired": {
+            "title": "Archive Password Required",
+            "description": "Enter the password for this encrypted plugin archive."
+        },
+        "pluginArchiveDecryptionFailed": {
+            "title": "Archive Could Not Be Decrypted",
+            "description": "Check the password and try again."
+        },
+        "pluginArchiveCorrupt": {
+            "title": "Damaged Plugin Archive",
+            "description": "The plugin archive is invalid or damaged. Download a fresh copy."
+        },
+        "pluginArchiveUnsupported": {
+            "title": "Unsupported Plugin Archive",
+            "description": "This archive uses an unsupported ZIP format or encryption method."
+        },
+        "pluginArchiveUnsafe": {
+            "title": "Unsafe Plugin Archive",
+            "description": "The archive contains unsafe entries and cannot be imported."
+        },
+        "pluginArchiveTooLarge": {
+            "title": "Plugin Archive Too Large",
+            "description": "The archive exceeds supported size or entry limits. Use a smaller package."
+        },
+        "pluginPackageReadRejected": {
+            "title": "Plugin File Could Not Be Read",
+            "description": "A required plugin file is missing, unsafe or exceeds supported limits. Obtain a corrected package."
         },
         "unknown": {
             "title": "Something Went Wrong",

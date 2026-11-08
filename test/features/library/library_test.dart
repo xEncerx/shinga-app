@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:drift/drift.dart' hide isNotNull, isNull;
+import 'package:drift/isolate.dart' show DriftRemoteException;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
@@ -10,12 +12,17 @@ import 'package:plugin_runtime/plugin_runtime.dart';
 import 'package:shinga/data/database/app_database.dart';
 import 'package:shinga/features/library/application/library_application.dart';
 import 'package:shinga/features/library/application/library_assets.dart';
+import 'package:shinga/features/library/application/library_bookmarks.dart';
 import 'package:shinga/features/library/data/library_image_files.dart';
 import 'package:shinga/features/library/data/repositories/library_repository_impl.dart';
 import 'package:shinga/features/library/data/snapshot_codec.dart';
 import 'package:shinga/features/library/domain/library_models.dart';
+import 'package:shinga/features/library/domain/library_repository.dart';
 import 'package:shinga/features/library/domain/library_sources.dart';
+import 'package:shinga/features/library/presentation/bloc/library_bloc.dart';
 import 'package:shinga/features/plugins/domain/source_models.dart';
+
+part 'library_browser_cases.dart';
 
 /// Acknowledged deterministic admission barrier, never a timing-based race.
 final class Barrier {
@@ -54,12 +61,18 @@ enum SqlBoundary {
 
   /// Ready image metadata publication.
   publishAsset,
+
+  /// Portable publication after a dictionary row changed within its transaction.
+  dictionaryPublication,
 }
 
 /// Observes executed SQL without pinning ORM whitespace, quoting or column order.
 final class SqlTrace extends QueryInterceptor {
   /// Actual SELECT statements used for bounded-query measurement.
   final List<String> selects = [];
+
+  /// Bound parameters of actual title reads, exposing hidden-bookmark queries.
+  final List<List<Object?>> titleReadArguments = [];
 
   /// One-shot publication failure at an observable persistence transition.
   SqlBoundary? failOn;
@@ -72,6 +85,21 @@ final class SqlTrace extends QueryInterceptor {
 
   /// Acknowledged native commit handoff.
   Barrier? commitBarrier;
+
+  /// One-shot barrier after a real bounded title SELECT has completed.
+  Barrier? readBarrier;
+
+  /// Injects a bounded-read failure without replacing the repository.
+  bool failRead = false;
+
+  /// Counts only actual bounded title SQL, excluding dictionary/asset queries.
+  int get titleReads => selects
+      .where(
+        (sql) =>
+            sql.toLowerCase().contains('join "library_snapshots"') &&
+            sql.toLowerCase().contains('limit'),
+      )
+      .length;
   SqlBoundary? _boundary(String statement) {
     final sql = statement.replaceAll('"', '').toLowerCase();
     final match = RegExp(r'\b(insert(?: or \w+)? into|update|delete from)\s+library_(\w+)')
@@ -84,6 +112,7 @@ final class SqlTrace extends QueryInterceptor {
         'user_state' => SqlBoundary.createState,
         'asset_operations' => SqlBoundary.beginAsset,
         'assets' => SqlBoundary.publishAsset,
+        'changes' => SqlBoundary.dictionaryPublication,
         _ => null,
       };
     }
@@ -113,9 +142,21 @@ final class SqlTrace extends QueryInterceptor {
     QueryExecutor executor,
     String statement,
     List<Object?> args,
-  ) {
+  ) async {
     selects.add(statement);
-    return executor.runSelect(statement, args);
+    final titleRead =
+        statement.toLowerCase().contains('join "library_snapshots"') &&
+        statement.toLowerCase().contains('limit');
+    if (titleRead) titleReadArguments.add(List.of(args));
+    if (titleRead && failRead) {
+      failRead = false;
+      throw StateError('Injected bounded read failure');
+    }
+    final barrier = titleRead ? readBarrier : null;
+    if (barrier != null) readBarrier = null;
+    final rows = await executor.runSelect(statement, args);
+    if (barrier != null) await barrier.hold();
+    return rows;
   }
 
   @override
@@ -252,7 +293,10 @@ final class LibraryFixture {
   Future<void> reopen() async {
     trace = SqlTrace();
     database = AppDatabase(
-      NativeDatabase(File('${directory.path}/app.sqlite')).interceptWith(trace),
+      NativeDatabase(
+        File('${directory.path}/app.sqlite'),
+        setup: AppDatabase.nativeOptions.setup,
+      ).interceptWith(trace),
     );
     library = await openLibrary(
       database: database,
@@ -305,7 +349,119 @@ void main() {
   tearDown(() async {
     await f.dispose();
   });
-  final failure = isA<LibraryException>();
+  final failure = isA<LibraryFailure>();
+  group('library browser contracts', () => _libraryBrowserTests(() => f));
+
+  test('bounded DB prefixes filter all effective names and preserve page boundaries', () async {
+    final ids = <String>[];
+    for (var i = 0; i < 7; i++) {
+      ids.add(await f.add(LibraryKey('source.pages', 'title-$i')));
+      await (f.database.update(
+        f.database.libraryEntriesTable,
+      )..where((t) => t.id.equals(ids.last))).write(
+        LibraryEntriesTableCompanion(
+          updatedAt: Value(DateTime.utc(2020).add(Duration(seconds: i))),
+        ),
+      );
+    }
+    final calls = f.sources.calls;
+    final first = await f.library.watchQuery(const LibraryQuery(), limit: 3).first;
+    expect(first.entries.map((e) => e.id), ids.reversed.take(3));
+    expect(first.hasMore, isTrue);
+    final expanded = await f.library.watchQuery(const LibraryQuery(), limit: 6).first;
+    expect(expanded.entries.map((e) => e.id), ids.reversed.take(6));
+    expect(expanded.entries.map((e) => e.id).toSet(), hasLength(6));
+    expect(f.trace.selects.last.toLowerCase(), contains('limit'));
+    await f.library.edits.metadata(
+      ids.last,
+      LibraryField.title,
+      LibraryOverride.replace(
+        LocalizedText({
+          LocaleTag.tryParse('ru')!: 'Русское имя',
+          LocaleTag.tryParse('en')!: 'Other name',
+        }),
+      ),
+    );
+    await f.library.edits.metadata(
+      ids.last,
+      LibraryField.alternativeTitles,
+      const LibraryOverride.replace(['私の別名', 'literal %_']),
+    );
+    expect(
+      (await f.library.watchQuery(const LibraryQuery(text: '私の別名'), limit: 2).first).entries.map(
+        (e) => e.id,
+      ),
+      [ids.last],
+    );
+    expect(
+      (await f.library.watchQuery(const LibraryQuery(text: 'other NAME'), limit: 2).first).entries
+          .map((e) => e.id),
+      [ids.last],
+    );
+    expect(
+      (await f.library.watchQuery(const LibraryQuery(text: '%_'), limit: 2).first).entries.map(
+        (e) => e.id,
+      ),
+      [ids.last],
+    );
+    await f.library.edits.metadata(
+      ids.last,
+      LibraryField.alternativeTitles,
+      const LibraryOverride.replace(<String>[]),
+    );
+    expect(
+      (await f.library.watchQuery(const LibraryQuery(text: '私の別名'), limit: 2).first).entries,
+      isEmpty,
+    );
+    expect(f.sources.calls, calls, reason: 'Names and pagination are entirely local.');
+  });
+
+  test('query watches include unloaded moves, favorites and effective-name changes', () async {
+    final first = await f.add(const LibraryKey('source.query', 'first'));
+    final second = await f.add(const LibraryKey('source.query', 'second'));
+    await f.library.edits.bookmark(second, BuiltinBookmark.planning.id);
+    final states = StreamIterator(
+      f.library.watchQuery(
+        LibraryQuery(bookmarkId: BuiltinBookmark.reading.id, favoriteOnly: true, text: 'needle'),
+        limit: 1,
+      ),
+    );
+    try {
+      expect(await states.moveNext(), isTrue);
+      expect(states.current.entries, isEmpty);
+      await f.library.edits.metadata(
+        second,
+        LibraryField.alternativeTitles,
+        const LibraryOverride.replace(['needle']),
+      );
+      await f.library.edits.favorite(second, true);
+      await f.library.edits.bookmark(second, BuiltinBookmark.reading.id);
+      do {
+        expect(await states.moveNext(), isTrue);
+      } while (states.current.entries.isEmpty);
+      expect(states.current.entries.single.id, second);
+      await f.library.edits.metadata(
+        first,
+        LibraryField.alternativeTitles,
+        const LibraryOverride.replace(['needle']),
+      );
+      await f.library.edits.favorite(first, true);
+      await (f.database.update(f.database.libraryEntriesTable)
+            ..where((row) => row.id.equals(first)))
+          .write(LibraryEntriesTableCompanion(updatedAt: Value(DateTime.utc(2030))));
+      do {
+        expect(await states.moveNext(), isTrue);
+      } while (states.current.entries.single.id != first);
+      expect(states.current.hasMore, isTrue);
+      await f.library.remove(first);
+      do {
+        expect(await states.moveNext(), isTrue);
+      } while (states.current.entries.single.id != second);
+      expect(states.current.hasMore, isFalse);
+    } finally {
+      await states.cancel();
+    }
+  });
 
   test('typed source failures preserve causes and never publish failed library changes', () async {
     final id = await f.add();
@@ -540,11 +696,16 @@ void main() {
     );
     final id = await f.library.add(const LibraryKey('a', 'title'), bookmarkId: custom);
     final builtin = BuiltinBookmark.reading.id;
-    await Future.wait([
-      f.library.bookmarks.rename(builtin, 'Renamed'),
-      f.library.bookmarks.color(builtin, 0x11223344),
-      f.library.bookmarks.icon(builtin, BookmarkIcon.brokenHeart),
-      f.library.bookmarks.reorder(builtin, 99),
+    await f.library.bookmarks.edit(
+      builtin,
+      name: 'Renamed',
+      argb: 0x11223344,
+      iconKey: BookmarkIcon.brokenHeart,
+    );
+    await f.library.bookmarks.reorder([
+      custom,
+      ...initial.where((b) => b.id != builtin).map((b) => b.id),
+      builtin,
     ]);
     await expectLater(f.library.bookmarks.remove(builtin), throwsA(failure));
     await expectLater(f.library.bookmarks.remove(custom), throwsA(failure));
@@ -562,9 +723,14 @@ void main() {
     expect(changed.nameOverride, 'Renamed');
     expect(changed.argb, 0x11223344);
     expect(changed.iconKey, BookmarkIcon.brokenHeart);
-    expect(changed.order, 99);
-    expect(changed.revision, 5);
-    await f.library.bookmarks.rename(builtin, null);
+    expect(changed.order, 4);
+    expect(changed.revision, 3);
+    await f.library.bookmarks.edit(
+      builtin,
+      name: null,
+      argb: changed.argb,
+      iconKey: changed.iconKey,
+    );
     expect(
       (await f.library.bookmarks.getAll()).singleWhere((b) => b.id == builtin).nameOverride,
       isNull,
@@ -907,6 +1073,28 @@ void main() {
       await handle.truncate(LibraryAssets.maxBytes + 1);
       await handle.close();
       await expectLater(f.library.assets.importCover(id, oversized), throwsA(failure));
+      final malformed = File('${f.directory.path}/malformed.png');
+      await malformed.writeAsBytes(const [137, 80, 78, 71, 13, 10, 26, 10]);
+      await expectLater(
+        f.library.assets.importCover(id, malformed),
+        throwsA(isA<LibraryImageInvalid>()),
+      );
+      await expectLater(
+        f.library.assets.importCover(id, File('${f.directory.path}/missing-input')),
+        throwsA(
+          isA<LibraryStorageFailure>().having(
+            (error) => error.cause,
+            'filesystem cause',
+            isA<FileSystemException>(),
+          ),
+        ),
+      );
+      expect(await f.count('library_asset_operations'), 0);
+      expect(
+        ((await f.library.get(id))!.metadata.value(LibraryField.cover)! as AssetLibraryCover)
+            .assetId,
+        second,
+      );
       // Simulated process interruption: marker and published file durable, DB binding absent.
       final interrupted = newLibraryId();
       await f.database.customStatement(
@@ -1056,7 +1244,7 @@ void main() {
           .then<Object>((v) => v, onError: (Object e) => e),
     ]);
     expect(outcomes.whereType<String>().length, 1);
-    expect(outcomes.whereType<LibraryException>().length, 2);
+    expect(outcomes.whereType<LibraryFailure>().length, 2);
     expect((await f.library.refs([destination])).length, 1);
     expect(await f.count('library_snapshots'), await f.count('library_entries'));
   });
@@ -1334,6 +1522,50 @@ void main() {
     });
   }
 
+  for (final background in [false, true]) {
+    test('SQLite failure rolls back personal edits (background: $background)', () async {
+      if (background) {
+        await f.close();
+        f.database = AppDatabase(
+          NativeDatabase.createBackgroundConnection(
+            File('${f.directory.path}/app.sqlite'),
+            setup: AppDatabase.nativeOptions.setup,
+          ),
+        );
+        f.library = await openLibrary(
+          database: f.database,
+          sources: f.sources,
+          files: LibraryImageFiles(f.assetDirectory),
+        );
+      }
+      final id = await f.add();
+      final before = (await f.library.get(id))!;
+      await f.database.customStatement('''
+        CREATE TRIGGER reject_library_note BEFORE UPDATE OF note ON library_user_state
+        BEGIN SELECT RAISE(ABORT, 'Injected SQLite publication failure'); END
+      ''');
+      final cause = background
+          ? isA<DriftRemoteException>().having(
+              (error) => error.remoteCause,
+              'remote SQLite cause',
+              isA<SqliteException>(),
+            )
+          : isA<SqliteException>();
+      await expectLater(
+        f.library.edits.note(id, 'must roll back'),
+        throwsA(
+          isA<LibraryStorageFailure>().having((error) => error.cause, 'SQLite cause', cause),
+        ),
+      );
+      final after = (await f.library.get(id))!;
+      expect(after.userState.note, before.userState.note);
+      expect(after.revision, before.revision);
+      await f.database.customStatement('DROP TRIGGER reject_library_note');
+      await f.library.edits.note(id, 'successful retry');
+      expect((await f.library.get(id))!.userState.note, 'successful retry');
+    });
+  }
+
   test('filesystem publication failure preserves the old cover and reclaims preparation', () async {
     final id = await f.add();
     final input = File('assets/images/404_placeholder.png');
@@ -1345,7 +1577,16 @@ void main() {
       sources: f.sources,
       files: _FailingPublishedFiles(f.assetDirectory),
     );
-    await expectLater(f.library.assets.importCover(id, input), throwsA(isA<FileSystemException>()));
+    await expectLater(
+      f.library.assets.importCover(id, input),
+      throwsA(
+        isA<LibraryStorageFailure>().having(
+          (error) => error.cause,
+          'filesystem cause',
+          isA<FileSystemException>(),
+        ),
+      ),
+    );
     expect(
       ((await f.library.get(id))!.metadata.value(LibraryField.cover)! as AssetLibraryCover).assetId,
       oldAsset,

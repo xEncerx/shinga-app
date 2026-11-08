@@ -53,55 +53,60 @@ class SaChip extends StatelessWidget {
     final chipBorderColor = chipColor?.withValues(alpha: 0.3) ?? Colors.transparent;
     final foregroundColor = chipColor?.foreground(context);
 
-    return Material(
-      clipBehavior: Clip.antiAlias,
-      shape: chipTheme.shape?.copyWith(
-        side: BorderSide(color: chipBorderColor, width: 0.7),
-      ),
-      elevation: elevation,
-      child: Ink(
-        color: chipColor,
-        child: InkWell(
-          onTap: onTap,
-          splashFactory: NoSplash.splashFactory,
-          highlightColor: chipColor?.highlightColor(),
-          hoverColor: chipColor?.hoverColor(),
-          mouseCursor: onTap != null ? SystemMouseCursors.click : SystemMouseCursors.basic,
-          child: Padding(
-            padding:
-                chipTheme.padding ??
-                const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.m,
-                  vertical: AppSpacing.s,
-                ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (leadingIcon != null) ...[
-                  SaIcon(
-                    icon: leadingIcon!,
-                    size: 16,
-                    color: iconColor ?? foregroundColor,
+    return Semantics(
+      button: onTap != null,
+      child: Material(
+        clipBehavior: Clip.antiAlias,
+        shape: chipTheme.shape?.copyWith(
+          side: BorderSide(color: chipBorderColor, width: 0.7),
+        ),
+        elevation: elevation,
+        child: Ink(
+          color: chipColor,
+          child: InkWell(
+            onTap: onTap,
+            focusColor: chipColor?.focusColor(),
+            highlightColor: chipColor?.highlightColor(),
+            hoverColor: chipColor?.hoverColor(),
+            mouseCursor: onTap != null ? SystemMouseCursors.click : SystemMouseCursors.basic,
+            child: Padding(
+              padding:
+                  chipTheme.padding ??
+                  const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.m,
+                    vertical: AppSpacing.s,
                   ),
-                  const SizedBox(width: AppSpacing.xs),
-                ],
-                SaText(
-                  label,
-                  style:
-                      textStyle ??
-                      AppTextStyle.chip.copyWith(
-                        color: textColor ?? foregroundColor,
-                      ),
-                ),
-                if (icon != null) ...[
-                  const SizedBox(width: AppSpacing.xs),
-                  SaIcon(
-                    icon: icon!,
-                    size: 16,
-                    color: iconColor ?? foregroundColor,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (leadingIcon != null) ...[
+                    SaIcon(
+                      icon: leadingIcon!,
+                      size: 16,
+                      color: iconColor ?? foregroundColor,
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                  ],
+                  Flexible(
+                    child: SaText(
+                      label,
+                      style:
+                          textStyle ??
+                          AppTextStyle.chip.copyWith(
+                            color: textColor ?? foregroundColor,
+                          ),
+                    ),
                   ),
+                  if (icon != null) ...[
+                    const SizedBox(width: AppSpacing.xs),
+                    SaIcon(
+                      icon: icon!,
+                      size: 16,
+                      color: iconColor ?? foregroundColor,
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),
@@ -115,8 +120,8 @@ class SaChipGroup extends StatefulWidget {
   /// Creates a group of custom chips with proper spacing and collapse/expand logic.
   const SaChipGroup({
     required this.chips,
-    this.expandButtonLabel = 'more',
-    this.collapseButtonLabel = 'Hide',
+    required this.expandButtonLabel,
+    required this.collapseButtonLabel,
     super.key,
     this.spacing = AppSpacing.s,
     this.runSpacing = AppSpacing.s,

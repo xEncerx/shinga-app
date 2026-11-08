@@ -1,39 +1,52 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shinga/features/features.dart';
+import 'package:shinga/features/library/library.dart';
+import 'package:shinga/features/title_detail/presentation/bloc/title_detail_cubit.dart';
+import 'package:shinga/features/title_detail/presentation/widgets/widgets.dart';
+import 'package:shinga/i18n/i18n.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// Layout widget for displaying title information on narrow screens.
+/// Displays narrow metadata with pull-to-refresh on the page scroll.
 class TitleDetailNarrowLayout extends StatelessWidget {
-  /// Creates a [TitleDetailNarrowLayout] widget.
-  const TitleDetailNarrowLayout({super.key});
+  /// Creates a composition with page-owned menu navigation.
+  const TitleDetailNarrowLayout({required this.data, required this.onMenuPressed, super.key});
+
+  /// Immutable effective metadata.
+  final TitleDetailMetadata data;
+
+  /// Opens the narrow action menu.
+  final VoidCallback onMenuPressed;
+
+  Future<void> _refresh(BuildContext context) => context.read<TitleDetailCubit>().refresh();
 
   @override
   Widget build(BuildContext context) {
+    final cover = data.value(LibraryField.cover);
+    final title = data.value(LibraryField.title)!;
+    final aliases = data.value(LibraryField.alternativeTitles) ?? const <String>[];
+    final genres = data.value(LibraryField.genres) ?? const [];
+    final categories = data.value(LibraryField.categories) ?? const [];
+    final authors = data.value(LibraryField.authors) ?? const <String>[];
+    final description = data.value(LibraryField.description);
+    final source = data.sourceDetails;
     return Scaffold(
-      body: Scaffold(
-        floatingActionButton: SaFloatingActionButton(
-          child: const SaIcon(
-            icon: SaIconSource.material(Icons.menu_rounded),
-          ),
-          onPressed: () => showTitleDetailMenuOverlay(context),
-        ),
-        body: SafeArea(
+      floatingActionButton: SaFloatingActionButton(
+        onPressed: onMenuPressed,
+        child: const SaIcon(icon: SaIconSource.material(Icons.menu_rounded)),
+      ),
+      body: SafeArea(
+        child: RefreshIndicator(
+          onRefresh: () => _refresh(context),
           child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
             child: Stack(
               children: [
-                const SizedBox(
-                  height: 200,
-                  child: TitleDetailImmersiveCover(),
-                ),
-                const Positioned(
-                  top: AppSpacing.s,
-                  left: AppSpacing.s,
-                  child: SaBackButton(),
-                ),
-                Container(
-                  margin: const EdgeInsets.only(top: kToolbarHeight),
-                  padding: const EdgeInsets.all(AppSpacing.m),
-                  child: const Column(
+                SizedBox(height: 200, child: TitleDetailImmersiveCover(cover: cover)),
+                const Positioned(top: AppSpacing.s, left: AppSpacing.s, child: SaBackButton()),
+                Padding(
+                  padding: const EdgeInsets.all(AppSpacing.m)
+                      .copyWith(bottom: 64, top: kToolbarHeight),
+                  child: Column(
                     spacing: AppSpacing.m,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -43,31 +56,47 @@ class TitleDetailNarrowLayout extends StatelessWidget {
                           spacing: AppSpacing.s,
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
-                            TitleDetailLocalizableName(),
-                            Row(
-                              spacing: AppSpacing.s,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                TitleDetailRatingBadge(),
-                                TitleDetailScoredByBadge(),
-                              ],
-                            ),
+                            TitleDetailLocalizableName(name: title, altNames: aliases),
+                            if (source.rating != null || source.scoredBy != null)
+                              Wrap(
+                                spacing: AppSpacing.s,
+                                runSpacing: AppSpacing.s,
+                                children: [
+                                  if (source.rating case final rating?)
+                                    TitleDetailRatingBadge(rating: rating),
+                                  if (source.scoredBy case final scoredBy?)
+                                    TitleDetailScoredByBadge(scoredBy: scoredBy),
+                                ],
+                              ),
                           ],
                         ),
                       ),
                       Row(
                         spacing: AppSpacing.m,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          TitleDetailPreviewCover(),
-                          Expanded(child: TitleDetailNarrowInfoSection()),
+                          LibraryCoverImage(cover: cover, height: 220),
+                          Expanded(
+                            child: TitleDetailNarrowInfoSection(
+                              type: data.value(LibraryField.type),
+                              status: data.value(LibraryField.publicationStatus),
+                              chapters: data.value(LibraryField.chapterCount),
+                              volumes: data.value(LibraryField.volumeCount),
+                              views: source.views,
+                              releasedAt: data.value(LibraryField.publicationStart),
+                              endedAt: data.value(LibraryField.publicationEnd),
+                            ),
+                          ),
                         ],
                       ),
-                      TitleDetailUserRatingDisplay(),
-                      TitleDetailReadButton(),
-                      TitleDetailGenres(),
-                      TitleDetailCategories(),
-                      TitleDetailAuthors(),
-                      TitleDetailDescription(),
+                      const TitleDetailPersonalRating(),
+                      TitleDetailReadingSection(title: title.resolveLocale()),
+                      if (genres.isNotEmpty) TitleDetailGenres(genres: genres),
+                      if (categories.isNotEmpty) TitleDetailCategories(categories: categories),
+                      if (authors.isNotEmpty) TitleDetailAuthors(authors: authors),
+                      if (description != null) TitleDetailDescription(description: description),
+                      const SaDivider(),
+                      const TitleDetailNoteSection(),
                     ],
                   ),
                 ),

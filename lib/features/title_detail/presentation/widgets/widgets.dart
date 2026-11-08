@@ -1,14 +1,15 @@
 export 'narrow_menu_overlay/narrow_menu_overlay.dart';
 export 'title_detail_alt_names.dart';
 export 'title_detail_authors.dart';
-export 'title_detail_bookmark_dropdown.dart';
+export 'title_detail_bookmark_dialog.dart';
 export 'title_detail_categories.dart';
 export 'title_detail_description.dart';
+export 'title_detail_edit_dialog.dart';
 export 'title_detail_genres.dart';
 export 'title_detail_immersive_cover.dart';
 export 'title_detail_localizable_name.dart';
 export 'title_detail_narrow_info_section.dart';
-export 'title_detail_preview_cover.dart';
+export 'title_detail_personal_sections.dart';
 export 'title_detail_rating_badge.dart';
 export 'title_detail_rating_section.dart';
 export 'title_detail_read_button.dart';

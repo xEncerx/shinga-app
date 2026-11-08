@@ -1,56 +1,117 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// Displays a title's cover image.
-///
-/// Shows a shimmer placeholder while loading and a 404 placeholder image on error.
+/// Displays a cover, a loading shimmer, or the fallback image.
 class TitleCover extends StatelessWidget {
-  /// Creates a [TitleCover] widget.
+  /// Displays an image with loading and error placeholders.
   const TitleCover({
-    required this.coverUrl,
+    required SaImageSource this.cover,
     super.key,
     this.width,
     this.height,
-    this.aspectRatio,
+    this.aspectRatio = 2 / 3,
     this.borderRadius,
     this.opacity,
-    this.useCache = true,
-  });
+    this.fit = BoxFit.cover,
+  }) : _state = _CoverState.image;
 
-  /// The URL of the cover image to display.
-  final String coverUrl;
+  /// Displays a shimmer before an image source is available.
+  const TitleCover.loading({
+    super.key,
+    this.width,
+    this.height,
+    this.aspectRatio = 2 / 3,
+    this.borderRadius,
+    this.opacity,
+    this.fit = BoxFit.cover,
+  }) : cover = null,
+       _state = _CoverState.loading;
 
-  /// The explicit width of the cover. If null, sized by [aspectRatio] or parent constraints.
+  /// Displays the fallback image when a cover is unavailable.
+  const TitleCover.error({
+    super.key,
+    this.width,
+    this.height,
+    this.aspectRatio = 2 / 3,
+    this.borderRadius,
+    this.opacity,
+    this.fit = BoxFit.cover,
+  }) : cover = null,
+       _state = _CoverState.error;
+
+  /// Displays a remote cover with optional caching.
+  TitleCover.fromUrl({
+    required Uri coverUrl,
+    super.key,
+    this.width,
+    this.height,
+    this.aspectRatio = 2 / 3,
+    this.borderRadius,
+    this.opacity,
+    this.fit = BoxFit.cover,
+    bool useCache = false,
+  }) : cover = SaImageSource.network(coverUrl, useCache: useCache),
+       _state = _CoverState.image;
+
+  /// The image source, absent in explicit loading and error states.
+  final SaImageSource? cover;
+
+  /// The maximum cover width.
   final double? width;
 
-  /// The explicit height of the cover. If null, sized by [aspectRatio] or parent constraints.
+  /// The maximum cover height.
   final double? height;
 
-  /// The aspect ratio (width / height) used to size the cover when [width] or [height] is not set.
+  /// The width-to-height ratio; null fills the available constraints.
   final double? aspectRatio;
 
-  /// The border radius applied to the cover image. Defaults to [AppRadius.card].
+  /// The corner radius; defaults to the standard card radius.
   final BorderRadius? borderRadius;
 
-  /// Whether to use cached network images. Defaults to `true`.
-  final bool useCache;
-
-  /// The opacity of the cover image, between 0.0 (fully transparent) and 1.0 (fully opaque).
+  /// The opacity applied to images and placeholders.
   final double? opacity;
+
+  /// How the image fills its bounds.
+  final BoxFit fit;
+
+  final _CoverState _state;
+
+  Widget _fallback() => SaImage(
+    image: const SaImageSource.asset('assets/images/404_placeholder.png'),
+    fit: fit,
+  );
 
   @override
   Widget build(BuildContext context) {
-    return SaImage(
-      image: SaImageSource.network(coverUrl, useCache: useCache),
-      width: width,
-      height: height,
-      aspectRatio: aspectRatio ?? 2 / 3,
-      borderRadius: borderRadius ?? BorderRadius.circular(AppRadius.card),
-      placeholder: (_) => const SaShimmer(),
-      opacity: opacity,
-      errorWidget: (_, _, _) => const SaImage(
-        image: SaImageSource.asset('assets/images/404_placeholder.png'),
+    var content = switch (_state) {
+      _CoverState.loading => const SaShimmer(),
+      _CoverState.error => _fallback(),
+      _CoverState.image => SaImage(
+        image: cover!,
+        fit: fit,
+        placeholder: (_) => const SaShimmer(),
+        errorWidget: (_, _, _) => _fallback(),
       ),
+    };
+    if (opacity != null) content = Opacity(opacity: opacity!, child: content);
+    content = ClipRRect(
+      borderRadius: borderRadius ?? BorderRadius.circular(AppRadius.card),
+      child: content,
     );
+    if (aspectRatio != null) {
+      content = AspectRatio(aspectRatio: aspectRatio!, child: content);
+    }
+    if (width != null || height != null) {
+      content = ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: width ?? double.infinity,
+          maxHeight: height ?? double.infinity,
+        ),
+        child: content,
+      );
+    }
+    return content;
   }
 }
+
+enum _CoverState { image, loading, error }

@@ -11,6 +11,7 @@ class SaCheckboxListTile extends StatelessWidget {
   const SaCheckboxListTile({
     required this.value,
     required this.onChanged,
+    this.tristate = false,
     this.leading,
     this.title,
     this.subtitle,
@@ -24,14 +25,17 @@ class SaCheckboxListTile extends StatelessWidget {
     this.uncheckedColor,
     this.onLongPress,
     super.key,
-  });
+  }) : assert(tristate || value != null, 'A null value requires tristate to be enabled.');
 
-  /// Current checked state of the checkbox.
-  final bool value;
+  /// Current checked state; null is allowed only when [tristate] is true.
+  final bool? value;
 
-  /// Called when the tile is tapped or the checkbox is toggled.
+  /// Enables the native false → true → null → false checkbox cycle.
   ///
-  /// Receives the new boolean value.
+  /// Otherwise the checkbox alternates between false and true.
+  final bool tristate;
+
+  /// Called when the tile is activated with its next checkbox state.
   final ValueChanged<bool?>? onChanged;
 
   /// Widget placed at the start of the tile when [checkboxAlignment] is
@@ -74,7 +78,7 @@ class SaCheckboxListTile extends StatelessWidget {
   /// Defaults to primary theme color at 20 % opacity.
   final Color? checkedColor;
 
-  /// Background color when [value] is `false`.
+  /// Background color when [value] is `false` or null.
   ///
   /// Defaults to secondary theme color at 10 % opacity.
   final Color? uncheckedColor;
@@ -83,33 +87,52 @@ class SaCheckboxListTile extends StatelessWidget {
   final VoidCallback? onLongPress;
 
   Color _resolveColor(BuildContext context) {
-    if (value) {
+    if (value == true) {
       return checkedColor ?? context.colors.primary.withValues(alpha: 0.2);
     }
     return uncheckedColor ?? context.colors.secondary.withValues(alpha: 0.1);
   }
 
+  void _handleTap() => onChanged!(switch (value) {
+    false => true,
+    true => tristate ? null : false,
+    null => false,
+  });
+
   @override
   Widget build(BuildContext context) {
-    final checkboxWidget = Checkbox(
-      value: value,
-      onChanged: enabled ? onChanged : null,
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      visualDensity: const VisualDensity(horizontal: -4, vertical: -4),
+    final interactive = enabled && onChanged != null;
+    final checkboxWidget = ExcludeFocus(
+      child: ExcludeSemantics(
+        child: IgnorePointer(
+          child: Checkbox(
+            value: value,
+            tristate: tristate,
+            onChanged: interactive ? onChanged : null,
+          ),
+        ),
+      ),
     );
 
-    return SaListTile(
-      leading: checkboxAlignment == IconAlignment.start ? checkboxWidget : leading,
-      title: title,
-      subtitle: subtitle,
-      trailing: checkboxAlignment == IconAlignment.end ? checkboxWidget : trailing,
-      contentPadding: contentPadding,
-      constraints: constraints,
-      borderRadius: borderRadius,
-      enabled: enabled,
-      tileColor: _resolveColor(context),
-      onTap: enabled ? () => onChanged?.call(!value) : null,
-      onLongPress: onLongPress,
+    return MergeSemantics(
+      child: Semantics(
+        checked: value == true,
+        mixed: tristate && value == null,
+        enabled: interactive,
+        child: SaListTile(
+          leading: checkboxAlignment == IconAlignment.start ? checkboxWidget : leading,
+          title: title,
+          subtitle: subtitle,
+          trailing: checkboxAlignment == IconAlignment.end ? checkboxWidget : trailing,
+          contentPadding: contentPadding,
+          constraints: constraints,
+          borderRadius: borderRadius,
+          enabled: interactive,
+          tileColor: _resolveColor(context),
+          onTap: interactive ? _handleTap : null,
+          onLongPress: interactive ? onLongPress : null,
+        ),
+      ),
     );
   }
 }

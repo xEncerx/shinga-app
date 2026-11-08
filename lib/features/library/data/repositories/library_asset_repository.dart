@@ -1,4 +1,4 @@
-part of 'package:shinga/features/library/data/repositories/library_repository_impl.dart';
+part of 'library_repository_impl.dart';
 
 final class _LocalLibraryAssets implements LibraryAssets {
   _LocalLibraryAssets(this._dao, this._entries, this._publications, this._files);

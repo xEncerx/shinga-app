@@ -3,18 +3,22 @@ import 'package:ui_kit/ui_kit.dart';
 
 /// A multi-select dialog with search functionality.
 ///
-/// Returns a [List<T>] containing the selected items when the user presses apply.
+/// Apply returns an owned [List<T>] without mutating [initialSelectedItems].
+/// Reset clears only the copied selection; dismissal returns null.
 class SaSearchableMultiSelectDialog<T> extends StatefulWidget {
   /// Creates a [SaSearchableMultiSelectDialog] widget.
   const SaSearchableMultiSelectDialog({
     required this.items,
     required this.itemLabelBuilder,
+    required this.itemIdBuilder,
+    required this.title,
+    required this.searchHint,
+    required this.applyText,
+    required this.resetText,
+    required this.closeLabel,
     this.searchFunction,
+    this.header,
     this.initialSelectedItems = const [],
-    this.title = 'Select items',
-    this.searchHint = 'Search',
-    this.applyText = 'Apply',
-    this.resetText = 'Reset',
     super.key,
   });
 
@@ -26,6 +30,12 @@ class SaSearchableMultiSelectDialog<T> extends StatefulWidget {
 
   /// A function that returns the display label for an item.
   final String Function(T) itemLabelBuilder;
+
+  /// Unique stable identity independent of labels and recreated item instances.
+  final Object Function(T) itemIdBuilder;
+
+  /// Close action label.
+  final String closeLabel;
 
   /// An optional function that performs search on the items.
   ///
@@ -44,6 +54,9 @@ class SaSearchableMultiSelectDialog<T> extends StatefulWidget {
   /// The text for the reset button.
   final String resetText;
 
+  /// Optional controls shared by the selection, such as its matching mode.
+  final Widget? header;
+
   @override
   State<SaSearchableMultiSelectDialog<T>> createState() => _SaSearchableMultiSelectDialogState<T>();
 }
@@ -51,26 +64,45 @@ class SaSearchableMultiSelectDialog<T> extends StatefulWidget {
 class _SaSearchableMultiSelectDialogState<T> extends State<SaSearchableMultiSelectDialog<T>> {
   final TextEditingController _searchController = TextEditingController();
   late List<T> _filteredItems;
-  late final List<T> _selectedItems;
+  late final Map<Object, T> _selectedItems;
 
   @override
   void initState() {
-    _selectedItems = List.of(widget.initialSelectedItems);
+    _selectedItems = {
+      for (final item in widget.initialSelectedItems) widget.itemIdBuilder(item): item,
+    };
+    for (final item in widget.items) {
+      final id = widget.itemIdBuilder(item);
+      if (_selectedItems.containsKey(id)) _selectedItems[id] = item;
+    }
     _filteredItems = List.of(widget.items);
     super.initState();
   }
 
+  @override
+  void didUpdateWidget(covariant SaSearchableMultiSelectDialog<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    for (final item in widget.items) {
+      final id = widget.itemIdBuilder(item);
+      if (_selectedItems.containsKey(id)) _selectedItems[id] = item;
+    }
+    _filter(_searchController.text);
+  }
+
   void _onSearch(String query) {
     setState(() {
-      if (widget.searchFunction != null) {
-        _filteredItems = widget.searchFunction!(query).toList();
-      } else {
-        _filteredItems = widget.items.where((item) {
-          final label = widget.itemLabelBuilder(item).toLowerCase();
-          return label.contains(query.toLowerCase());
-        }).toList();
-      }
+      _filter(query);
     });
+  }
+
+  void _filter(String query) {
+    _filteredItems =
+        widget.searchFunction?.call(query).toList() ??
+        widget.items
+            .where(
+              (item) => widget.itemLabelBuilder(item).toLowerCase().contains(query.toLowerCase()),
+            )
+            .toList();
   }
 
   void _onReset() {
@@ -81,7 +113,7 @@ class _SaSearchableMultiSelectDialogState<T> extends State<SaSearchableMultiSele
     });
   }
 
-  void _onApply() => Navigator.of(context).pop(_selectedItems);
+  void _onApply() => Navigator.of(context).pop(List<T>.of(_selectedItems.values));
 
   @override
   void dispose() {
@@ -92,12 +124,12 @@ class _SaSearchableMultiSelectDialogState<T> extends State<SaSearchableMultiSele
   @override
   Widget build(BuildContext context) {
     return SaAppDialog(
-      title: Wrap(
-        crossAxisAlignment: WrapCrossAlignment.center,
-        alignment: WrapAlignment.spaceBetween,
+      title: Row(
+        spacing: AppSpacing.s,
         children: [
-          SaText(widget.title, style: AppTextStyle.title),
+          Flexible(child: SaText(widget.title, style: AppTextStyle.title)),
           SaIconButton(
+            tooltip: widget.closeLabel,
             icon: const SaIcon(icon: SaIconSource.material(Icons.close)),
             onPressed: () => Navigator.of(context).pop(),
           ),
@@ -106,8 +138,10 @@ class _SaSearchableMultiSelectDialogState<T> extends State<SaSearchableMultiSele
       content: SizedBox(
         width: double.maxFinite,
         child: Column(
-          spacing: AppSpacing.s,
+          mainAxisSize: MainAxisSize.min,
+          spacing: AppSpacing.m,
           children: [
+            ?widget.header,
             SaTextField(
               controller: _searchController,
               hintText: widget.searchHint,
@@ -115,32 +149,27 @@ class _SaSearchableMultiSelectDialogState<T> extends State<SaSearchableMultiSele
               onChanged: _onSearch,
             ),
             Flexible(
-              child: GridView.builder(
+              child: ListView.separated(
                 shrinkWrap: true,
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 250,
-                  crossAxisSpacing: AppSpacing.xs,
-                  mainAxisSpacing: AppSpacing.xs,
-                  mainAxisExtent: 48,
-                ),
                 itemCount: _filteredItems.length,
+                separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.xs),
                 itemBuilder: (context, index) {
                   final item = _filteredItems[index];
-                  final isSelected = _selectedItems.contains(item);
+                  final id = widget.itemIdBuilder(item);
+                  final isSelected = _selectedItems.containsKey(id);
                   return SaCheckboxListTile(
+                    key: ValueKey(id),
                     value: isSelected,
                     title: SaText(
                       widget.itemLabelBuilder(item),
                       style: AppTextStyle.body,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
                     ),
                     onChanged: (selected) {
                       setState(() {
                         if (selected == true) {
-                          _selectedItems.add(item);
+                          _selectedItems[id] = item;
                         } else {
-                          _selectedItems.remove(item);
+                          _selectedItems.remove(id);
                         }
                       });
                     },

@@ -1,4 +1,4 @@
-part of 'package:shinga/features/library/data/repositories/library_repository_impl.dart';
+part of 'library_repository_impl.dart';
 
 final class _DriftLibraryRepository implements LibraryRepository, LibraryEdits {
   _DriftLibraryRepository(
@@ -34,6 +34,64 @@ final class _DriftLibraryRepository implements LibraryRepository, LibraryEdits {
   );
 
   @override
+  Stream<LibraryEntry?> watchEntry(String id) {
+    StoredLibraryEntry? previous;
+    LibraryEntry? projected;
+    return _watches.own(
+      _entries.watchEntry(id).map((stored) {
+        if (stored == null) {
+          previous = null;
+          projected = null;
+          return null;
+        }
+        final old = previous;
+        if (old != null &&
+            old.entry == stored.entry &&
+            old.snapshot == stored.snapshot &&
+            old.state == stored.state &&
+            old.overrides == stored.overrides) {
+          return projected;
+        }
+        final metadata = old?.snapshot == stored.snapshot && old?.overrides == stored.overrides
+            ? projected?.metadata
+            : null;
+        previous = stored;
+        return projected = LibraryMapper.entry(stored, metadata: metadata);
+      }).distinct(),
+    );
+  }
+
+  @override
+  Stream<LibraryPage> watchQuery(LibraryQuery query, {required int limit}) {
+    if (limit < 1) throw ArgumentError.value(limit, 'limit');
+    return _watches.own(
+      _entries
+          .watchQuery(query, limit: limit + 1)
+          .map(
+            (rows) => LibraryPage(
+              rows.take(limit).map(LibraryMapper.entry).toList(),
+              hasMore: rows.length > limit,
+            ),
+          ),
+    );
+  }
+
+  @override
+  Future<LibraryPage> readQuery(LibraryQuery query, {required int limit}) {
+    if (limit < 1) throw ArgumentError.value(limit, 'limit');
+    return _publications.run(() async {
+      final rows = await _entries.readQuery(query, limit: limit + 1);
+      return LibraryPage(
+        rows.take(limit).map(LibraryMapper.entry).toList(),
+        hasMore: rows.length > limit,
+      );
+    });
+  }
+
+  @override
+  Stream<void> watchInvalidation() => _watches.own(_entries.watchInvalidation());
+
+  @override
   Future<Map<LibraryKey, LibraryRef>> refs(Iterable<LibraryKey> keys) =>
       _publications.run(() async {
         final distinct = keys.toSet().toList();
@@ -47,6 +105,11 @@ final class _DriftLibraryRepository implements LibraryRepository, LibraryEdits {
         }
         return result;
       });
+
+  @override
+  Stream<Map<LibraryKey, String>> watchBookmarkRefs(List<LibraryKey> keys) => _watches.own(
+    _entries.watchBookmarkRefs(keys.toSet().toList()),
+  );
 
   Future<LibraryEntryRow> _requireEntry(String id) async {
     final row = await _entries.membership(id);
@@ -94,11 +157,12 @@ final class _DriftLibraryRepository implements LibraryRepository, LibraryEdits {
     return id;
   }, cancellation: cancellation);
 
-  Future<void> _touch(String id) async {
+  Future<int> _touch(String id) async {
     final now = DateTime.now().toUtc();
     final row = await _entries.touch(id, now);
     if (row == null) throw LibraryEntryMissing(id);
     await _changes.put(kind: 'entry', id: id, revision: row.revision, now: now);
+    return row.revision;
   }
 
   Future<void> _collectSnapshots() => _entries.collectSnapshots();
@@ -200,14 +264,14 @@ final class _DriftLibraryRepository implements LibraryRepository, LibraryEdits {
     await _touch(id);
   }
 
-  Future<void> _personal(
+  Future<int> _personal(
     String id,
     LibraryUserStateTableCompanion patch,
     PluginCancellationToken? cancellation,
   ) => _publications.commit(() async {
     await _requireEntry(id);
     await _entries.updateState(id, patch);
-    await _touch(id);
+    return await _touch(id);
   }, cancellation: cancellation);
 
   @override
@@ -215,9 +279,9 @@ final class _DriftLibraryRepository implements LibraryRepository, LibraryEdits {
       _personal(id, LibraryUserStateTableCompanion(favorite: Value(value)), cancellation);
 
   @override
-  Future<void> rating(String id, int? value, {PluginCancellationToken? cancellation}) async {
+  Future<int> rating(String id, int? value, {PluginCancellationToken? cancellation}) async {
     if (value != null && (value < 1 || value > 10)) throw LibraryRatingInvalid(value);
-    await _personal(id, LibraryUserStateTableCompanion(rating: Value(value)), cancellation);
+    return await _personal(id, LibraryUserStateTableCompanion(rating: Value(value)), cancellation);
   }
 
   @override
@@ -231,6 +295,18 @@ final class _DriftLibraryRepository implements LibraryRepository, LibraryEdits {
   @override
   Future<void> volume(String id, String value, {PluginCancellationToken? cancellation}) =>
       _personal(id, LibraryUserStateTableCompanion(volume: Value(value)), cancellation);
+
+  @override
+  Future<void> checkpoint(
+    String id, {
+    required String chapter,
+    required String volume,
+    PluginCancellationToken? cancellation,
+  }) => _personal(
+    id,
+    LibraryUserStateTableCompanion(chapter: Value(chapter), volume: Value(volume)),
+    cancellation,
+  );
 
   @override
   Future<void> readUrl(String id, String? value, {PluginCancellationToken? cancellation}) =>

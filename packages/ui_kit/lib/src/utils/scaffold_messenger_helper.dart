@@ -61,10 +61,14 @@ class ScaffoldMessengerHelper {
     String? subtitle,
     SaIconSource? icon,
     Color? iconColor,
+    String? actionLabel,
+    VoidCallback? onAction,
   }) {
     final snackBar = createSnackBar(
       title: title,
       subtitle: subtitle,
+      actionLabel: actionLabel,
+      onAction: onAction,
       prefixWidget: SaIcon(
         icon: icon ?? const SaIconSource.huge(HugeIconsStrokeRounded.alertCircle),
         color: iconColor ?? context.colors.error,
@@ -85,8 +89,13 @@ class ScaffoldMessengerHelper {
     String? subtitle,
     Widget? prefixWidget,
     Duration duration = _snackBarDuration,
+    String? actionLabel,
+    VoidCallback? onAction,
   }) {
     return SnackBar(
+      action: actionLabel != null && onAction != null
+          ? SnackBarAction(label: actionLabel, onPressed: onAction)
+          : null,
       content: Row(
         spacing: AppSpacing.l,
         children: [

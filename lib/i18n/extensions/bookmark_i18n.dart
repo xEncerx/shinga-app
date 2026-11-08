@@ -7,9 +7,9 @@ extension BookmarkI18n on LibraryBookmark {
   String get i18n =>
       nameOverride ??
       switch (builtinKey!) {
-        BuiltinBookmark.reading => t.userTitles.bookmark.reading,
-        BuiltinBookmark.completed => t.userTitles.bookmark.completed,
-        BuiltinBookmark.dropped => t.userTitles.bookmark.dropped,
-        BuiltinBookmark.planning => t.userTitles.bookmark.planning,
+        BuiltinBookmark.reading => t.library.bookmarks.reading,
+        BuiltinBookmark.completed => t.library.bookmarks.completed,
+        BuiltinBookmark.dropped => t.library.bookmarks.dropped,
+        BuiltinBookmark.planning => t.library.bookmarks.planning,
       };
 }

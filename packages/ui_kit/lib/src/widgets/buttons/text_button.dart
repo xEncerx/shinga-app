@@ -78,24 +78,29 @@ class SaTextButton extends StatelessWidget {
     final colors = context.colors;
     final fg = foregroundColor ?? colors.primary;
 
-    return Material(
-      color: Colors.transparent,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(borderRadius: _effectiveBorderRadius),
-      child: InkWell(
-        onTap: _isEnabled ? onPressed : null,
-        onLongPress: _isEnabled ? onLongPress : null,
-        splashColor: fg.splashColor(),
-        highlightColor: fg.highlightColor(),
-        hoverColor: fg.hoverColor(),
-        mouseCursor: _isEnabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
-        child: Padding(
-          padding: _effectivePadding,
-          child: DefaultTextStyle(
-            style: AppTextStyle.buttonS.copyWith(color: fg),
-            child: IconTheme(
-              data: IconThemeData(color: fg, size: 20),
-              child: child,
+    return Semantics(
+      button: true,
+      enabled: _isEnabled,
+      child: Material(
+        color: Colors.transparent,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(borderRadius: _effectiveBorderRadius),
+        child: InkWell(
+          onTap: _isEnabled ? onPressed : null,
+          onLongPress: _isEnabled ? onLongPress : null,
+          focusColor: fg.focusColor(),
+          splashColor: fg.splashColor(),
+          highlightColor: fg.highlightColor(),
+          hoverColor: fg.hoverColor(),
+          mouseCursor: _isEnabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+          child: Padding(
+            padding: _effectivePadding,
+            child: DefaultTextStyle(
+              style: AppTextStyle.buttonS.copyWith(color: fg),
+              child: IconTheme(
+                data: IconThemeData(color: fg, size: 20),
+                child: child,
+              ),
             ),
           ),
         ),

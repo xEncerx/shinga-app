@@ -4,7 +4,13 @@ import 'package:shinga/features/features.dart';
 /// A widget that displays an immersive cover image for a title.
 class TitleDetailImmersiveCover extends StatelessWidget {
   /// Creates a [TitleDetailImmersiveCover] widget.
-  const TitleDetailImmersiveCover({super.key});
+  const TitleDetailImmersiveCover({
+    required this.cover,
+    super.key,
+  });
+
+  /// The effective cover used as the page background.
+  final LibraryCover? cover;
 
   @override
   Widget build(BuildContext context) {
@@ -14,11 +20,11 @@ class TitleDetailImmersiveCover extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          const TitleCover(
-            coverUrl: 'Cover Url',
+          LibraryCoverImage(
+            cover: cover,
+            aspectRatio: null,
             borderRadius: BorderRadius.zero,
             opacity: 0.2,
-            // fit: BoxFit.fill,
           ),
           DecoratedBox(
             decoration: BoxDecoration(

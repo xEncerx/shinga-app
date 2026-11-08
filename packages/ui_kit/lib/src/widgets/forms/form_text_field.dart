@@ -40,7 +40,7 @@ class SaFormTextField extends StatefulWidget {
     this.obscuringCharacter = '•',
     this.obscureText = false,
     this.autocorrect,
-    this.enableSuggestions = true,
+    this.enableSuggestions,
     this.maxLines = 1,
     this.minLines,
     this.maxLength,
@@ -57,9 +57,12 @@ class SaFormTextField extends StatefulWidget {
     this.passwordVisible,
     this.onPasswordVisibilityChanged,
     this.passwordToggleIconBuilder,
+    this.passwordToggleLabel,
   });
 
-  /// The initial value of the text field.
+  /// Initial/reset baseline; rebuilding does not replace an active draft.
+  ///
+  /// Without this value the controller text at attachment becomes the baseline.
   final String? initialValue;
 
   /// An optional method that validates an input. Returns an error string to
@@ -149,7 +152,7 @@ class SaFormTextField extends StatefulWidget {
   final bool? autocorrect;
 
   /// Whether to show input suggestions as the user types.
-  final bool enableSuggestions;
+  final bool? enableSuggestions;
 
   /// The maximum number of lines to show at one time, wrapping if necessary.
   final int? maxLines;
@@ -202,48 +205,82 @@ class SaFormTextField extends StatefulWidget {
   final Widget Function({required bool isVisible, required VoidCallback onToggle})?
   passwordToggleIconBuilder;
 
+  /// Offered-action label, required when [isPassword] is true.
+  final String Function(bool isVisible)? passwordToggleLabel;
+
   @override
   State<SaFormTextField> createState() => _SaFormTextFieldState();
 }
 
 class _SaFormTextFieldState extends State<SaFormTextField> {
-  late final TextEditingController _controller;
-  late final bool _ownsController;
-  bool _syncingFromField = false;
+  late TextEditingController _controller;
+  late bool _ownsController;
+  late String _baseline;
+  final _fieldKey = GlobalKey<FormFieldState<String>>();
+  bool _resetting = false;
 
   @override
   void initState() {
-    _ownsController = widget.controller == null;
-    _controller = widget.controller ?? TextEditingController(text: widget.initialValue ?? '');
     super.initState();
+    _attach(widget.controller);
+  }
+
+  void _attach(TextEditingController? controller, [TextEditingValue? draft]) {
+    _ownsController = controller == null;
+    _controller =
+        controller ??
+        (draft == null
+            ? TextEditingController(text: widget.initialValue ?? '')
+            : TextEditingController.fromValue(draft));
+    _baseline = widget.initialValue ?? _controller.text;
+    _controller.addListener(_sync);
+  }
+
+  void _sync() {
+    final field = _fieldKey.currentState;
+    if (!_resetting && field != null && field.value != _controller.text) {
+      field.didChange(_controller.text);
+    }
+  }
+
+  @override
+  void didUpdateWidget(SaFormTextField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      final draft = _controller.value;
+      _controller.removeListener(_sync);
+      if (_ownsController) _controller.dispose();
+      _attach(widget.controller, draft);
+    } else if (oldWidget.initialValue != widget.initialValue) {
+      _baseline = widget.initialValue ?? _baseline;
+    }
+  }
+
+  void _reset() {
+    _resetting = true;
+    if (_controller.text != _baseline) _controller.text = _baseline;
+    _resetting = false;
   }
 
   @override
   void dispose() {
+    _controller.removeListener(_sync);
     if (_ownsController) _controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return FormField<String>(
+    return _SaTextFormField(
+      initialText: _controller.text,
+      key: _fieldKey,
       enabled: widget.enabled ?? true,
-      initialValue: _controller.text,
+      initialValue: _baseline,
+      onReset: _reset,
       validator: widget.validator,
       autovalidateMode: widget.autovalidateMode,
       onSaved: widget.onSaved,
       builder: (field) {
-        final fieldValue = field.value ?? '';
-        if (!_syncingFromField && fieldValue != _controller.text) {
-          _syncingFromField = true;
-          _controller.value = _controller.value.copyWith(
-            text: fieldValue,
-            selection: TextSelection.collapsed(offset: fieldValue.length),
-            composing: TextRange.empty,
-          );
-          _syncingFromField = false;
-        }
-
         return SaTextField(
           controller: _controller,
           focusNode: widget.focusNode,
@@ -283,9 +320,10 @@ class _SaFormTextFieldState extends State<SaFormTextField> {
           passwordVisible: widget.passwordVisible,
           onPasswordVisibilityChanged: widget.onPasswordVisibilityChanged,
           passwordToggleIconBuilder: widget.passwordToggleIconBuilder,
+          passwordToggleLabel: widget.passwordToggleLabel,
 
           onChanged: (v) {
-            if (!_syncingFromField) field.didChange(v);
+            if (field.value != v) field.didChange(v);
             widget.onChanged?.call(v);
           },
           onSubmitted: (v) {
@@ -297,5 +335,38 @@ class _SaFormTextFieldState extends State<SaFormTextField> {
         );
       },
     );
+  }
+}
+
+class _SaTextFormField extends FormField<String> {
+  const _SaTextFormField({
+    required this.initialText,
+    required super.builder,
+    super.key,
+    super.enabled,
+    super.initialValue,
+    super.onReset,
+    super.validator,
+    super.autovalidateMode,
+    super.onSaved,
+  });
+
+  final String initialText;
+
+  @override
+  FormFieldState<String> createState() => _SaTextFormFieldState();
+}
+
+class _SaTextFormFieldState extends FormFieldState<String> {
+  @override
+  void initState() {
+    super.initState();
+    setValue((widget as _SaTextFormField).initialText);
+  }
+
+  @override
+  void didUpdateWidget(covariant _SaTextFormField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    setValue((widget as _SaTextFormField).initialText);
   }
 }

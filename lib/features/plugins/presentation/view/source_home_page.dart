@@ -1,0 +1,146 @@
+import 'package:auto_route/auto_route.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shinga/core/core.dart';
+import 'package:shinga/features/features.dart';
+import 'package:shinga/i18n/i18n.dart';
+import 'package:shinga/i18n/strings.g.dart';
+import 'package:ui_kit/ui_kit.dart';
+
+/// Source-ordered sections with persistent search access.
+@RoutePage()
+final class SourceHomePage extends StatelessWidget {
+  /// Opens one concrete installation's home.
+  const SourceHomePage({required this.source, super.key});
+
+  /// Source used for navigation and execution.
+  final SourceReference source;
+
+  @override
+  Widget build(BuildContext context) => BlocProvider(
+    create: (_) => SourceHomeCubit(
+      context.deps.pluginManager,
+      context.deps.sourceCatalog,
+      source: source,
+    ),
+    child: _SourceHomeBody(source: source),
+  );
+}
+
+class _SourceHomeBody extends StatelessWidget {
+  const _SourceHomeBody({required this.source});
+
+  final SourceReference source;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Translations.of(context);
+    final name =
+        context.deps.pluginManager.installed
+            .where((p) => p.reference == source)
+            .firstOrNull
+            ?.manifest
+            .name ??
+        source.pluginId;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: SaText(name),
+        automaticallyImplyLeading: false,
+        leading: const SaBackButton(),
+        actions: [
+          SaIconButton(
+            tooltip: t.search.title,
+            icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.search01)),
+            onPressed: () => context.router.push(SearchRoute(source: source)),
+          ),
+          SaIconButton(
+            tooltip: t.plugins.settings.title,
+            icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.settings02)),
+            onPressed: () => context.router.push(PluginInfoRoute(reference: source)),
+          ),
+        ],
+      ),
+      body: Padding(
+        padding: const EdgeInsets.all(AppSpacing.m),
+        child: BlocConsumer<SourceHomeCubit, SourceHomeState>(
+          listenWhen: (previous, current) => previous.notice != current.notice,
+          listener: (context, state) {
+            if (state.result case SourceFailure<CatalogHome>(:final reason)) {
+              ScaffoldMessengerHelper.showError(
+                context: context,
+                title: t.home.partialFailure,
+                subtitle: reason.toMessage().description,
+              );
+            }
+          },
+          builder: (context, state) {
+            final sections = state.home?.sections ?? const <CatalogHomeSection>[];
+            final items = sections.expand((s) => s.items).toList();
+            Widget important() {
+              if (state.loading) return const Center(child: CircularProgressIndicator());
+              if (state.result case SourceFailure<CatalogHome>(:final reason)) {
+                return SaStateMessage.error(
+                  title: t.home.failed,
+                  description: reason.toMessage().description,
+                );
+              }
+              if (state.result is SourceUnsupported<CatalogHome>) {
+                return SaStateMessage.info(title: t.home.unsupported);
+              }
+              return SaStateMessage.empty(title: t.home.empty);
+            }
+
+            return CatalogTitles(
+              items: items,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1440),
+                  child: RefreshIndicator(
+                    onRefresh: context.read<SourceHomeCubit>().reload,
+                    child: CustomScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      slivers: [
+                        if (items.isEmpty)
+                          SliverFillRemaining(hasScrollBody: false, child: important())
+                        else
+                          for (final section in sections) ...[
+                            SliverToBoxAdapter(
+                              child: SaText(
+                                section.title.resolveLocale(),
+                                style: AppTextStyle.title,
+                              ),
+                            ),
+                            if (section.items.isEmpty)
+                              SliverToBoxAdapter(
+                                child: SaStateMessage.empty(title: t.home.empty, compact: true),
+                              )
+                            else if (section.layout == CatalogHomeLayout.carousel)
+                              SliverToBoxAdapter(
+                                child: CatalogTitleCarousel(items: section.items),
+                              )
+                            else
+                              SliverGrid.builder(
+                                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                                  maxCrossAxisExtent: 180,
+                                  mainAxisExtent: TitleCard.defaultHeight,
+                                  crossAxisSpacing: AppSpacing.s,
+                                  mainAxisSpacing: AppSpacing.s,
+                                ),
+                                itemCount: section.items.length,
+                                itemBuilder: (context, index) =>
+                                    Center(child: CatalogTitleButton(item: section.items[index])),
+                              ),
+                          ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}

@@ -375,8 +375,12 @@ void main() {
       expect(migrated.migratedIds, {'mode', 'tags', 'note'});
       expect(migrated.revision, saved.revision + 1);
       final again = await host.readSettings(first, changed);
-      expect(again.migratedIds, isEmpty);
+      expect(again.migratedIds, {'mode', 'tags', 'note'});
       expect(again.revision, migrated.revision);
+      host.acknowledgeSettingsMigration(first, saved.revision);
+      expect((await host.readSettings(first, changed)).migratedIds, {'mode', 'tags', 'note'});
+      host.acknowledgeSettingsMigration(first, again.revision);
+      expect((await host.readSettings(first, changed)).migratedIds, isEmpty);
     },
   );
 

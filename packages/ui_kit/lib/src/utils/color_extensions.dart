@@ -33,6 +33,9 @@ extension ColorX on Color {
         : (onSurfaceLum >= onInverseLum ? onSurface : onInverse);
   }
 
+  /// Returns a semi-transparent version of this color suitable for focus effects.
+  Color focusColor() => withValues(alpha: 0.2);
+
   /// Returns a semi-transparent version of this color suitable for splash effects.
   Color splashColor() => withValues(alpha: 0.2);
 

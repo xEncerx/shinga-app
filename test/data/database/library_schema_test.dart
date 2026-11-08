@@ -149,6 +149,16 @@ Future<void> _checkConstraints(AppDatabase db) async {
           updatedAt: now,
         ),
       );
+  for (final icon in BookmarkIcon.values) {
+    await db.customStatement(
+      'UPDATE library_bookmarks SET icon_key=? WHERE id=?',
+      [icon.name, BuiltinBookmark.reading.id],
+    );
+    final saved = await (db.select(
+      db.libraryBookmarksTable,
+    )..where((row) => row.id.equals(BuiltinBookmark.reading.id))).getSingle();
+    expect(saved.iconKey, icon.name);
+  }
   await db
       .into(db.librarySnapshotsTable)
       .insert(LibrarySnapshotsTableCompanion.insert(id: 'snapshot', payload: '{}', fetchedAt: now));
@@ -179,6 +189,7 @@ Future<void> _checkConstraints(AppDatabase db) async {
     "INSERT INTO library_overrides(entry_id,field,value) VALUES('entry','cover','{}')",
     "INSERT INTO library_overrides(entry_id,field,value) VALUES('entry','title','null')",
     "INSERT INTO library_overrides(entry_id,field,value) VALUES('entry','views','12')",
+    "UPDATE library_bookmarks SET icon_key='unknown' WHERE builtin_key='reading'",
     "DELETE FROM library_bookmarks WHERE builtin_key='reading'",
     "UPDATE library_bookmarks SET id='changed' WHERE builtin_key='reading'",
   ]) {

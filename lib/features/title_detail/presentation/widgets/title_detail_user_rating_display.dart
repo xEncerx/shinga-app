@@ -5,17 +5,18 @@ import 'package:ui_kit/ui_kit.dart';
 /// Displays the user's rating for a title.
 class TitleDetailUserRatingDisplay extends StatelessWidget {
   /// Creates a [TitleDetailUserRatingDisplay] widget.
-  const TitleDetailUserRatingDisplay({super.key});
+  const TitleDetailUserRatingDisplay({super.key, this.rating});
+
+  /// Saved personal rating, or null when unrated.
+  final int? rating;
 
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context);
     final ratingColors = context.appColors.ratingColor;
-    const userRating = 9.0;
+    final userRating = rating;
 
-    /// Remove it later when i did normal impl
-    // ignore: unnecessary_null_comparison
-    return userRating != null && userRating > 0
+    return userRating != null
         ? Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -27,7 +28,7 @@ class TitleDetailUserRatingDisplay extends StatelessWidget {
               ),
               SaIconText(
                 label: SaText(
-                  userRating.toStringAsFixed(0),
+                  userRating.toString(),
                   style: AppTextStyle.bodyBold.copyWith(
                     color: ratingColors,
                   ),

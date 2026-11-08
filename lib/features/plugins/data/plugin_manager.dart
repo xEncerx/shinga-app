@@ -1,4 +1,4 @@
-part of 'package:shinga/features/plugins/data/plugin_application.dart';
+part of 'plugin_application.dart';
 
 /// Current readiness, without executing providers to discover configuration.
 enum PluginReadiness {
@@ -139,14 +139,14 @@ final class PluginPackageOpen {
       : PluginPackageOpenState.ready;
 
   /// Inspects selected files; password failures are honest retryable ZIP outcomes.
-  Future<PluginInstallCandidate> prepare({String? password}) async {
+  Future<PluginInstallCandidate> prepare({String? password}) => _pluginBoundary(() async {
     final archive = _archive;
     final generation = ++_generation;
     _candidate?.discard();
     _candidate = null;
-    if (archive == null) throw StateError('Package acquisition is closed');
+    if (archive == null) throw PluginPreparationCancelled();
     if (archive.requiresPassword && password == null) {
-      throw const PluginZipException(PluginZipFailure.passwordRequired);
+      throw const PluginArchivePasswordRequired();
     }
     final manifestBytes = await archive.read(
       pluginManifestPath,
@@ -172,11 +172,11 @@ final class PluginPackageOpen {
       'signature.json': ?signature,
     });
     if (_archive == null || generation != _generation) {
-      throw StateError('Package acquisition was cancelled or superseded');
+      throw PluginPreparationCancelled();
     }
     _candidate = candidate;
     return candidate;
-  }
+  });
 
   /// Cancels/discards the operation without changing any installed state.
   void close() {
@@ -227,6 +227,12 @@ final class PluginInstallCandidate {
   /// Cryptographically verified classification, never manifest-supplied trust.
   PluginSignerStatus get signer => _signature.status;
 
+  /// Authenticated signing key, absent for genuine unsigned local projects.
+  String? get signerKey => switch (_signature) {
+    PluginAuthenticatedSignature(:final publicKey) => publicKey,
+    _ => null,
+  };
+
   /// Current installation captured at preparation, if any.
   InstalledPlugin? get previous => _expected?.descriptor;
 
@@ -265,7 +271,11 @@ final class PluginManager {
   /// Captures bounded exact ZIP bytes; opening alone never changes installations.
   PluginPackageOpen openZip(List<int> bytes) {
     _requireOpen();
-    return PluginPackageOpen._(this, PluginZipArchive.open(bytes));
+    try {
+      return PluginPackageOpen._(this, PluginZipArchive.open(bytes));
+    } on PluginZipException catch (error, stack) {
+      Error.throwWithStackTrace(_expectedPluginFailure(error)!, stack);
+    }
   }
 
   Future<void> _restore() async {
@@ -327,63 +337,66 @@ final class PluginManager {
     return _VerifiedPackage(Map.unmodifiable(owned), manifest, inspection, verification, digest);
   }
 
-  Future<PluginInstallCandidate> _prepare(Map<String, List<int>> files, {String? projectId}) async {
-    _requireOpen();
-    final verified = await _verify(files, projectId: projectId);
-    final inspection = verified.inspection;
-    if (inspection is! ValidPluginPackage) {
-      throw PluginContentRejected(PluginPreparationSubject.package, inspection.diagnostics);
-    }
-    final manifest = verified.manifest;
-    final verification = verified.signature;
-    final digest = verified.digest;
-    final old = _installed[manifest.id.value];
-    final sameAuthority =
-        old != null &&
-        (verification is PluginAuthenticatedSignature
-            ? old.record.signerKey == verification.publicKey
-            : projectId != null &&
-                  old.record.signerKey == null &&
-                  old.record.projectId == projectId);
-    final comparison = old == null ? 0 : manifest.version.compareTo(old.manifest.version);
-    final kind = old == null
-        ? PluginInstallKind.fresh
-        : !sameAuthority
-        ? PluginInstallKind.cleanReplacement
-        : old.record.digest == digest
-        ? PluginInstallKind.duplicate
-        : comparison > 0
-        ? PluginInstallKind.update
-        : comparison < 0
-        ? PluginInstallKind.downgrade
-        : PluginInstallKind.samePrecedence;
-    final grants = old?.descriptor.grantedHosts ?? const <NetworkHostPattern>[];
-    final expanded = (manifest.permissions.network?.hosts ?? const <NetworkHostPattern>[])
-        .where(
-          (requested) => !grants.any((approved) => PluginNetworkPolicy.covers(approved, requested)),
-        )
-        .toList();
-    return PluginInstallCandidate._(
-      this,
-      verified.files,
-      inspection,
-      verification,
-      digest,
-      projectId,
-      old,
-      kind,
-      [
-        if (verification.status == PluginSignerStatus.unknownSigned)
-          PluginInstallWarning.unknownSigner,
-        if (kind == PluginInstallKind.downgrade) PluginInstallWarning.downgradeDataCompatibility,
-        if (kind == PluginInstallKind.samePrecedence)
-          PluginInstallWarning.samePrecedenceReplacement,
-        if (kind == PluginInstallKind.cleanReplacement) PluginInstallWarning.differentAuthority,
-        if (old != null && expanded.isNotEmpty) PluginInstallWarning.expandedNetworkPermission,
-      ],
-      expanded,
-    );
-  }
+  Future<PluginInstallCandidate> _prepare(Map<String, List<int>> files, {String? projectId}) =>
+      _pluginBoundary(() async {
+        _requireOpen();
+        final verified = await _verify(files, projectId: projectId);
+        final inspection = verified.inspection;
+        if (inspection is! ValidPluginPackage) {
+          throw PluginContentRejected(PluginPreparationSubject.package, inspection.diagnostics);
+        }
+        final manifest = verified.manifest;
+        final verification = verified.signature;
+        final digest = verified.digest;
+        final old = _installed[manifest.id.value];
+        final sameAuthority =
+            old != null &&
+            (verification is PluginAuthenticatedSignature
+                ? old.record.signerKey == verification.publicKey
+                : projectId != null &&
+                      old.record.signerKey == null &&
+                      old.record.projectId == projectId);
+        final comparison = old == null ? 0 : manifest.version.compareTo(old.manifest.version);
+        final kind = old == null
+            ? PluginInstallKind.fresh
+            : !sameAuthority
+            ? PluginInstallKind.cleanReplacement
+            : old.record.digest == digest
+            ? PluginInstallKind.duplicate
+            : comparison > 0
+            ? PluginInstallKind.update
+            : comparison < 0
+            ? PluginInstallKind.downgrade
+            : PluginInstallKind.samePrecedence;
+        final grants = old?.descriptor.grantedHosts ?? const <NetworkHostPattern>[];
+        final expanded = (manifest.permissions.network?.hosts ?? const <NetworkHostPattern>[])
+            .where(
+              (requested) =>
+                  !grants.any((approved) => PluginNetworkPolicy.covers(approved, requested)),
+            )
+            .toList();
+        return PluginInstallCandidate._(
+          this,
+          verified.files,
+          inspection,
+          verification,
+          digest,
+          projectId,
+          old,
+          kind,
+          [
+            if (verification.status == PluginSignerStatus.unknownSigned)
+              PluginInstallWarning.unknownSigner,
+            if (kind == PluginInstallKind.downgrade)
+              PluginInstallWarning.downgradeDataCompatibility,
+            if (kind == PluginInstallKind.samePrecedence)
+              PluginInstallWarning.samePrecedenceReplacement,
+            if (kind == PluginInstallKind.cleanReplacement) PluginInstallWarning.differentAuthority,
+            if (old != null && expanded.isNotEmpty) PluginInstallWarning.expandedNetworkPermission,
+          ],
+          expanded,
+        );
+      });
 
   /// Commits an explicit decision only while its captured installation is current.
   Future<InstalledPlugin> install(
@@ -398,7 +411,7 @@ final class PluginManager {
       if (!identical(candidate._manager, this) ||
           candidate._consumed ||
           !identical(_installed[candidate.manifest.id.value], candidate._expected)) {
-        throw StateError('Stale installation decision');
+        throw const PluginInstallDecisionStale();
       }
       if (candidate.kind == PluginInstallKind.duplicate) {
         candidate._consumed = true;
@@ -406,14 +419,14 @@ final class PluginManager {
       }
       if (!warnings.containsAll(candidate.warnings) ||
           (candidate.kind == PluginInstallKind.cleanReplacement && !cleanReplacement)) {
-        throw StateError('Installation confirmation is incomplete');
+        throw const PluginInstallConfirmationRequired();
       }
       final requested =
           candidate.manifest.permissions.network?.hosts ?? const <NetworkHostPattern>[];
       if (grants.any(
         (grant) => !requested.any((pattern) => PluginNetworkPolicy.covers(pattern, grant)),
       )) {
-        throw StateError('Approval exceeds requested permissions');
+        throw const PluginPermissionRejected();
       }
       final old = candidate._expected;
       final preserve = old != null && candidate.kind != PluginInstallKind.cleanReplacement;
@@ -523,6 +536,13 @@ final class PluginManager {
         return _app._persistence.readSettings(reference.installationId, entry.manifest);
       });
 
+  /// Acknowledges reconciliation feedback after the settings UI presents it.
+  Future<void> acknowledgeSettingsMigration(SourceReference reference, int revision) =>
+      _serial(reference.pluginId, () async {
+        _resolve(reference);
+        _app._persistence.acknowledgeSettingsMigration(reference.installationId, revision);
+      });
+
   /// Applies typed partial CAS changes; admitted provider calls keep their snapshot.
   Future<PluginSettingsView> patchSettings(
     SourceReference reference, {
@@ -576,13 +596,13 @@ final class PluginManager {
     _requireOpen();
     final entry = _installed[reference.pluginId];
     if (entry == null || entry.record.installationId != reference.installationId) {
-      throw StateError('Stale source installation');
+      throw const SourceStaleInstallation();
     }
     return entry;
   }
 
   void _requireOpen() {
-    if (_closed || _app._closed) throw StateError('Plugin manager is closed');
+    if (_closed || _app._closed) throw const SourceClosed();
   }
 
   void _emit() {
@@ -591,7 +611,7 @@ final class PluginManager {
 
   Future<T> _serial<T>(String id, Future<T> Function() action) {
     _requireOpen();
-    final result = (_tails[id] ?? Future<void>.value()).then((_) => action());
+    final result = (_tails[id] ?? Future<void>.value()).then((_) => _pluginBoundary(action));
     final tail = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
     _tails[id] = tail;
     unawaited(
@@ -623,6 +643,7 @@ final class _Installed {
   final PluginSignerStatus signer;
   _ExecutionOwner? execution;
   late InstalledPlugin _descriptor;
+  int? settingsRevision;
   InstalledPlugin get descriptor => _descriptor;
 
   InstalledPlugin _describe(PluginReadiness readiness) => InstalledPlugin._(
@@ -647,6 +668,7 @@ final class _Installed {
       return;
     }
     final view = await app._persistence.readSettings(record.installationId, manifest);
+    settingsRevision = view.revision;
     final missing = view.definitions.any(
       (definition) =>
           definition.required &&

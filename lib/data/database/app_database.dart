@@ -1,14 +1,17 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
-
 import 'package:drift/drift.dart';
 import 'package:drift/extensions/json1.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:shinga/features/library/domain/library_models.dart';
 
 part 'app_database.g.dart';
 part 'package:shinga/data/database/daos/app_settings_dao.dart';
 part 'package:shinga/data/database/daos/library_daos.dart';
+part 'package:shinga/data/database/daos/search_history_dao.dart';
 part 'package:shinga/data/database/tables/ad_blocker_filter_subscriptions_table.dart';
 part 'package:shinga/data/database/tables/app_settings_table.dart';
 part 'package:shinga/data/database/tables/library_tables.dart';
@@ -18,6 +21,7 @@ part 'package:shinga/data/database/tables/library_tables.dart';
   tables: [
     AppSettingsTable,
     AdBlockerFilterSubscriptionsTable,
+    SearchHistoryTable,
     LibraryBookmarksTable,
     LibrarySnapshotsTable,
     LibraryAssetsTable,
@@ -31,6 +35,7 @@ part 'package:shinga/data/database/tables/library_tables.dart';
   ],
   daos: [
     AppSettingsDao,
+    SearchHistoryDao,
     LibraryEntriesDao,
     LibraryBookmarksDao,
     LibraryAssetsDao,
@@ -40,6 +45,38 @@ part 'package:shinga/data/database/tables/library_tables.dart';
 final class AppDatabase extends _$AppDatabase {
   /// Allows a real SQLite executor without platform-directory discovery.
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
+
+  /// Shares native connection setup between production and injected executors.
+  ///
+  /// Only scalar names are decoded; filtering, ordering and limiting stay in SQL.
+  static final DriftNativeOptions nativeOptions = DriftNativeOptions(
+    setup: (database) {
+      database
+        ..createFunction(
+          functionName: 'library_lower',
+          deterministic: true,
+          function: (arguments) => (arguments.single as String?)?.toLowerCase(),
+        )
+        ..createFunction(
+          functionName: 'library_title',
+          deterministic: true,
+          function: (arguments) {
+            final json = arguments[0] as String?;
+            if (json == null) return null;
+            final values = (jsonDecode(json) as Map).cast<String, String>();
+            return LocalizedText({
+              for (final entry in values.entries) LocaleTag.tryParse(entry.key)!: entry.value,
+            }).resolve(LocaleTag.tryParse(arguments[1]! as String)!);
+          },
+        );
+    },
+    databaseDirectory: () async {
+      final support = await getApplicationSupportDirectory();
+      final directory = Directory.fromUri(support.uri.resolve('shinga/database/'));
+      await directory.create(recursive: true);
+      return directory;
+    },
+  );
 
   @override
   int get schemaVersion => 1;
@@ -94,13 +131,6 @@ final class AppDatabase extends _$AppDatabase {
 
   static QueryExecutor _openConnection() => driftDatabase(
     name: 'shinga',
-    native: DriftNativeOptions(
-      databaseDirectory: () async {
-        final support = await getApplicationSupportDirectory();
-        final directory = Directory.fromUri(support.uri.resolve('shinga/database/'));
-        await directory.create(recursive: true);
-        return directory;
-      },
-    ),
+    native: nativeOptions,
   );
 }

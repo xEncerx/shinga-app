@@ -1,15 +1,24 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-
 import 'package:drift/drift.dart';
+import 'package:drift/isolate.dart' show DriftRemoteException;
+import 'package:drift/native.dart' show SqliteException;
 import 'package:plugin_runtime/plugin_runtime.dart';
 import 'package:shinga/data/database/app_database.dart';
-import 'package:shinga/features/library/library.dart';
+import 'package:shinga/features/library/application/library_application.dart';
+import 'package:shinga/features/library/application/library_assets.dart';
+import 'package:shinga/features/library/application/library_bookmarks.dart';
+import 'package:shinga/features/library/application/library_edits.dart';
+import 'package:shinga/features/library/data/library_image_files.dart';
+import 'package:shinga/features/library/data/library_mapper.dart';
+import 'package:shinga/features/library/domain/library_models.dart';
+import 'package:shinga/features/library/domain/library_repository.dart';
+import 'package:shinga/features/library/domain/library_sources.dart';
 
-part 'package:shinga/features/library/data/repositories/library_asset_repository.dart';
-part 'package:shinga/features/library/data/repositories/library_bookmark_repository.dart';
-part 'package:shinga/features/library/data/repositories/library_entry_repository.dart';
+part 'library_asset_repository.dart';
+part 'library_bookmark_repository.dart';
+part 'library_entry_repository.dart';
 
 /// Builds app-owned persistence/storage behind operation-oriented application APIs.
 ///
@@ -60,6 +69,17 @@ Future<LibraryApplication> openLibrary({
   );
 }
 
+// Native background execution preserves the original typed cause inside Drift's
+// transport wrapper. Unknown remote failures must not become storage failures.
+LibraryStorageFailure? _expectedStorageFailure(Object error) => switch (error) {
+  FileSystemException() => LibraryStorageFailure(error),
+  SqliteException() => LibraryStorageFailure(error),
+  DriftRemoteException(:final remoteCause)
+      when remoteCause is SqliteException || remoteCause is FileSystemException =>
+    LibraryStorageFailure(error),
+  _ => null,
+};
+
 // Filesystem publication/GC must serialize with reference mutations. Provider
 // calls stay outside this queue. It is not a second SQL execution interface.
 final class _PublicationQueue {
@@ -71,9 +91,15 @@ final class _PublicationQueue {
 
   Future<T> run<T>(Future<T> Function() work, {PluginCancellationToken? cancellation}) {
     if (_closed) return Future.error(StateError('Library is closed'));
-    final result = _tail.then((_) {
+    final result = _tail.then((_) async {
       requireLibraryNotCancelled(cancellation);
-      return work();
+      try {
+        return await work();
+      } on Exception catch (error, stackTrace) {
+        final failure = _expectedStorageFailure(error);
+        if (failure == null) rethrow;
+        Error.throwWithStackTrace(failure, stackTrace);
+      }
     });
     _tail = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
     return result;
@@ -117,7 +143,12 @@ final class _NativeWatchLifetime {
 
     subscription = native.listen(
       events.add,
-      onError: events.addError,
+      onError: (Object error, StackTrace stackTrace) {
+        events.addError(
+          _expectedStorageFailure(error) ?? error,
+          stackTrace,
+        );
+      },
       onDone: () {
         _closers.remove(close);
         unawaited(events.close());

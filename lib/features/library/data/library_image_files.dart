@@ -2,8 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:shinga/features/library/application/library_assets.dart';
-import 'package:shinga/features/library/domain/library_models.dart';
+import 'package:shinga/features/library/library.dart';
 
 /// Validated immutable image metadata; it contains no device-local path.
 final class PreparedLibraryImage {
@@ -133,6 +132,10 @@ class LibraryImageFiles {
       final frame = await codec.getNextFrame();
       frame.image.dispose();
       return (width, height);
+    } on LibraryFailure {
+      rethrow;
+    } on Exception catch (error, stackTrace) {
+      Error.throwWithStackTrace(LibraryImageInvalid(error), stackTrace);
     } finally {
       codec?.dispose();
       descriptor?.dispose();
