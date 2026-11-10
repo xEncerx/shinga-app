@@ -2,10 +2,9 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/core/core.dart';
-import 'package:shinga/domain/domain.dart';
-import 'package:shinga/features/features.dart';
+import 'package:shinga/features/settings/settings.dart';
 import 'package:shinga/i18n/i18n.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// The main settings page displaying all settings options.

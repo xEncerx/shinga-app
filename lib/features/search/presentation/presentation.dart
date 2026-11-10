@@ -1,3 +1,3 @@
-export 'bloc/bloc.dart';
+export 'state/search_controller.dart';
 export 'view/view.dart';
 export 'widgets/widgets.dart';

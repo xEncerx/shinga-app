@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/features/library/domain/library_models.dart';
-import 'package:shinga/features/titles/extensions/bookmark_icon_x.dart';
+import 'package:shinga/features/library/extensions/extensions.dart';
+import 'package:shinga/i18n/extensions/bookmark_icon_i18n.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Returns a bookmark icon immediately without committing the editor draft.
@@ -42,6 +44,7 @@ final class LibraryBookmarkIconDialog extends StatelessWidget {
             final icon = BookmarkIcon.values[index];
             final selected = icon == selectedIcon;
             return SaIconButton(
+              tooltip: icon.i18n(Translations.of(context)),
               icon: SaIcon(icon: icon.icon),
               isSelected: selected,
               style: selected ? selectedStyle : null,

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/features/plugins/plugins.dart';
 import 'package:shinga/i18n/i18n.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Presents small source-owned option sets without dropdown navigation.
@@ -30,7 +31,7 @@ class ChoiceFilterChips extends StatelessWidget {
       children: [
         for (final option in options)
           SaChip(
-            label: option.label.resolveLocale(),
+            label: option.label.resolveLocale(Translations.of(context)),
             leadingIcon: selected.contains(option.id)
                 ? const SaIconSource.material(Icons.check)
                 : null,

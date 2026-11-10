@@ -1,0 +1,366 @@
+{
+    "unauthorized": {
+        "title": "Session Expired",
+        "description": "Your session has expired. Please log in again."
+    },
+    "invalidCredentials": {
+        "title": "Invalid Credentials",
+        "description": "The username or password you entered is incorrect."
+    },
+    "missingCredentials": {
+        "title": "Credentials Required",
+        "description": "Please provide your login credentials to continue."
+    },
+    "invalidTokenCredentials": {
+        "title": "Session Invalid",
+        "description": "Your authentication token is invalid or has expired. Please log in again."
+    },
+    "verificationCodeNotFound": {
+        "title": "Code Not Found",
+        "description": "The verification code does not exist or has already expired."
+    },
+    "invalidVerificationCode": {
+        "title": "Invalid Code",
+        "description": "The verification code you entered is incorrect. Please try again."
+    },
+    "titleNotFound": {
+        "title": "Title Not Found",
+        "description": "The requested title could not be found."
+    },
+    "userNotFound": {
+        "title": "User Not Found",
+        "description": "No account was found with the provided details."
+    },
+    "userTitleNotFound": {
+        "title": "User Title Not Found",
+        "description": "Please add the title to your bookmarks first."
+    },
+    "userAlreadyExists": {
+        "title": "Account Already Exists",
+        "description": "An account with these details already exists."
+    },
+    "userTitleAlreadyExists": {
+        "title": "Title Already Assigned",
+        "description": "You already have this title. No changes were made."
+    },
+    "storageReadError": {
+        "title": "Storage Read Error",
+        "description": "An error occurred while reading from storage."
+    },
+    "storageWriteError": {
+        "title": "Storage Write Error",
+        "description": "An error occurred while saving to storage."
+    },
+    "storageDeleteError": {
+        "title": "Storage Delete Error",
+        "description": "An error occurred while deleting from storage."
+    },
+    "storageUnknownError": {
+        "title": "Storage Error",
+        "description": "An unexpected storage error occurred."
+    },
+    "filterFetchFailure": {
+        "title": "Filter Fetch Error",
+        "description": "An error occurred while fetching the ad blocker filters."
+    },
+    "cacheRestoreFailure": {
+        "title": "Cache Restore Error",
+        "description": "An error occurred while restoring the ad blocker cache."
+    },
+    "engineBuildFailure": {
+        "title": "Engine Build Error",
+        "description": "An error occurred while building the ad blocker engine."
+    },
+    "engineInitFailure": {
+        "title": "Engine Init Error",
+        "description": "An error occurred while initializing the ad blocker engine."
+    },
+    "webViewIsolateCrashFailure": {
+        "title": "WebView Isolate Crash Error",
+        "description": "An error occurred in the WebView isolate process."
+    },
+    "sourceMissing": {
+        "title": "Plugin Not Installed",
+        "description": "Install this title's plugin to load fresh source data. Saved library data remains available."
+    },
+    "sourceClosed": {
+        "title": "Plugin Service Stopped",
+        "description": "The plugin service is no longer running. Reopen the application to continue."
+    },
+    "sourceDisabled": {
+        "title": "Plugin Disabled",
+        "description": "Enable this plugin in its settings to load source data."
+    },
+    "sourceConfigurationRequired": {
+        "title": "Plugin Setup Required",
+        "description": "Complete the required plugin settings before trying again."
+    },
+    "sourceIncompatible": {
+        "title": "Incompatible Plugin",
+        "description": "Install a plugin version compatible with this application."
+    },
+    "sourceChanged": {
+        "title": "Plugin Changed",
+        "description": "The plugin installation or source binding changed. Reload the page to use the current source."
+    },
+    "operationCancelled": {
+        "title": "Operation Cancelled",
+        "description": "The operation was cancelled."
+    },
+    "sourceTimedOut": {
+        "title": "Plugin Request Timed Out",
+        "description": "The plugin did not finish within the allowed time. Try again later."
+    },
+    "sourceResourceLimited": {
+        "title": "Plugin Limit Reached",
+        "description": "The plugin exceeded its execution limits. Try a smaller request or use an updated plugin."
+    },
+    "sourceHostDenied": {
+        "title": "Plugin Access Denied",
+        "description": "The application denied a capability requested by the plugin. Check its permissions."
+    },
+    "sourceInvalidResult": {
+        "title": "Invalid Plugin Response",
+        "description": "The plugin returned data that the application cannot accept. Check for a plugin update."
+    },
+    "sourceFailed": {
+        "title": "Plugin Execution Failed",
+        "description": "The plugin could not complete the request. Try again or check for a plugin update."
+    },
+    "sourceNotFound": {
+        "title": "Title Not Found at Source",
+        "description": "The source could not find this title. Saved library data has not been removed."
+    },
+    "sourceRequestRejected": {
+        "title": "Source Rejected the Request",
+        "description": "The source could not process this request. Check the search or filter values."
+    },
+    "sourceUnavailable": {
+        "title": "Source Temporarily Unavailable",
+        "description": "The source is temporarily unavailable. Try again later."
+    },
+    "sourceRateLimited": {
+        "title": "Source Request Limit Reached",
+        "description": "The source has limited requests. Wait before trying again."
+    },
+    "sourceUnsupported": {
+        "title": "Operation Not Supported",
+        "description": "This plugin does not support the requested operation."
+    },
+    "searchInputInvalid": {
+        "title": "Invalid Search",
+        "description": "Check the search text and filter values before trying again."
+    },
+    "searchUnknownField": {
+        "title": "Search Filter No Longer Available",
+        "description": "A selected filter is no longer supported. Reopen the filters and update your selection."
+    },
+    "searchWrongValueType": {
+        "title": "Invalid Filter Value",
+        "description": "A selected value does not match its filter type. Edit the affected filter."
+    },
+    "searchValueOutOfBounds": {
+        "title": "Filter Value Out of Range",
+        "description": "Enter a value within the limits shown by the filter."
+    },
+    "searchTextTooLong": {
+        "title": "Filter Text Too Long",
+        "description": "Shorten the text entered in the filter."
+    },
+    "searchUnknownOption": {
+        "title": "Filter Option No Longer Available",
+        "description": "A selected option is no longer supported. Reopen the filters and choose an available option."
+    },
+    "searchExclusionDisabled": {
+        "title": "Exclusion Not Supported",
+        "description": "This filter does not allow excluded options. Clear its exclusions."
+    },
+    "searchPositiveModeUnsupported": {
+        "title": "Filter Match Mode Not Supported",
+        "description": "Choose a matching mode supported by this filter."
+    },
+    "searchUnknownSort": {
+        "title": "Sort No Longer Available",
+        "description": "Choose an available sort order for this source."
+    },
+    "searchDirectionUnsupported": {
+        "title": "Sort Direction Not Supported",
+        "description": "Choose a direction supported by the selected sort."
+    },
+    "pluginManifestRejected": {
+        "title": "Invalid Plugin Manifest",
+        "description": "The plugin manifest is invalid. Ask the author for a corrected package."
+    },
+    "pluginContentRejected": {
+        "title": "Invalid Plugin Contents",
+        "description": "The plugin failed content validation. Use a corrected package from its author."
+    },
+    "pluginSignatureRejected": {
+        "title": "Invalid Plugin Signature",
+        "description": "The plugin signature is missing or invalid. Obtain an authentic signed package."
+    },
+    "pluginInstallationInvalid": {
+        "title": "Invalid Plugin Installation",
+        "description": "The saved installation metadata is inconsistent. Repair the plugin installation."
+    },
+    "pluginProjectTooLarge": {
+        "title": "Plugin Project Too Large",
+        "description": "Reduce the manifest or source size to fit the supported limits."
+    },
+    "pluginTemplateUnavailable": {
+        "title": "Template Unavailable",
+        "description": "The plugin template could not be downloaded. Check your connection and try again."
+    },
+    "pluginTemplateInvalid": {
+        "title": "Invalid Plugin Template",
+        "description": "The downloaded archive is not a supported plugin template."
+    },
+    "pluginEditorSearchStale": {
+        "title": "Search Results Outdated",
+        "description": "The project or search input changed. Start a new search."
+    },
+    "pluginSettingsConflict": {
+        "title": "Plugin Settings Changed",
+        "description": "The settings changed while being edited. Reload them before saving again."
+    },
+    "pluginSettingsRejected": {
+        "title": "Invalid Plugin Settings",
+        "description": "Check the plugin settings and correct the invalid values."
+    },
+    "pluginSecretKeyUnavailable": {
+        "title": "Secure Storage Unavailable",
+        "description": "The application could not access the key required for plugin secrets. Check your system's secure storage."
+    },
+    "pluginPersistenceUnavailable": {
+        "title": "Plugin Storage Unavailable",
+        "description": "The application could not read or save plugin data. Check storage access and available space."
+    },
+    "pluginInstallDecisionStale": {
+        "title": "Installation Request Outdated",
+        "description": "The plugin changed after preparation. Prepare the package again before confirming."
+    },
+    "pluginInstallConfirmationRequired": {
+        "title": "Installation Confirmation Required",
+        "description": "Review and acknowledge the plugin warnings and requested permissions."
+    },
+    "pluginPermissionRejected": {
+        "title": "Invalid Plugin Permissions",
+        "description": "The selected permissions do not match those requested by the plugin. Review the installation confirmation."
+    },
+    "pluginOperationFailed": {
+        "title": "Plugin Operation Failed",
+        "description": "The plugin operation could not be completed. Try again."
+    },
+    "libraryEntryMissing": {
+        "title": "Saved Title Not Found",
+        "description": "This title is no longer in your library. Reload the library to continue."
+    },
+    "libraryBookmarkMissing": {
+        "title": "Bookmark Not Found",
+        "description": "The selected bookmark no longer exists. Choose another bookmark."
+    },
+    "libraryDuplicateEntry": {
+        "title": "Title Already Saved",
+        "description": "This title is already in your library. Open the saved title instead."
+    },
+    "libraryTargetOccupied": {
+        "title": "Transfer Destination Already Saved",
+        "description": "The destination title already belongs to your library. Choose a different destination."
+    },
+    "libraryBindingChanged": {
+        "title": "Saved Title Changed",
+        "description": "The title was refreshed or transferred during this operation. Reload its details before trying again."
+    },
+    "libraryBuiltinBookmarkProtected": {
+        "title": "Built-in Bookmark",
+        "description": "Built-in bookmarks cannot be deleted."
+    },
+    "libraryBookmarkReplacementRequired": {
+        "title": "Replacement Bookmark Required",
+        "description": "Choose a bookmark for the saved titles before deleting this bookmark."
+    },
+    "libraryBookmarkReplacementInvalid": {
+        "title": "Invalid Replacement Bookmark",
+        "description": "Choose a different existing bookmark as the replacement."
+    },
+    "libraryFieldRequired": {
+        "title": "Required Title Field",
+        "description": "This field cannot be cleared. Enter a value or restore the source value."
+    },
+    "libraryCoverMustInherit": {
+        "title": "Restore the Source Cover",
+        "description": "Use the inherit option to restore the source cover instead of saving it as a custom cover."
+    },
+    "libraryCountInvalid": {
+        "title": "Invalid Chapter or Volume Count",
+        "description": "Chapter and volume counts must be zero or greater."
+    },
+    "libraryRatingInvalid": {
+        "title": "Invalid Personal Rating",
+        "description": "Choose a whole-number rating from 1 to 10, or clear the rating."
+    },
+    "libraryAssetMissing": {
+        "title": "Cover File Unavailable",
+        "description": "The saved cover file is unavailable. Select the file again or restore the source cover."
+    },
+    "libraryImageByteLengthInvalid": {
+        "title": "Invalid Cover File Size",
+        "description": "Choose a non-empty image within the supported file size limit."
+    },
+    "libraryImageFormatUnsupported": {
+        "title": "Unsupported Cover Format",
+        "description": "Choose an image in a supported format."
+    },
+    "libraryImageDimensionsInvalid": {
+        "title": "Unsupported Cover Dimensions",
+        "description": "Choose an image with dimensions within the supported limits."
+    },
+    "libraryImageAnimated": {
+        "title": "Animated Cover Not Supported",
+        "description": "Choose a still image instead of an animated cover."
+    },
+    "librarySourceIdentityMismatch": {
+        "title": "Source Returned a Different Title",
+        "description": "The source response does not match the requested title. The saved title was not updated."
+    },
+    "libraryStorageFailure": {
+        "title": "Library Storage Error",
+        "description": "The application could not read or save library data. Check storage access and available space."
+    },
+    "libraryImageInvalid": {
+        "title": "Invalid Cover Image",
+        "description": "The selected file could not be decoded as an image. Choose another image."
+    },
+    "pluginArchivePasswordRequired": {
+        "title": "Archive Password Required",
+        "description": "Enter the password for this encrypted plugin archive."
+    },
+    "pluginArchiveDecryptionFailed": {
+        "title": "Archive Could Not Be Decrypted",
+        "description": "Check the password and try again."
+    },
+    "pluginArchiveCorrupt": {
+        "title": "Damaged Plugin Archive",
+        "description": "The plugin archive is invalid or damaged. Download a fresh copy."
+    },
+    "pluginArchiveUnsupported": {
+        "title": "Unsupported Plugin Archive",
+        "description": "This archive uses an unsupported ZIP format or encryption method."
+    },
+    "pluginArchiveUnsafe": {
+        "title": "Unsafe Plugin Archive",
+        "description": "The archive contains unsafe entries and cannot be imported."
+    },
+    "pluginArchiveTooLarge": {
+        "title": "Plugin Archive Too Large",
+        "description": "The archive exceeds supported size or entry limits. Use a smaller package."
+    },
+    "pluginPackageReadRejected": {
+        "title": "Plugin File Could Not Be Read",
+        "description": "A required plugin file is missing, unsafe or exceeds supported limits. Obtain a corrected package."
+    },
+    "unknown": {
+        "title": "Something Went Wrong",
+        "description": "An unexpected error occurred. Please try again."
+    }
+}

@@ -1,0 +1,71 @@
+{
+    "editError": "Could not save. Your changes are still here; try again.",
+    "bookmarkDialog": {
+        "title": "Change bookmark"
+    },
+    "checkpointDialog": {
+        "title": "Edit reading checkpoint",
+        "chapter": "Chapter",
+        "volume": "Volume"
+    },
+    "note": {
+        "title": "Note",
+        "add": "Add note"
+    },
+    "noteDialog": {
+        "title": "Edit note"
+    },
+    "common": {
+        "showMoreChips": "More",
+        "showLessChips": "Show Less",
+        "hideText": "▴ Hide ▴",
+        "readMoreText": "▾ Read more ▾"
+    },
+    "nameRu": "Russian Name",
+    "nameEn": "English Name",
+    "altNames": "Alternative Names",
+    "noAltNames": "No alternative names available.",
+    "type": "Type",
+    "status": "Status",
+    "chapters": "Chapters",
+    "views": "Views",
+    "year": "Year",
+    "rating": {
+        "reset": "Clear rating",
+        "my": "My Rating",
+        "totalScores": "$scores ratings",
+        "userScore": "Rating: $score",
+        "scoreButton": "Rate",
+        "veryBad": "Very Bad",
+        "excellent": "Excellent",
+        "dialogTitle": "Did you like the title? Rate it!"
+    },
+    "readButton": {
+        "readTitle": "Read",
+        "longPressAction": "Hold to change the link."
+    },
+    "editUrlDialog": {
+        "title": "Edit Title URL",
+        "description": "Enter the URL you want to use for reading this title.",
+        "hint": "Enter URL ..."
+    },
+    "saveProgressDialog": {
+        "title": "Save Reading Progress?",
+        "description": "Do you want to save this new URL to resume reading from here next time?",
+        "hint": "Enter URL to save ..."
+    },
+    "genres": "Genres",
+    "categories": "Categories",
+    "authors": "Authors",
+    "description": {
+        "title": "Description",
+        "emptyDescription": "No description available."
+    },
+    "staffSection": {
+        "title": "Admin Info",
+        "titleId": {
+            "title": "Title ID:",
+            "copiedMessage": "Title ID copied to clipboard."
+        }
+    }
+}

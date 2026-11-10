@@ -1,15 +1,18 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:drift/drift.dart';
 import 'package:drift/isolate.dart' show DriftRemoteException;
 import 'package:drift/native.dart' show SqliteException;
 import 'package:plugin_runtime/plugin_runtime.dart';
-import 'package:shinga/data/database/app_database.dart';
+import 'package:shinga/core/storage/app_database.dart';
 import 'package:shinga/features/library/application/library_application.dart';
 import 'package:shinga/features/library/application/library_assets.dart';
 import 'package:shinga/features/library/application/library_bookmarks.dart';
 import 'package:shinga/features/library/application/library_edits.dart';
+import 'package:shinga/features/library/data/library_bookmark_keys.dart';
+import 'package:shinga/features/library/data/library_field_codec.dart';
 import 'package:shinga/features/library/data/library_image_files.dart';
 import 'package:shinga/features/library/data/library_mapper.dart';
 import 'package:shinga/features/library/domain/library_models.dart';

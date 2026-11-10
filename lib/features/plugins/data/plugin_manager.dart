@@ -1,127 +1,7 @@
 part of 'plugin_application.dart';
 
-/// Current readiness, without executing providers to discover configuration.
-enum PluginReadiness {
-  /// Enabled with all required settings available.
-  ready,
-
-  /// Explicitly disabled by the application user.
-  disabled,
-
-  /// Required declared settings or secrets have not been configured.
-  configurationRequired,
-
-  /// Persisted content no longer passes the current compiled profile.
-  incompatible,
-}
-
-/// Acquisition provenance; a local flag in a manifest never establishes this.
-enum PluginOrigin {
-  /// Cryptographically authenticated imported package.
-  imported,
-
-  /// A genuine host-owned authoring project.
-  localProject,
-}
-
-/// An immutable current installation descriptor safe for application consumers.
-final class InstalledPlugin {
-  InstalledPlugin._({
-    required this.reference,
-    required this.manifest,
-    required this.digest,
-    required this.origin,
-    required this.signer,
-    required this.signerKey,
-    required this.enabled,
-    required this.readiness,
-    required List<NetworkHostPattern> grantedHosts,
-  }) : grantedHosts = List.unmodifiable(grantedHosts);
-
-  /// Concrete installation identity, not merely the manifest plugin ID.
-  final SourceReference reference;
-
-  /// Immutable inspected manifest.
-  final PluginManifest manifest;
-
-  /// Exact selected content identity.
-  final String digest;
-
-  /// Current acquisition provenance.
-  final PluginOrigin origin;
-
-  /// Authenticated trust classification or genuine local unsigned status.
-  final PluginSignerStatus signer;
-
-  /// Authenticated public key, absent for unsigned authoring projects.
-  final String? signerKey;
-
-  /// Explicit enablement preference, separate from configuration readiness.
-  final bool enabled;
-
-  /// Current non-executing readiness.
-  final PluginReadiness readiness;
-
-  /// Host-approved network authority.
-  final List<NetworkHostPattern> grantedHosts;
-}
-
-/// Observable comparison with the installation captured during preparation.
-enum PluginInstallKind {
-  /// No existing installation.
-  fresh,
-
-  /// Same authority and identical exact bytes; installation remains untouched.
-  duplicate,
-
-  /// Higher SemVer precedence under the same authority.
-  update,
-
-  /// Lower precedence; arbitrary stored data compatibility cannot be proven.
-  downgrade,
-
-  /// Changed exact content with equal SemVer precedence.
-  samePrecedence,
-
-  /// Changed signer or local project provenance requires empty replacement.
-  cleanReplacement,
-}
-
-/// Warnings that must be explicitly acknowledged by the caller's confirmation.
-enum PluginInstallWarning {
-  /// Signature is valid but its key is not app-listed.
-  unknownSigner,
-
-  /// Lower version cannot prove compatibility with existing arbitrary storage.
-  downgradeDataCompatibility,
-
-  /// Same-precedence content will replace the active artifact.
-  samePrecedenceReplacement,
-
-  /// A new authority requires a new installation and empty state.
-  differentAuthority,
-
-  /// Requested destinations exceed the previously approved authority.
-  expandedNetworkPermission,
-}
-
-/// Acquisition state retained while a password prompt can be retried/cancelled.
-enum PluginPackageOpenState {
-  /// No encrypted entries require a password.
-  ready,
-
-  /// Exact bytes are retained pending an explicit password submission.
-  passwordRequired,
-
-  /// Exact selected files have produced an immutable confirmation candidate.
-  candidateReady,
-
-  /// Explicit cancellation erased acquisition authority.
-  closed,
-}
-
 /// A non-mutating exact-byte ZIP acquisition operation.
-final class PluginPackageOpen {
+final class PluginPackageOpen implements PluginPackageAcquisition {
   PluginPackageOpen._(this._manager, this._archive);
 
   final PluginManager _manager;
@@ -130,6 +10,7 @@ final class PluginPackageOpen {
   var _generation = 0;
 
   /// Current acquisition state; encrypted decode failures leave retry available.
+  @override
   PluginPackageOpenState get state => _archive == null
       ? PluginPackageOpenState.closed
       : _candidate != null
@@ -139,6 +20,7 @@ final class PluginPackageOpen {
       : PluginPackageOpenState.ready;
 
   /// Inspects selected files; password failures are honest retryable ZIP outcomes.
+  @override
   Future<PluginInstallCandidate> prepare({String? password}) => _pluginBoundary(() async {
     final archive = _archive;
     final generation = ++_generation;
@@ -179,6 +61,7 @@ final class PluginPackageOpen {
   });
 
   /// Cancels/discards the operation without changing any installed state.
+  @override
   void close() {
     _generation++;
     _archive = null;
@@ -188,7 +71,7 @@ final class PluginPackageOpen {
 }
 
 /// An immutable confirmation candidate bound to exact bytes and expected state.
-final class PluginInstallCandidate {
+final class PluginInstallCandidate implements PluginInstallDecision {
   PluginInstallCandidate._(
     this._manager,
     this._files,
@@ -213,37 +96,45 @@ final class PluginInstallCandidate {
   bool _consumed = false;
 
   /// Inspected immutable manifest.
+  @override
   PluginManifest get manifest => _valid.manifest;
 
   /// Comparison with the exact expected installation state.
+  @override
   final PluginInstallKind kind;
 
   /// Warnings the confirmation must explicitly acknowledge.
+  @override
   final List<PluginInstallWarning> warnings;
 
   /// New requested authority not covered by the old approvals.
+  @override
   final List<NetworkHostPattern> expandedHosts;
 
   /// Cryptographically verified classification, never manifest-supplied trust.
+  @override
   PluginSignerStatus get signer => _signature.status;
 
   /// Authenticated signing key, absent for genuine unsigned local projects.
+  @override
   String? get signerKey => switch (_signature) {
     PluginAuthenticatedSignature(:final publicKey) => publicKey,
     _ => null,
   };
 
   /// Current installation captured at preparation, if any.
+  @override
   InstalledPlugin? get previous => _expected?.descriptor;
 
   /// Discards authority without any persistence or activation effect.
+  @override
   void discard() {
     _consumed = true;
   }
 }
 
 /// Owns per-plugin durable lifecycle, immutable confirmations and UI-safe settings.
-final class PluginManager {
+final class PluginManager implements PluginManagerApi {
   PluginManager._(this._app);
 
   final PluginApplication _app;
@@ -253,10 +144,12 @@ final class PluginManager {
   bool _closed = false;
 
   /// Current descriptors without raw artifacts, databases or invocation dispatch.
+  @override
   List<InstalledPlugin> get installed =>
       List.unmodifiable(_installed.values.map((entry) => entry.descriptor));
 
   /// Emits a current snapshot followed by every committed installation change.
+  @override
   Stream<List<InstalledPlugin>> watchInstalled() => Stream.multi((events) {
     final subscription = _changes.stream.listen(
       events.addSync,
@@ -269,6 +162,7 @@ final class PluginManager {
   });
 
   /// Captures bounded exact ZIP bytes; opening alone never changes installations.
+  @override
   PluginPackageOpen openZip(List<int> bytes) {
     _requireOpen();
     try {
@@ -399,12 +293,16 @@ final class PluginManager {
       });
 
   /// Commits an explicit decision only while its captured installation is current.
+  @override
   Future<InstalledPlugin> install(
-    PluginInstallCandidate candidate, {
+    PluginInstallDecision candidate, {
     required List<NetworkHostPattern> grantedHosts,
     required Set<PluginInstallWarning> acknowledgedWarnings,
     bool cleanReplacement = false,
   }) {
+    if (candidate is! PluginInstallCandidate) {
+      throw const PluginInstallDecisionStale();
+    }
     final grants = List<NetworkHostPattern>.unmodifiable(grantedHosts);
     final warnings = Set<PluginInstallWarning>.of(acknowledgedWarnings);
     return _serial(candidate.manifest.id.value, () async {
@@ -476,13 +374,14 @@ final class PluginManager {
         rethrow;
       }
       if (!preserve && old != null) _app._persistence.retireLogs(old.record.installationId);
-      _app.catalog._invalidate(record.pluginId);
+      _app._catalog._invalidate(record.pluginId);
       _emit();
       return entry.descriptor;
     });
   }
 
   /// Changes enablement after revoking and draining pending/active invocation work.
+  @override
   Future<void> setEnabled(SourceReference reference, {required bool enabled}) =>
       _serial(reference.pluginId, () async {
         final old = _resolve(reference);
@@ -505,11 +404,12 @@ final class PluginManager {
           _emit();
           rethrow;
         }
-        _app.catalog._invalidate(reference.pluginId);
+        _app._catalog._invalidate(reference.pluginId);
         _emit();
       });
 
   /// Removes authority, drains work and completes physical package-owned cleanup.
+  @override
   Future<void> uninstall(SourceReference reference) => _serial(reference.pluginId, () async {
     final entry = _resolve(reference);
     await entry.stop();
@@ -521,7 +421,7 @@ final class PluginManager {
       )) {
         _installed.remove(reference.pluginId);
         _app._persistence.retireLogs(reference.installationId);
-        _app.catalog._invalidate(reference.pluginId);
+        _app._catalog._invalidate(reference.pluginId);
         _emit();
       } else {
         entry.restart();
@@ -530,6 +430,7 @@ final class PluginManager {
   });
 
   /// Reads masked settings through the current host-owned manifest, without execution.
+  @override
   Future<PluginSettingsView> readSettings(SourceReference reference) =>
       _serial(reference.pluginId, () {
         final entry = _resolve(reference);
@@ -537,6 +438,7 @@ final class PluginManager {
       });
 
   /// Acknowledges reconciliation feedback after the settings UI presents it.
+  @override
   Future<void> acknowledgeSettingsMigration(SourceReference reference, int revision) =>
       _serial(reference.pluginId, () async {
         _resolve(reference);
@@ -544,6 +446,7 @@ final class PluginManager {
       });
 
   /// Applies typed partial CAS changes; admitted provider calls keep their snapshot.
+  @override
   Future<PluginSettingsView> patchSettings(
     SourceReference reference, {
     required int expectedRevision,
@@ -575,18 +478,21 @@ final class PluginManager {
   }
 
   /// Reads only the current installation's redacted diagnostics.
+  @override
   PluginLogView readLogs(SourceReference reference, {String? level}) {
     _resolve(reference);
     return _app._persistence.readLogs(reference.installationId, level: level);
   }
 
   /// Observes live redacted diagnostics for the current concrete installation.
+  @override
   Stream<PluginLogEntry> watchLogs(SourceReference reference) {
     _resolve(reference);
     return _app._persistence.watchLogs(reference.installationId);
   }
 
   /// Clears diagnostics without exposing secret redaction vocabulary.
+  @override
   void clearLogs(SourceReference reference) {
     _resolve(reference);
     _app._persistence.clearLogs(reference.installationId);
@@ -625,8 +531,11 @@ final class PluginManager {
   Future<void> _dispose() async {
     _closed = true;
     await Future.wait(_tails.values);
-    await Future.wait(_installed.values.map((entry) => entry.stop()));
-    unawaited(_changes.close());
+    try {
+      await Future.wait(_installed.values.map((entry) => entry.stop()));
+    } finally {
+      await _changes.close();
+    }
   }
 }
 
@@ -646,7 +555,7 @@ final class _Installed {
   int? settingsRevision;
   InstalledPlugin get descriptor => _descriptor;
 
-  InstalledPlugin _describe(PluginReadiness readiness) => InstalledPlugin._(
+  InstalledPlugin _describe(PluginReadiness readiness) => InstalledPlugin(
     reference: SourceReference(pluginId: record.pluginId, installationId: record.installationId),
     manifest: manifest,
     digest: record.digest,

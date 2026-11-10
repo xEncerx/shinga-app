@@ -1,10 +1,10 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/features/library/library.dart';
-import 'package:shinga/features/title_detail/presentation/bloc/title_detail_cubit.dart';
+import 'package:shinga/features/title_detail/presentation/state/title_detail_controller.dart';
 import 'package:shinga/features/title_detail/presentation/widgets/widgets.dart';
 import 'package:shinga/i18n/i18n.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Displays stable metadata with independently observed personal controls.
@@ -69,7 +69,9 @@ class TitleDetailWideLayout extends StatelessWidget {
                       spacing: AppSpacing.m,
                       children: [
                         LibraryCoverImage(cover: cover),
-                        TitleDetailReadingSection(title: title.resolveLocale()),
+                        TitleDetailReadingSection(
+                          title: title.resolveLocale(t),
+                        ),
                         SaTextButton(
                           onPressed: onBookmarkPressed,
                           child: SaText(
@@ -89,7 +91,10 @@ class TitleDetailWideLayout extends StatelessWidget {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Flexible(
-                              child: SaText(title.resolveLocale(), style: AppTextStyle.h5),
+                              child: SaText(
+                                title.resolveLocale(t),
+                                style: AppTextStyle.h5,
+                              ),
                             ),
                             TitleDetailPersonalRating(
                               wide: true,

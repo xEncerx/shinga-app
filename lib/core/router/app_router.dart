@@ -1,7 +1,14 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/foundation.dart' show Key;
 import 'package:shinga/core/core.dart';
-import 'package:shinga/features/features.dart';
+import 'package:shinga/features/home/home.dart';
+import 'package:shinga/features/library/library.dart';
+import 'package:shinga/features/plugins/plugins.dart';
+import 'package:shinga/features/reader/reader.dart';
+import 'package:shinga/features/search/search.dart';
+import 'package:shinga/features/settings/settings.dart';
+import 'package:shinga/features/title_detail/title_detail.dart';
+import 'package:shinga/features/titles/titles.dart';
 
 part 'app_router.gr.dart';
 

@@ -1,4 +1,6 @@
 export 'application/application.dart';
-export 'data/data.dart';
 export 'domain/domain.dart';
-export 'presentation/presentation.dart';
+export 'extensions/extensions.dart';
+export 'presentation/view/library_page.dart';
+export 'presentation/widgets/catalog_titles.dart';
+export 'presentation/widgets/library_cover_image.dart';

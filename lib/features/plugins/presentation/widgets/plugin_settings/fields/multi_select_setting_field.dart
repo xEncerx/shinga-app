@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:shinga/i18n/i18n.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Keeps large option sets in a searchable, explicitly confirmed dialog.
@@ -40,7 +40,7 @@ final class MultiSelectSettingField extends StatelessWidget {
         items: options,
         initialSelectedItems: [for (final id in value) ?byValue[id]],
         itemIdBuilder: (option) => option.value,
-        itemLabelBuilder: (option) => option.label.resolveLocale(),
+        itemLabelBuilder: (option) => option.label.resolveLocale(Translations.of(context)),
         title: label,
         searchHint: t.plugins.settings.search,
         applyText: t.common.apply,
@@ -58,7 +58,7 @@ final class MultiSelectSettingField extends StatelessWidget {
     final t = Translations.of(context).plugins.settings;
     final selected = options.where((option) => value.contains(option.value)).toList();
     final summary = selected.length <= 2
-        ? selected.map((option) => option.label.resolveLocale()).join(', ')
+        ? selected.map((option) => option.label.resolveLocale(Translations.of(context))).join(', ')
         : t.selected(count: selected.length);
 
     return SaListTile(

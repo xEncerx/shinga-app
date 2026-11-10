@@ -1,14 +1,16 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shinga/domain/failures/app_failure.dart';
+import 'package:shinga/core/failures/app_failure.dart';
 import 'package:shinga/features/plugins/plugins.dart';
+import 'package:shinga/features/search/presentation/state/search_schema_controller.dart';
 import 'package:shinga/features/search/presentation/widgets/search_filters.dart';
 import 'package:shinga/i18n/i18n.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// Opens immediately and owns schema loading, retry and the isolated draft.
-class SearchFiltersSurface extends StatefulWidget {
-  /// Keeps a loading state visible while the application acquires declarations.
+/// Opens immediately with an independently owned schema-loading process.
+class SearchFiltersSurface extends StatelessWidget {
+  /// Opens the current applied selections with optional first-draft defaults.
   const SearchFiltersSurface({
     required this.loadSchema,
     required this.applied,
@@ -17,69 +19,52 @@ class SearchFiltersSurface extends StatefulWidget {
     super.key,
   });
 
-  /// Acquires cached declarations or requests them on a cache miss.
+  /// Acquires declarations from the page's borrowed source capability.
   final Future<SourceResult<CatalogSearchSchema>> Function() loadSchema;
 
-  /// Input snapshot captured when the modal was opened.
+  /// Snapshot of explicitly applied selections.
   final CatalogSearchInput applied;
 
-  /// Whether defaults may initialize this first successful draft.
+  /// Whether the first draft may use schema defaults.
   final bool initialDefaults;
 
-  /// Marks successful form initialization without treating a failure as an edit.
+  /// Called once the declarations are available.
   final VoidCallback onReady;
 
   @override
-  State<SearchFiltersSurface> createState() => _SearchFiltersSurfaceState();
-}
-
-class _SearchFiltersSurfaceState extends State<SearchFiltersSurface> {
-  late Future<SourceResult<CatalogSearchSchema>> _request = _load();
-
-  Future<SourceResult<CatalogSearchSchema>> _load() async {
-    final result = await widget.loadSchema();
-    if (mounted && result is SourceSuccess<CatalogSearchSchema>) widget.onReady();
-    return result;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Translations.of(context);
-    return FutureBuilder<SourceResult<CatalogSearchSchema>>(
-      future: _request,
-      builder: (_, snapshot) {
-        final result = snapshot.data;
-        if (snapshot.connectionState == ConnectionState.done &&
-            result is SourceSuccess<CatalogSearchSchema>) {
+  Widget build(BuildContext context) => BlocProvider(
+    create: (_) => SearchSchemaController(loadSchema)..reload(),
+    child: BlocConsumer<SearchSchemaController, SearchSchemaState>(
+      listenWhen: (_, state) => state.result is SourceSuccess<CatalogSearchSchema>,
+      listener: (_, _) => onReady(),
+      builder: (context, state) {
+        final t = Translations.of(context);
+        final result = state.result;
+        if (result is SourceSuccess<CatalogSearchSchema>) {
           return SearchFilters(
             schema: result.value,
-            applied: widget.applied,
-            initialDefaults: widget.initialDefaults,
+            applied: applied,
+            initialDefaults: initialDefaults,
           );
         }
-        final failure = switch (snapshot.data) {
+        final failure = switch (result) {
           SourceFailure<CatalogSearchSchema>(:final reason) => reason,
-          _ =>
-            snapshot.hasError
-                ? snapshot.error is AppFailure
-                      ? snapshot.error! as AppFailure
-                      : const UnknownFailure()
-                : const SearchSchemaUnsupported(),
+          _ => state.unexpected ? const UnknownFailure() : const SearchSchemaUnsupported(),
         };
         return SaAdaptiveSurface(
           title: t.search.filters.title,
           closeLabel: t.common.close,
-          content: snapshot.connectionState != ConnectionState.done
+          content: state.loading
               ? const SizedBox(height: 120, child: Center(child: CircularProgressIndicator()))
               : SaStateMessage.error(
                   title: t.search.filters.unavailable,
-                  description: failure.toMessage().description,
+                  description: failure.toMessage(t).description,
                   buttonText: t.common.retry,
-                  onPressed: () => setState(() => _request = _load()),
+                  onPressed: context.read<SearchSchemaController>().reload,
                   compact: true,
                 ),
         );
       },
-    );
-  }
+    ),
+  );
 }

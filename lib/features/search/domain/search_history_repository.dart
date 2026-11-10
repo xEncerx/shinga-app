@@ -8,9 +8,6 @@ final class SearchScope {
 
   /// Null denotes global history.
   final String? pluginId;
-
-  /// Collision-free storage identity.
-  String get storageKey => pluginId == null ? 'global' : 'plugin:$pluginId';
 }
 
 /// A committed query with its last explicit use time.

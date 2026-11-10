@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shinga/data/database/app_database.dart';
+import 'package:shinga/core/storage/app_database.dart';
 import 'package:shinga/features/library/domain/library_models.dart';
 
 Future<List<String>> _schemaSql() async {

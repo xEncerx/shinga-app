@@ -42,7 +42,7 @@ final class _DriftLibraryBookmarks implements LibraryBookmarks {
         id: id,
         nameOverride: Value(name),
         argb: argb,
-        iconKey: iconKey.name,
+        iconKey: LibraryBookmarkKeys.icon(iconKey),
         sortOrder: order,
         revision: 1,
         createdAt: now,
@@ -67,7 +67,7 @@ final class _DriftLibraryBookmarks implements LibraryBookmarks {
       LibraryBookmarksTableCompanion(
         nameOverride: Value(name),
         argb: Value(argb),
-        iconKey: Value(iconKey.name),
+        iconKey: Value(LibraryBookmarkKeys.icon(iconKey)),
       ),
       now,
     );

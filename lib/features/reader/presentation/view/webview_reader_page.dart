@@ -2,20 +2,19 @@ import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/core/core.dart';
-import 'package:shinga/features/features.dart';
+import 'package:shinga/features/reader/presentation/state/reader_controller.dart';
+import 'package:shinga/features/reader/presentation/widgets/web_view_navigation_bar.dart';
 import 'package:ui_kit/ui_kit.dart';
 import 'package:webview_guardian/webview_guardian.dart';
 
-/// The page that displays the manga/novel using a WebView.
+/// Displays a reading URL in the embedded browser.
 @RoutePage()
 class WebviewReaderPage extends StatefulWidget {
-  /// Creates a [WebviewReaderPage].
-  const WebviewReaderPage({
-    required this.initialUrl,
-    super.key,
-  });
+  /// Creates the reader for [initialUrl].
+  const WebviewReaderPage({required this.initialUrl, super.key});
 
   /// The initial URL to load.
   final String initialUrl;
@@ -25,119 +24,129 @@ class WebviewReaderPage extends StatefulWidget {
 }
 
 class _WebviewReaderPageState extends State<WebviewReaderPage> {
-  WebViewController? _controller;
+  final _reader = ReaderController();
   late final TextEditingController _urlController;
-
-  final _isLoadingNotifier = ValueNotifier<bool>(true);
-  final _canGoBackNotifier = ValueNotifier<bool>(false);
-  final _canGoForwardNotifier = ValueNotifier<bool>(false);
-  double _progress = 0;
+  int _routeGeneration = 0;
+  Uri? _activeUrl;
 
   @override
   void initState() {
     super.initState();
     _urlController = TextEditingController(text: widget.initialUrl);
+    _setSystemUi(SystemUiMode.manual, overlays: [SystemUiOverlay.top]);
+  }
 
+  @override
+  void didUpdateWidget(WebviewReaderPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialUrl != widget.initialUrl) {
+      _routeGeneration++;
+      _urlController.text = widget.initialUrl;
+      unawaited(_reader.controller?.loadUrl(widget.initialUrl));
+    }
+  }
+
+  @override
+  void dispose() {
+    _routeGeneration++;
+    _urlController.dispose();
+    unawaited(_reader.close());
+    _setSystemUi(SystemUiMode.edgeToEdge);
+    super.dispose();
+  }
+
+  void _setSystemUi(SystemUiMode mode, {List<SystemUiOverlay>? overlays}) {
     unawaited(
-      SystemChrome.setEnabledSystemUIMode(
-        SystemUiMode.manual,
-        overlays: [SystemUiOverlay.top],
+      SystemChrome.setEnabledSystemUIMode(mode, overlays: overlays).catchError(
+        (Object error, StackTrace stack) => FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: error,
+            stack: stack,
+            context: ErrorDescription('while updating reader system UI'),
+          ),
+        ),
       ),
     );
   }
 
   @override
-  void dispose() {
-    _urlController.dispose();
-    _isLoadingNotifier.dispose();
-    _canGoBackNotifier.dispose();
-    _canGoForwardNotifier.dispose();
-    unawaited(
-      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge),
-    );
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return PopScope(
+  Widget build(BuildContext context) => BlocBuilder<ReaderController, ReaderState>(
+    bloc: _reader,
+    builder: (context, state) => PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
-        if (await _controller?.canGoBack() ?? false) {
-          await _controller?.goBack();
-        } else if (context.mounted) {
+        final controller = _reader.controller;
+        final generation = _routeGeneration;
+        final canGoBack = await controller?.canGoBack() ?? false;
+        if (!context.mounted ||
+            generation != _routeGeneration ||
+            !identical(controller, _reader.controller) ||
+            ModalRoute.of(context)?.isCurrent != true) {
+          return;
+        }
+        if (canGoBack) {
+          await controller?.goBack();
+        } else {
           _close(context);
         }
       },
       child: Scaffold(
         appBar: WebViewNavigationBar(
           urlController: _urlController,
-          webViewController: _controller,
-          isLoadingNotifier: _isLoadingNotifier,
-          canGoBackNotifier: _canGoBackNotifier,
-          canGoForwardNotifier: _canGoForwardNotifier,
+          webViewController: _reader.controller,
+          isLoading: state.isLoading,
+          canGoBack: state.canGoBack,
+          canGoForward: state.canGoForward,
+          onStop: _reader.stopped,
           onClose: () => _close(context),
         ),
         body: Column(
           children: [
-            ValueListenableBuilder<bool>(
-              valueListenable: _isLoadingNotifier,
-              builder: (_, isLoading, _) {
-                if (isLoading) {
-                  return SaProgressIndicator(
-                    value: _progress,
-                    height: 2,
-                    shouldAnimateValue: true,
-                  );
-                }
-                return const SizedBox(height: 2); // Placeholder to maintain layout stability
-              },
-            ),
+            if (state.isLoading)
+              SaProgressIndicator(value: state.progress, height: 2, shouldAnimateValue: true)
+            else
+              const SizedBox(height: 2),
             Expanded(
               child: WebView(
                 initialUrl: Uri.parse(widget.initialUrl),
                 adblockService: context.deps.adBlocker,
                 enablePullToRefresh: true,
                 onLoadStart: (url) {
-                  _isLoadingNotifier.value = true;
-                  setState(() {
-                    _urlController.text = url?.toString() ?? '';
-                  });
+                  if (!mounted) return;
+                  _routeGeneration++;
+                  _activeUrl = url;
+                  _reader.started();
+                  _urlController.text = url?.toString() ?? '';
                 },
-                onLoadStop: (url) async {
-                  _isLoadingNotifier.value = false;
-                  await _handleNavigation(url);
+                onLoadStop: (url) {
+                  if (!mounted) return;
+                  if (_activeUrl != null && url != null && url != _activeUrl) return;
+                  _reader.stopped();
+                  _handleNavigation(url);
                 },
                 onUpdateVisitedHistory: (url, _) => _handleNavigation(url),
-                onProgressChanged: (progress) => setState(() => _progress = progress / 100),
-                onWebViewCreated: (controller) => _controller = controller,
+                onProgressChanged: (progress) {
+                  if (mounted) _reader.progress(progress);
+                },
+                onWebViewCreated: (controller) {
+                  if (!mounted) return;
+                  setState(() => _reader.attach(controller));
+                },
               ),
             ),
           ],
         ),
       ),
-    );
-  }
+    ),
+  );
 
   void _close(BuildContext context) => context.router.pop(_urlController.text);
 
-  Future<void> _handleNavigation(Uri? uri) async {
-    if (uri == null) return;
-
+  void _handleNavigation(Uri? uri) {
+    if (!mounted || uri == null) return;
     final url = uri.toString();
-    if (_urlController.text != url) {
-      _urlController.text = url;
-    }
-
-    final canGoBack = await _controller?.canGoBack() ?? false;
-    final canGoForward = await _controller?.canGoForward() ?? false;
-
-    if (_canGoBackNotifier.value != canGoBack) {
-      _canGoBackNotifier.value = canGoBack;
-    }
-    if (_canGoForwardNotifier.value != canGoForward) {
-      _canGoForwardNotifier.value = canGoForward;
-    }
+    if (_urlController.text != url) _urlController.text = url;
+    unawaited(_reader.updateNavigation());
   }
 }

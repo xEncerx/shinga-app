@@ -1,0 +1,16 @@
+{
+    "title": "Home",
+    "noSources": {
+        "title": "Empty content.",
+        "description": "No source content yet. Install or configure a plugin to get started."
+    },
+    "empty": "No titles",
+    "unsupported": "This source does not provide this content.",
+    "failed": "Unable to load source content",
+    "connectionAdvice": "Check your connection and source settings, then try again.",
+    "partialFailure": "Some source content could not be loaded",
+    "recommended": "Recommended",
+    "latest": "Latest",
+    "popular": "Popular",
+    "trending": "Trending"
+}

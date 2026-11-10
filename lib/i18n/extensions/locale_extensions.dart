@@ -1,6 +1,6 @@
 import 'package:plugin_protocol/plugin_values.dart' show LocaleTag, LocalizedText;
-import 'package:shinga/domain/domain.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/features/settings/domain/domain.dart';
+import 'package:shinga/i18n/translations.g.dart';
 
 /// An extension on [Translations] to get the current app language.
 extension CurrentLanguage on Translations {
@@ -14,5 +14,6 @@ extension CurrentLanguage on Translations {
 /// An extension on [LocalizedText] to resolve the text for the current app language.
 extension LocalizedTextX on LocalizedText {
   /// Resolves the localized text for the current app language.
-  String resolveLocale() => resolve(LocaleTag.tryParse(t.$meta.locale.languageTag)!);
+  String resolveLocale(Translations translations) =>
+      resolve(LocaleTag.tryParse(translations.$meta.locale.languageTag)!);
 }

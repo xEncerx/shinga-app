@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shinga/features/plugins/plugins.dart';
 import 'package:shinga/features/search/presentation/widgets/filters/fields/choice_filter_chips.dart';
 import 'package:shinga/i18n/i18n.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Allows a single option to be selected or cleared by tapping its chip.
@@ -35,7 +36,10 @@ class _SingleChoiceFilterFieldState extends State<SingleChoiceFilterField> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: AppSpacing.s,
     children: [
-      SaText(widget.field.label.resolveLocale(), style: AppTextStyle.bodyBold),
+      SaText(
+        widget.field.label.resolveLocale(Translations.of(context)),
+        style: AppTextStyle.bodyBold,
+      ),
       ChoiceFilterChips(
         options: widget.field.options,
         selected: {?_selected},

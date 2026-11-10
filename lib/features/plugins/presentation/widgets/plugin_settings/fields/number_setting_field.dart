@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Retains incomplete numeric input until the user corrects or resets it.
@@ -24,7 +24,7 @@ final class NumberSettingField extends StatelessWidget {
 
   /// Reports every edit, including incomplete values.
   final ValueChanged<SaNumericDraft> onChanged;
-  
+
   @override
   Widget build(BuildContext context) => SaNumericField(
     controller: controller,

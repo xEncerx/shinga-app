@@ -1,13 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:plugin_protocol/plugin_values.dart' show LocaleTag, LocalizedText;
 import 'package:shinga/i18n/extensions/locale_extensions.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Displays the title and opens its Russian, English, and alternative names.
 class TitleDetailLocalizableName extends StatelessWidget {
   /// Creates a [TitleDetailLocalizableName] widget.
-  const TitleDetailLocalizableName({required this.name, required this.altNames, super.key});
+  const TitleDetailLocalizableName({
+    required this.name,
+    required this.altNames,
+    super.key,
+  });
 
   /// Localized title names supplied by the parent.
   final LocalizedText name;
@@ -26,7 +30,7 @@ class TitleDetailLocalizableName extends StatelessWidget {
           constraints: BoxConstraints(minWidth: context.isPhone ? double.infinity : 20),
         ),
         child: SaText.icon(
-          name.resolveLocale(),
+          name.resolveLocale(Translations.of(context)),
           icon: const SaIconSource.huge(HugeIconsStrokeRounded.informationCircle),
           textAlign: TextAlign.right,
           maxLines: 2,

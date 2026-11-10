@@ -1,0 +1,70 @@
+{
+    "sectionName": "Settings",
+    "logout": {
+        "dialogTitle": "Confirm Logout",
+        "dialogContent": "Are you sure you want to log out?"
+    },
+    "language": {
+        "title": "Language",
+        "values": {
+            "ru": "Russian",
+            "en": "English",
+            "system": "System"
+        }
+    },
+    "appearance": {
+        "title": "Appearance",
+        "themeTitle": "Theme",
+        "themeMode": {
+            "title": "Theme mode",
+            "values": {
+                "light": "Light",
+                "dark": "Dark",
+                "system": "Auto"
+            }
+        },
+        "colorScheme": {
+            "title": "Color Scheme",
+            "blue": "Blue",
+            "green": "Green",
+            "neutral": "Neutral",
+            "orange": "Orange",
+            "red": "Red",
+            "rose": "Rose",
+            "violet": "Violet",
+            "yellow": "Yellow"
+        },
+        "titleButtonStyle": {
+            "title": "Title Button Style",
+            "list": "List",
+            "grid": "Grid"
+        }
+    },
+    "reader": {
+        "title": "Reader",
+        "readMode": {
+            "title": "Read Mode",
+            "values": {
+                "webView": "Built-in Browser",
+                "externalBrowser": "External Browser"
+            }
+        },
+        "adBlocker": {
+            "title": "Ad Blocker",
+            "enable": "Enable",
+            "disable": "Disable",
+            "filters": "Filters",
+            "rules": "Rules",
+            "filterSubscriptions": "Filter Subscriptions:",
+            "saveFilters": {
+                "title": "Save Filters",
+                "success": "Filters saved successfully."
+            },
+            "clearCache": {
+                "title": "Clear Cache",
+                "description": "This action will delete all downloaded ad blocker rules. Are you sure you want to continue?",
+                "success": "Ad blocker cache cleared successfully."
+            }
+        }
+    }
+}

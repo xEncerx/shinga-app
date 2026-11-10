@@ -1,9 +1,9 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/features/library/domain/library_models.dart';
-import 'package:shinga/features/library/presentation/bloc/library_bloc.dart';
+import 'package:shinga/features/library/presentation/state/library_controller.dart';
 import 'package:shinga/i18n/i18n.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Selects a sort field and direction within a single popup.
@@ -26,7 +26,7 @@ final class _LibrarySortMenuState extends State<LibrarySortMenu> {
   Widget build(BuildContext context) => BlocSelector<LibraryBloc, LibraryState, LibrarySort>(
     selector: (state) => state.sort,
     builder: (context, sort) {
-      final t = Translations.of(context).library.sort;
+      final t = Translations.of(context);
       final field = _field;
       final mutedColor = context.colors.outline;
       final duration = MediaQuery.disableAnimationsOf(context)
@@ -43,7 +43,7 @@ final class _LibrarySortMenuState extends State<LibrarySortMenu> {
         ),
         onOpen: () => setState(() => _field = null),
         builder: (_, controller, _) => SaIconButton(
-          tooltip: t.title,
+          tooltip: t.library.sort.title,
           icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.listFilter)),
           onPressed: () => controller.isOpen ? controller.close() : controller.open(),
         ),
@@ -83,7 +83,10 @@ final class _LibrarySortMenuState extends State<LibrarySortMenu> {
                               icon: const SaIconSource.material(Icons.arrow_right_rounded),
                               color: mutedColor,
                             ),
-                            child: SaText(choice.i18n, style: AppTextStyle.body),
+                            child: SaText(
+                              choice.i18n(t),
+                              style: AppTextStyle.body,
+                            ),
                           )
                       else ...[
                         MenuItemButton(
@@ -95,7 +98,7 @@ final class _LibrarySortMenuState extends State<LibrarySortMenu> {
                             color: mutedColor,
                           ),
                           child: SaText(
-                            field.i18n,
+                            field.i18n(t),
                             style: AppTextStyle.body.copyWith(color: mutedColor),
                           ),
                         ),
@@ -103,23 +106,23 @@ final class _LibrarySortMenuState extends State<LibrarySortMenu> {
                           directionItem(
                             sort,
                             field.withDirection(LibrarySortDirection.ascending),
-                            t.titleAscending,
+                            t.library.sort.titleAscending,
                           ),
                           directionItem(
                             sort,
                             field.withDirection(LibrarySortDirection.descending),
-                            t.titleDescending,
+                            t.library.sort.titleDescending,
                           ),
                         ] else ...[
                           directionItem(
                             sort,
                             field.withDirection(LibrarySortDirection.descending),
-                            t.descending,
+                            t.library.sort.descending,
                           ),
                           directionItem(
                             sort,
                             field.withDirection(LibrarySortDirection.ascending),
-                            t.ascending,
+                            t.library.sort.ascending,
                           ),
                         ],
                       ],

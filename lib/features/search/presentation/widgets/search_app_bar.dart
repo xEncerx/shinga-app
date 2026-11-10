@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Shared underline-only search input with scope-specific trailing action.
@@ -50,7 +50,7 @@ class SearchAppBar extends StatelessWidget implements PreferredSizeWidget {
           hintStyle: AppTextStyle.titleM.copyWith(color: colorScheme.onSurfaceVariant),
           prefixIconColor: colorScheme.onSurfaceVariant,
           suffixIconColor: colorScheme.onSurfaceVariant,
-          prefixIcon: const SaBackButton(),
+          prefixIcon: SaBackButton(onPressed: onBack),
           suffixIcon: SaIconButton(
             tooltip: onFilters == null ? t.search.submit : t.search.filters.title,
             icon: SaIcon(

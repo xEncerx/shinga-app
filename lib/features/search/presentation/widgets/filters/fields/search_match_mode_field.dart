@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/features/plugins/plugins.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Exposes ANY/ALL as an explicit loose-match checkbox with anchored help.

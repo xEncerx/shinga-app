@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shinga/features/plugins/plugins.dart';
 import 'package:shinga/features/search/presentation/widgets/filters/fields/optional_filter_field.dart';
 import 'package:shinga/i18n/i18n.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Owns text editing and enablement independently of other filter fields.
@@ -41,7 +42,7 @@ class _TextFilterFieldState extends State<TextFilterField> {
   Widget build(BuildContext context) => FormField<void>(
     onSaved: (_) => widget.onSaved(_enabled ? CatalogTextValue(_controller.text) : null),
     builder: (_) => OptionalFilterField(
-      label: widget.field.label.resolveLocale(),
+      label: widget.field.label.resolveLocale(Translations.of(context)),
       enabled: _enabled,
       onChanged: (enabled) => setState(() => _enabled = enabled),
       child: SaTextField(controller: _controller),

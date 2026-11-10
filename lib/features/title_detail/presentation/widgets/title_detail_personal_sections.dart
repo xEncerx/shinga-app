@@ -1,11 +1,11 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shinga/features/title_detail/presentation/bloc/title_detail_cubit.dart';
+import 'package:shinga/features/title_detail/presentation/state/title_detail_controller.dart';
 import 'package:shinga/features/title_detail/presentation/widgets/title_detail_edit_dialog.dart';
 import 'package:shinga/features/title_detail/presentation/widgets/title_detail_rating_section.dart';
 import 'package:shinga/features/title_detail/presentation/widgets/title_detail_read_button.dart';
 import 'package:shinga/features/title_detail/presentation/widgets/title_detail_user_rating_display.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Keeps checkpoint updates independent of title metadata and cover rendering.
@@ -32,7 +32,7 @@ class TitleDetailReadingSection extends StatelessWidget {
           final cubit = context.read<TitleDetailCubit>();
           return TitleDetailReadButton(
             key: ValueKey(values.$1),
-            resolveReadUrl: () => cubit.resolveReadUrl(title),
+            title: title,
             savedUrl: values.$2,
             chapter: values.$3,
             volume: values.$4,

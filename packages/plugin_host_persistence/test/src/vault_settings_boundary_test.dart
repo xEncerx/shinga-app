@@ -371,6 +371,11 @@ void main() {
         expect(defaulted.values['name'], 'fallback');
         expect(defaulted.values['mode'], 'red');
         expect(defaulted.values['tags'], <String>[]);
+        for (final definition in manifest.settings.where(
+          (item) => ['name', 'mode', 'tags'].contains(item.id),
+        )) {
+          expect(PluginSettingsView.resetValue(definition), defaulted.values[definition.id]);
+        }
         final requiredWithoutDefault = _manifest([
           _setting('name', 'text', required: true),
           _setting('token', 'secret', required: true),

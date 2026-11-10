@@ -28,7 +28,7 @@ abstract final class _SourceProfileAdapter {
   static List<PluginMethodDescriptor> descriptors(PluginExecutableArtifact artifact) => [
     for (final name in artifact.profile.apiAdapter.methodNames)
       if (_domainMethods[name] case final method?)
-        PluginMethodDescriptor._(
+        PluginMethodDescriptor(
           method,
           _methodContracts[method]!.isRequired,
           _methodContracts[method]!.returnType,

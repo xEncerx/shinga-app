@@ -23,7 +23,7 @@ final class TextSettingField extends StatelessWidget {
 
   /// Publishes user edits only.
   final ValueChanged<String> onChanged;
-  
+
   @override
   Widget build(BuildContext context) => SaFormTextField(
     controller: controller,

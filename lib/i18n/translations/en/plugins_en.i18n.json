@@ -1,0 +1,89 @@
+{
+    "title": "Plugins",
+    "pluginListEmpty": "The list of plugins is empty",
+    "status": {
+        "ready": "Ready",
+        "disabled": "Disabled",
+        "configurationRequired": "Configuration required",
+        "incompatible": "Incompatible: import a compatible update."
+    },
+    "addPlugin": {
+        "title": "Add plugin",
+        "importZip": "Import ZIP"
+    },
+    "installationDialog": {
+        "title": "Plugin Installation",
+        "version": "Version",
+        "versionChanged": "$oldVersion → $newVersion",
+        "downgradeWarning": "You are installing an older version. Saved data may not work correctly.",
+        "samePrecedenceWarning": "The plugin's contents changed without a version increase. The current package will be replaced.",
+        "cleanReplacementWarning": "The plugin's origin has changed. Settings and private data will be deleted. Library titles will be kept.",
+        "signer": "Signer",
+        "networkPermission": {
+            "title": "Network Permissions",
+            "description": "The plugin will have access to the following network hosts:"
+        },
+        "approveMessage": "I trust this plugin and approve its installation.",
+        "approve": "Install"
+    },
+    "passwordDialog": {
+        "title": "ZIP password",
+        "description": "Enter the archive password. A failed decode can mean a wrong password or damaged encrypted data.",
+        "prepare": "Prepare"
+    },
+    "settings": {
+        "title": "Plugin settings",
+        "missing": "This source is not installed.",
+        "information": "About the plugin",
+        "parameters": "Settings",
+        "version": "Version",
+        "enabled": "Enabled",
+        "enable": "Enable plugin",
+        "disable": "Disable plugin",
+        "more": "More actions",
+        "copied": "Copied",
+        "noSettings": "No settings available.",
+        "required": "Required",
+        "invalidValue": "Enter a valid value.",
+        "requiredValue": "Set a value.",
+        "saved": "Settings saved",
+        "reset": "Default",
+        "undo": "Undo change",
+        "select": "Select",
+        "selected": "Selected: $count",
+        "search": "Search options",
+        "secretSaved": "Saved",
+        "secretMissing": "Not set",
+        "secretReplacement": "New value",
+        "secretRemoved": "Will be removed",
+        "secretHint": "Enter a new value",
+        "migration": "Settings updated",
+        "migrationHelp": "Some settings changed after the plugin update:",
+        "signature": {
+            "title": "Signature",
+            "publicKey": "Public key",
+            "digest": "Package fingerprint",
+            "signed": "The signature confirms that the package was signed with this key.",
+            "unknown": "The signature is valid. This publisher is not in Shinga’s trust registry.",
+            "unsigned": "This local plugin is not signed.",
+            "invalid": "The package signature could not be verified."
+        },
+        "permissions": {
+            "title": "Permissions",
+            "description": "The plugin requests network access to these domains:",
+            "empty": "No network access requested."
+        },
+        "uninstall": {
+            "title": "Uninstall plugin?",
+            "description": "All plugin data will be deleted. Your library will be kept.",
+            "action": "Uninstall plugin"
+        }
+    },
+    "signer": {
+        "developer": "Shinga developer",
+        "trusted": "Trusted publisher",
+        "unknown": "Unknown signed publisher",
+        "unsigned": "Unsigned local project",
+        "invalid": "Invalid signature"
+    }
+}

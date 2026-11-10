@@ -1,15 +1,20 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:ui' as ui;
 
+import 'package:auto_route/auto_route.dart' as ar;
 import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/isolate.dart' show DriftRemoteException;
 import 'package:drift/native.dart';
+import 'package:flutter_bloc/flutter_bloc.dart' as bloc;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' as material;
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
-import 'package:shinga/data/database/app_database.dart';
+import 'package:shinga/core/router/app_router.dart' show WebviewReaderRoute;
+import 'package:shinga/core/storage/app_database.dart';
 import 'package:shinga/features/library/application/library_application.dart';
 import 'package:shinga/features/library/application/library_assets.dart';
 import 'package:shinga/features/library/application/library_bookmarks.dart';
@@ -19,10 +24,30 @@ import 'package:shinga/features/library/data/snapshot_codec.dart';
 import 'package:shinga/features/library/domain/library_models.dart';
 import 'package:shinga/features/library/domain/library_repository.dart';
 import 'package:shinga/features/library/domain/library_sources.dart';
-import 'package:shinga/features/library/presentation/bloc/library_bloc.dart';
+import 'package:shinga/features/library/presentation/state/library_controller.dart';
+import 'package:shinga/features/plugins/domain/source_catalog.dart';
 import 'package:shinga/features/plugins/domain/source_models.dart';
+import 'package:shinga/features/settings/data/repositories/app_settings_repository_impl.dart';
+import 'package:shinga/features/settings/presentation/state/app_settings_controller.dart';
+import 'package:shinga/features/title_detail/presentation/state/title_detail_controller.dart';
+import 'package:shinga/features/title_detail/presentation/widgets/title_detail_edit_dialog.dart';
+import 'package:shinga/features/title_detail/presentation/widgets/title_detail_personal_sections.dart';
+import 'package:shinga/features/title_detail/presentation/widgets/title_detail_read_button.dart';
+import 'package:shinga/features/titles/titles.dart';
+import 'package:shinga/i18n/translations.g.dart' as translations;
+import 'package:ui_kit/ui_kit.dart' as kit;
 
 part 'library_browser_cases.dart';
+part 'title_detail_cases.dart';
+
+Object? _metadataValue(Object? value) => switch (value) {
+  LocalizedText(:final values) => values,
+  UrlLibraryCover(:final url) => url,
+  AssetLibraryCover(:final assetId) => assetId,
+  SourceLibraryCover(:final cover) => (cover.originalUrl, cover.thumbnailUrl),
+  List() => value.map(_metadataValue).toList(),
+  _ => value,
+};
 
 /// Acknowledged deterministic admission barrier, never a timing-based race.
 final class Barrier {
@@ -352,6 +377,87 @@ void main() {
   final failure = isA<LibraryFailure>();
   group('library browser contracts', () => _libraryBrowserTests(() => f));
 
+  test('all supported bookmark icons survive storage and reopening', () async {
+    for (final icon in BookmarkIcon.values) {
+      await f.library.bookmarks.create(
+        name: 'Icon ${icon.index}',
+        argb: 0xff123456,
+        iconKey: icon,
+        order: icon.index,
+      );
+    }
+    await f.close();
+    await f.reopen();
+    final stored = await f.library.bookmarks.getAll();
+    for (final icon in BookmarkIcon.values) {
+      expect(
+        stored.singleWhere((bookmark) => bookmark.nameOverride == 'Icon ${icon.index}').iconKey,
+        icon,
+      );
+    }
+  });
+  group('title detail contracts', () => _titleDetailTests(() => f));
+
+  test('malformed stored snapshot is reported as a storage failure', () async {
+    final id = await f.add();
+    final snapshotId = (await f.library.get(id))!.snapshot.id;
+    await f.database.customStatement(
+      'UPDATE library_snapshots SET payload = ? WHERE id = ?',
+      ['{}', snapshotId],
+    );
+    await expectLater(f.library.get(id), throwsA(isA<LibraryStorageFailure>()));
+  });
+
+  test('malformed snapshot fields and overrides remain typed storage failures', () async {
+    final id = await f.add();
+    final snapshot = (await f.library.get(id))!.snapshot;
+    final original = SnapshotCodec.encode(snapshot);
+    final invalidFields = jsonDecode(original) as Map<String, dynamic>;
+    (invalidFields['fields'] as Map<String, dynamic>)['authors'] = 12;
+    await f.database.customStatement(
+      'UPDATE library_snapshots SET payload = ? WHERE id = ?',
+      [jsonEncode(invalidFields), snapshot.id],
+    );
+    await expectLater(f.library.get(id), throwsA(isA<LibraryStorageFailure>()));
+
+    final missingFields = jsonDecode(original) as Map<String, dynamic>;
+    (missingFields['fields'] as Map<String, dynamic>).remove('categories');
+    await f.database.customStatement(
+      'UPDATE library_snapshots SET payload = ? WHERE id = ?',
+      [jsonEncode(missingFields), snapshot.id],
+    );
+    await expectLater(f.library.get(id), throwsA(isA<LibraryStorageFailure>()));
+
+    await f.database.customStatement(
+      'UPDATE library_snapshots SET payload = ? WHERE id = ?',
+      [original, snapshot.id],
+    );
+    await f.database.customStatement(
+      "INSERT INTO library_overrides(entry_id, field, value) VALUES (?, 'authors', '12')",
+      [id],
+    );
+    await expectLater(f.library.get(id), throwsA(isA<LibraryStorageFailure>()));
+  });
+
+  test('invalid localized and cover overrides report storage failures', () async {
+    final id = await f.add();
+    for (final (field, value) in [
+      ('title', '{}'),
+      ('title', '{"en":"  "}'),
+      ('cover', '{"kind":"url","url":"file:///tmp/cover"}'),
+    ]) {
+      await f.database.customStatement(
+        'INSERT OR REPLACE INTO library_overrides(entry_id, field, value) VALUES (?, ?, ?)',
+        [id, field, value],
+      );
+      await expectLater(f.library.get(id), throwsA(isA<LibraryStorageFailure>()));
+      await f.database.customStatement(
+        'DELETE FROM library_overrides WHERE entry_id = ? AND field = ?',
+        [id, field],
+      );
+    }
+  });
+
   test('bounded DB prefixes filter all effective names and preserve page boundaries', () async {
     final ids = <String>[];
     for (var i = 0; i < 7; i++) {
@@ -626,7 +732,7 @@ void main() {
       expect((await f.library.get(id))!.metadata.override(field).isInherited, isTrue);
       await f.library.edits.metadata(id, field, LibraryOverride.replace(replacements[field]!));
       final metadata = (await f.library.get(id))!.metadata;
-      expect(field.encode(metadata.value(field)!), field.encode(replacements[field]!));
+      expect(_metadataValue(metadata.value(field)), _metadataValue(replacements[field]));
       if (field == LibraryField.alternativeTitles) {
         expect(
           () => metadata.value(LibraryField.alternativeTitles)!.add('mutation'),
@@ -882,8 +988,8 @@ void main() {
       expect(after.userState.rating, 4);
       for (final field in LibraryField.values) {
         expect(
-          field.encode(after.metadata.value(field)!),
-          field.encode(before.metadata.value(field)!),
+          _metadataValue(after.metadata.value(field)),
+          _metadataValue(before.metadata.value(field)),
         );
       }
       expect(await f.count('library_snapshots'), 1);
@@ -1343,13 +1449,6 @@ void main() {
     expect(entry.metadata.value(LibraryField.alternativeTitles), isEmpty);
     expect(entry.metadata.override(LibraryField.alternativeTitles).isInherited, isFalse);
     expect(entry.metadata.value(LibraryField.alternativeTitles)!.clear, throwsUnsupportedError);
-    expect(LibraryField.alternativeTitles.encode(['Alias', '別名']), ['Alias', '別名']);
-    expect(
-      () => LibraryField.alternativeTitles.decode({
-        'en': ['Alias'],
-      }),
-      throwsA(isA<TypeError>()),
-    );
   });
 
   test(

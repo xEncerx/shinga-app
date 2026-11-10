@@ -1,6 +1,6 @@
 import 'package:plugin_runtime/plugin_runtime.dart';
 import 'package:shinga/features/plugins/plugins.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 
 /// Extension on [PluginSignerStatus] to resolve its localized string representation.
 extension PluginSignerStatusI18n on PluginSignerStatus {

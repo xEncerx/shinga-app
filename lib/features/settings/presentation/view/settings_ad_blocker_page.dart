@@ -4,12 +4,11 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/core/core.dart';
-import 'package:shinga/data/data.dart';
-import 'package:shinga/domain/domain.dart';
 import 'package:shinga/features/settings/settings.dart';
 import 'package:shinga/i18n/i18n.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
+import 'package:webview_guardian/webview_guardian.dart';
 
 class _FilterField {
   _FilterField({required this.id, this.initialValue = ''});
@@ -33,18 +32,57 @@ class _SettingsAdBlockerPageState extends State<SettingsAdBlockerPage> {
   final Map<String, String?> _savedValues = {};
   int _nextId = 0;
   bool _isInitialized = false;
+  AppSettingsCubit? _settingsCubit;
+  StreamSubscription<AppSettingsState>? _settingsSubscription;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_isInitialized) {
-      final subs = context.read<AppSettingsCubit>().state.settings.adBlockerFilterSubscriptions;
-      for (final sub in subs) {
-        _fields.add(_FilterField(id: 'filter_$_nextId', initialValue: sub.url));
-        _nextId++;
-      }
-      _isInitialized = true;
+    final cubit = context.read<AppSettingsCubit>();
+    if (identical(cubit, _settingsCubit)) return;
+    _cancelSettingsSubscription();
+    _settingsCubit = cubit;
+    if (!_isInitialized) _initializeDraft(cubit.state);
+    _settingsSubscription = cubit.stream.listen((state) {
+      if (!mounted || _isInitialized || !state.hasLoaded) return;
+      setState(() => _initializeDraft(state));
+    });
+  }
+
+  void _initializeDraft(AppSettingsState state) {
+    if (_isInitialized || !state.hasLoaded) return;
+    for (final sub in state.settings.adBlockerFilterSubscriptions) {
+      _fields.add(_FilterField(id: 'filter_$_nextId', initialValue: sub.url));
+      _nextId++;
     }
+    _isInitialized = true;
+  }
+
+  @override
+  void dispose() {
+    final cancellation = _settingsSubscription?.cancel();
+    if (cancellation != null) _observeCancellation(cancellation);
+    super.dispose();
+  }
+
+  void _cancelSettingsSubscription() {
+    final cancellation = _settingsSubscription?.cancel();
+    _settingsSubscription = null;
+    if (cancellation != null) _observeCancellation(cancellation);
+  }
+
+  void _observeCancellation(Future<void> cancellation) {
+    unawaited(
+      cancellation.catchError((Object error, StackTrace stack) {
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: error,
+            stack: stack,
+            context: ErrorDescription('while cancelling settings observation'),
+          ),
+        );
+      }),
+    );
   }
 
   void _addField() {
@@ -71,6 +109,8 @@ class _SettingsAdBlockerPageState extends State<SettingsAdBlockerPage> {
       (AppSettingsCubit cubit) => cubit.state.settings.isAdBlockerEnabled,
     );
     final adBlocker = context.deps.adBlocker;
+    final failure = context.select<AppSettingsCubit, AppFailure?>((cubit) => cubit.state.failure);
+    final failureMessage = failure?.toMessage(Translations.of(context));
 
     return Scaffold(
       appBar: AppBar(
@@ -80,99 +120,119 @@ class _SettingsAdBlockerPageState extends State<SettingsAdBlockerPage> {
       body: StreamListener(
         stream: context.deps.webViewObserver.errors,
         onData: (context, error) {
-          final message = ExceptionMapper.fromWebViewError(error).toMessage();
+          final failure = switch (error) {
+            FilterFetchFailed() => const FilterFetchFailure(),
+            CacheRestoreFailed() => const CacheRestoreFailure(),
+            EngineBuildFailed() => const EngineBuildFailure(),
+            EngineInitFailed() => const EngineInitFailure(),
+            IsolateCrashError() => const WebViewIsolateCrashFailure(),
+          };
+          final message = failure.toMessage(Translations.of(context));
           ScaffoldMessengerHelper.showError(
             context: context,
             title: message.title,
             subtitle: message.description,
           );
         },
-        child: SafeArea(
-          child: Form(
-            key: _formKey,
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(AppSpacing.s),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SaSwitchListTile(
-                    value: isAdBlockerEnabled,
-                    title: SaText(isAdBlockerEnabled ? adBlockerT.disable : adBlockerT.enable),
-                    subtitle: isAdBlockerEnabled
-                        ? StreamBuilder(
-                            stream: adBlocker.ruleCountStream,
-                            builder: (_, snapshot) => SaText(
-                              '${adBlockerT.filters}: ${_fields.length} | ${adBlockerT.rules}: ${snapshot.data ?? adBlocker.ruleCount}',
-                            ),
-                          )
-                        : null,
-                    onChanged: (value) =>
-                        context.read<AppSettingsCubit>().changeAdBlockerStatus(value),
-                  ),
-                  SaAnimatedClipRect(
-                    open: isAdBlockerEnabled,
-                    alignment: Alignment.topCenter,
+        child: !_isInitialized
+            ? failureMessage == null
+                  ? const Center(child: CircularProgressIndicator())
+                  : Center(
+                      child: SaStateMessage.error(
+                        title: failureMessage.title,
+                        description: failureMessage.description,
+                      ),
+                    )
+            : SafeArea(
+                child: Form(
+                  key: _formKey,
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(AppSpacing.s),
                     child: Column(
-                      spacing: AppSpacing.s,
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        SaListTile(
-                          title: SaText(adBlockerT.filterSubscriptions),
-                          tileColor: Colors.transparent,
-                          trailing: SaIconButton(
-                            icon: const SaIcon(
-                              icon: SaIconSource.huge(HugeIconsStrokeRounded.add01),
-                            ),
-                            onPressed: _addField,
+                        SaSwitchListTile(
+                          value: isAdBlockerEnabled,
+                          title: SaText(
+                            isAdBlockerEnabled ? adBlockerT.disable : adBlockerT.enable,
                           ),
+                          subtitle: isAdBlockerEnabled
+                              ? StreamBuilder(
+                                  stream: adBlocker.ruleCountStream,
+                                  builder: (_, snapshot) => SaText(
+                                    '${adBlockerT.filters}: ${_fields.length} | ${adBlockerT.rules}: ${snapshot.data ?? adBlocker.ruleCount}',
+                                  ),
+                                )
+                              : null,
+                          onChanged: (value) =>
+                              context.read<AppSettingsCubit>().changeAdBlockerStatus(value),
                         ),
-                        for (final field in _fields)
-                          Row(
-                            key: ValueKey(field.id),
+                        SaAnimatedClipRect(
+                          open: isAdBlockerEnabled,
+                          alignment: Alignment.topCenter,
+                          child: Column(
                             spacing: AppSpacing.s,
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Expanded(
-                                child: SaFormTextField(
-                                  initialValue: field.initialValue,
-                                  hintText: 'https://example.com/filter.txt',
-                                  // TODO: add url validator later
-                                  onSaved: (value) => _savedValues[field.id] = value,
+                              SaListTile(
+                                title: SaText(adBlockerT.filterSubscriptions),
+                                tileColor: Colors.transparent,
+                                trailing: SaIconButton(
+                                  icon: const SaIcon(
+                                    icon: SaIconSource.huge(HugeIconsStrokeRounded.add01),
+                                  ),
+                                  onPressed: _addField,
                                 ),
                               ),
-                              SaIconButton(
-                                icon: SaIcon(
-                                  icon: const SaIconSource.huge(HugeIconsStrokeRounded.delete01),
-                                  color: colorScheme.error,
+                              for (final field in _fields)
+                                Row(
+                                  key: ValueKey(field.id),
+                                  spacing: AppSpacing.s,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                      child: SaFormTextField(
+                                        initialValue: field.initialValue,
+                                        hintText: 'https://example.com/filter.txt',
+                                        // TODO: add url validator later
+                                        onSaved: (value) => _savedValues[field.id] = value,
+                                      ),
+                                    ),
+                                    SaIconButton(
+                                      icon: SaIcon(
+                                        icon: const SaIconSource.huge(
+                                          HugeIconsStrokeRounded.delete01,
+                                        ),
+                                        color: colorScheme.error,
+                                      ),
+                                      onPressed: () => _removeField(field.id),
+                                    ),
+                                  ],
                                 ),
-                                onPressed: () => _removeField(field.id),
+                              const SaDivider(),
+                              ValueListenableBuilder<bool>(
+                                valueListenable: adBlocker.isReady,
+                                builder: (_, isReady, _) => SaPrimaryButton(
+                                  onPressed: _onSave,
+                                  isLoading: !isReady,
+                                  child: SaText(adBlockerT.saveFilters.title),
+                                ),
+                              ),
+                              SaOpacityButton(
+                                onPressed: _onClearCache,
+                                backgroundColor: colorScheme.error,
+                                child: SaText(adBlockerT.clearCache.title),
                               ),
                             ],
                           ),
-                        const SaDivider(),
-                        ValueListenableBuilder<bool>(
-                          valueListenable: adBlocker.isReady,
-                          builder: (_, isReady, _) => SaPrimaryButton(
-                            onPressed: _onSave,
-                            isLoading: !isReady,
-                            child: SaText(adBlockerT.saveFilters.title),
-                          ),
-                        ),
-                        SaOpacityButton(
-                          onPressed: _onClearCache,
-                          backgroundColor: colorScheme.error,
-                          child: SaText(adBlockerT.clearCache.title),
                         ),
                       ],
                     ),
                   ),
-                ],
+                ),
               ),
-            ),
-          ),
-        ),
       ),
     );
   }

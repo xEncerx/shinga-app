@@ -1,8 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
-import 'package:shinga/features/plugins/plugins.dart';
+import 'package:shinga/features/plugins/presentation/widgets/plugin_settings/fields/fields.dart';
+import 'package:shinga/features/plugins/presentation/widgets/plugin_settings/plugin_setting_header.dart';
 import 'package:shinga/i18n/i18n.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Selects a typed editor without owning another copy of the form draft.
@@ -68,7 +69,7 @@ final class PluginSettingField extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Translations.of(context);
     final s = t.plugins.settings;
-    final label = definition.label.resolveLocale();
+    final label = definition.label.resolveLocale(t);
     final editor = switch (definition) {
       TextPluginSettingDefinition() => TextSettingField(
         controller: controller!,
@@ -122,7 +123,7 @@ final class PluginSettingField extends StatelessWidget {
         spacing: AppSpacing.s,
         children: [
           PluginSettingHeader(definition: definition),
-          editor,
+          Semantics(label: label, child: editor),
           if (field.errorText case final error?)
             SaText(error, style: AppTextStyle.body.copyWith(color: context.colors.error)),
           if (definition.kind != PluginSettingKind.secret && (hasDefault || !definition.required))

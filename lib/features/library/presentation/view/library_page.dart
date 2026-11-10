@@ -2,9 +2,10 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/core/core.dart';
-import 'package:shinga/features/features.dart';
+import 'package:shinga/features/library/library.dart';
+import 'package:shinga/features/library/presentation/presentation.dart';
 import 'package:shinga/i18n/i18n.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Browses lazy bookmark caches with framework tabs and UUID-scoped scroll storage.
@@ -23,20 +24,37 @@ final class LibraryBrowserPage extends StatelessWidget {
   );
 }
 
-class _LibraryBody extends StatelessWidget {
+class _LibraryBody extends StatefulWidget {
   const _LibraryBody();
+
+  @override
+  State<_LibraryBody> createState() => _LibraryBodyState();
+}
+
+class _LibraryBodyState extends State<_LibraryBody> {
+  String? _locale;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    Translations.of(context);
+    final locale = LocaleSettings.currentLocale.languageCode;
+    if (_locale != locale) {
+      _locale = locale;
+      context.read<LibraryBloc>().add(LibraryLocaleChanged(locale));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context);
-    final owner = context.read<LibraryBloc>()
-      ..add(LibraryLocaleChanged(LocaleSettings.currentLocale.languageCode));
+    final owner = context.read<LibraryBloc>();
     return BlocListener<LibraryBloc, LibraryState>(
       listenWhen: (a, b) => a.errorSequence != b.errorSequence && b.error != null,
       listener: (context, state) => ScaffoldMessengerHelper.showError(
         context: context,
         title: t.library.errors.load,
-        subtitle: state.error?.toMessage().description,
+        subtitle: state.error?.toMessage(t).description,
         actionLabel: t.common.retry,
         onAction: () => owner.add(const LibraryRetryRequested()),
       ),
@@ -185,7 +203,10 @@ class _LibraryTabContentState extends State<_LibraryTabContent> {
                               spacing: AppSpacing.s,
                               children: [
                                 SaIcon(icon: bookmark.icon, color: Color(bookmark.argb)),
-                                SaText(bookmark.i18n, style: AppTextStyle.body),
+                                SaText(
+                                  bookmark.i18n(t),
+                                  style: AppTextStyle.body,
+                                ),
                               ],
                             ),
                           ),

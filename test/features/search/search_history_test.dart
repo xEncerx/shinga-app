@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shinga/data/database/app_database.dart';
+import 'package:shinga/core/storage/app_database.dart';
 import 'package:shinga/features/search/data/search_history_repository_impl.dart';
 import 'package:shinga/features/search/domain/search_history_repository.dart';
 
@@ -67,6 +67,16 @@ void main() {
       expect(await queries(beta), ['query', 'Query']);
       await history.delete(global, 'absent');
       expect(await queries(global), ['query', 'Query']);
+    });
+
+    test('a plugin named global cannot collide with global history', () async {
+      const namedGlobal = SearchScope.source('global');
+      await history.record(global, 'application query');
+      await history.record(namedGlobal, 'source query');
+      expect(await queries(global), ['application query']);
+      expect(await queries(namedGlobal), ['source query']);
+      await history.clear(namedGlobal);
+      expect(await queries(global), ['application query']);
     });
 
     test('blank queries do not create entries or consume scope capacity', () async {

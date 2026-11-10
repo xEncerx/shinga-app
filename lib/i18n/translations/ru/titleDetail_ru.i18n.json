@@ -1,0 +1,72 @@
+{
+    "editError": "Не удалось сохранить. Ваши изменения остались здесь — попробуйте ещё раз.",
+    "bookmarkDialog": {
+        "title": "Изменить закладку"
+    },
+    "checkpointDialog": {
+        "title": "Изменить прогресс чтения",
+        "chapter": "Глава",
+        "volume": "Том"
+    },
+    "note": {
+        "title": "Заметка",
+        "add": "Добавить заметку"
+    },
+    "noteDialog": {
+        "title": "Изменить заметку"
+    },
+    "common": {
+        "showMoreChips": "Ещё",
+        "showLessChips": "Скрыть",
+        "hideText": "▴ Скрыть ▴",
+        "readMoreText": "▾ Подробнее ▾"
+    },
+    "nameRu": "Русское название",
+    "nameEn": "Английское название",
+    "altNames": "Альтернативные названия",
+    "noAltNames": "Альтернативные названия отсутствуют.",
+    "type": "Тип",
+    "status": "Статус",
+    "chapters": "Глав",
+    "views": "Просмотры",
+    "year": "Год",
+    "myRating": "Моя оценка",
+    "rating": {
+        "reset": "Сбросить оценку",
+        "my": "Моя оценка",
+        "totalScores": "$scores оценок",
+        "userScore": "Оценка: $score",
+        "scoreButton": "Оценить",
+        "veryBad": "Очень плохо",
+        "excellent": "Отлично",
+        "dialogTitle": "Понравился тайтл? Поставьте оценку!"
+    },
+    "readButton": {
+        "readTitle": "Читать",
+        "longPressAction": "Удерживайте, чтобы изменить ссылку."
+    },
+    "editUrlDialog": {
+        "title": "Изменить URL тайтла",
+        "description": "Введите URL, который вы хотите использовать для чтения этого тайтла.",
+        "hint": "Введите URL ..."
+    },
+    "saveProgressDialog": {
+        "title": "Сохранить прогресс?",
+        "description": "Хотите сохранить эту ссылку, чтобы продолжить чтение в следующий раз?",
+        "hint": "Введите URL ..."
+    },
+    "genres": "Жанры",
+    "categories": "Категории",
+    "authors": "Авторы",
+    "description": {
+        "title": "Описание",
+        "emptyDescription": "Описание отсутствует."
+    },
+    "staffSection": {
+        "title": "Данные для админов",
+        "titleId": {
+            "title": "ID тайтла:",
+            "copiedMessage": "ID тайтла скопирован в буфер обмена."
+        }
+    }
+}

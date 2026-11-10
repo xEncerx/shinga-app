@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:shinga/features/plugins/presentation/widgets/plugin_settings/dialogs/plugin_setting_description_dialog.dart';
 import 'package:shinga/i18n/i18n.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Gives each setting a consistent label and keyboard-accessible help action.
@@ -15,8 +15,9 @@ final class PluginSettingHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = definition.label.resolveLocale();
-    final description = definition.description?.resolveLocale();
+    final t = Translations.of(context);
+    final label = definition.label.resolveLocale(t);
+    final description = definition.description?.resolveLocale(t);
     final content = Padding(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s),
       child: Row(
@@ -47,7 +48,7 @@ final class PluginSettingHeader extends StatelessWidget {
           ),
         if (definition.required)
           SaText(
-            Translations.of(context).plugins.settings.required,
+            t.plugins.settings.required,
             style: AppTextStyle.captionL.copyWith(color: context.colors.onSurfaceVariant),
           ),
       ],

@@ -1,0 +1,53 @@
+{
+    "screen": {
+        "title": "Library",
+        "empty": "No saved titles in this bookmark.",
+        "noMatches": "No saved titles match your search."
+    },
+    "sort": {
+        "title": "Sort library",
+        "updated": "Last updated",
+        "year": "Publication year",
+        "name": "Title",
+        "rating": "Personal rating",
+        "ascending": "Ascending",
+        "descending": "Descending",
+        "titleAscending": "A to Z",
+        "titleDescending": "Z to A"
+    },
+    "manager": {
+        "title": "Manage bookmarks",
+        "reorder": "Drag to reorder",
+        "deleteTitle": "Delete bookmark",
+        "deleteDescription": "Saved titles will be moved to the selected bookmark.",
+        "destination": "Move saved titles to"
+    },
+    "editor": {
+        "create": "New bookmark",
+        "edit": "Edit bookmark",
+        "name": "Name",
+        "color": "Choose color",
+        "changeColor": "Change color",
+        "changeIcon": "Change icon",
+        "resetName": "Use localized builtin name"
+    },
+    "errors": {
+        "load": "Unable to load library",
+        "saveBookmark": "Unable to save bookmark",
+        "delete": "Unable to delete bookmark"
+    },
+    "details": {
+        "saved": "Saved title",
+        "source": "Source title",
+        "volumes": "Volumes",
+        "sourceFavorites": "Source favorites",
+        "publicationStart": "Publication start",
+        "publicationEnd": "Publication end"
+    },
+    "bookmarks": {
+        "reading": "Reading",
+        "completed": "Completed",
+        "dropped": "Dropped",
+        "planning": "Planning"
+    }
+}

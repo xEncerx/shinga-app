@@ -1,9 +1,9 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shinga/features/title_detail/presentation/bloc/title_detail_cubit.dart';
+import 'package:shinga/features/title_detail/presentation/state/title_detail_controller.dart';
 import 'package:shinga/features/title_detail/presentation/widgets/narrow_menu_overlay/title_detail_rating_slider.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Returns whether the page should open its shared bookmark dialog.
@@ -50,9 +50,9 @@ class TitleDetailMenuOverlay extends StatelessWidget {
                 selector: (state) => (state.data?.entry != null, state.displayedRating),
                 builder: (context, value) => value.$1
                     ? TitleDetailRatingSlider(
-                      rating: value.$2,
-                      onRatingChanged: context.read<TitleDetailCubit>().rate,
-                    )
+                        rating: value.$2,
+                        onRatingChanged: context.read<TitleDetailCubit>().rate,
+                      )
                     : const SizedBox.shrink(),
               ),
               SaFloatingActionButton(

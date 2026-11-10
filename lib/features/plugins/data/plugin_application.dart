@@ -3,13 +3,17 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
+
 import 'package:plugin_host_network/plugin_host_network.dart';
 import 'package:plugin_host_persistence/plugin_host_persistence.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
 import 'package:plugin_runtime_d4rt/plugin_runtime_d4rt.dart';
-import 'package:shinga/domain/failures/app_failure.dart';
-import 'package:shinga/features/features.dart';
+import 'package:shinga/core/failures/app_failure.dart';
+import 'package:shinga/features/plugins/data/source_error_mapper.dart';
+import 'package:shinga/features/plugins/data/workspace_draft.dart';
+import 'package:shinga/features/plugins/domain/domain.dart';
 import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart' as sdk;
 import 'package:shinga_plugin_sdk/source_api_v1_codec.dart' as wire;
 
@@ -42,9 +46,9 @@ final class PluginApplication {
       currentLocale: _locale,
       hostCapabilities: _host,
     );
-    manager = PluginManager._(this);
-    catalog = SourceCatalog._(this);
-    authoring = PluginAuthoring._(this);
+    _manager = PluginManager._(this);
+    _catalog = SourceCatalog._(this);
+    _authoring = PluginAuthoring._(this);
   }
 
   /// Rehydrates metadata and exact artifacts without calling provider methods.
@@ -66,7 +70,7 @@ final class PluginApplication {
     final app = PluginApplication._(persistence, host, signingIdentity, currentLocale, platform);
     try {
       await persistence.registry.open();
-      await app.manager._restore();
+      await app._manager._restore();
       return app;
     } on Object catch (error, stack) {
       await app.dispose();
@@ -85,14 +89,18 @@ final class PluginApplication {
   var _serial = 0;
   bool _closed = false;
 
+  late final PluginManager _manager;
+  late final SourceCatalog _catalog;
+  late final PluginAuthoring _authoring;
+
   /// Durable installation/settings/log boundary.
-  late final PluginManager manager;
+  PluginManagerApi get manager => _manager;
 
   /// Typed source operations and incremental sessions.
-  late final SourceCatalog catalog;
+  SourceCatalogApi get catalog => _catalog;
 
   /// Host-owned projects and snapshot-based editor execution.
-  late final PluginAuthoring authoring;
+  PluginAuthoringApi get authoring => _authoring;
 
   /// Independent secure device Ed25519 identity.
   final PluginSigningIdentity signingIdentity;
@@ -105,9 +113,9 @@ final class PluginApplication {
   Future<void> _dispose() async {
     _closed = true;
     await Future.wait([
-      authoring._dispose(),
-      catalog._dispose(),
-      manager._dispose(),
+      _authoring._dispose(),
+      _catalog._dispose(),
+      _manager._dispose(),
     ]);
   }
 }

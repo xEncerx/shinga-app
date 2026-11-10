@@ -7,8 +7,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:plugin_host_persistence/plugin_host_persistence.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:shinga/features/plugins/plugins.dart';
+import 'package:shinga/features/plugins/presentation/state/state.dart';
+import 'package:shinga/features/plugins/presentation/widgets/plugin_settings/plugin_settings_form.dart';
 import 'package:shinga/i18n/extensions/app_failure_i18n.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 void main() {
@@ -219,13 +221,13 @@ void main() {
                   'timeout.cancelled',
                 ),
               );
-              return SaText(unknown.toMessage().description);
+              return SaText(unknown.toMessage(Translations.of(context)).description);
             },
           ),
         ),
       ),
     );
-    expect(find.text(const SourceProviderFailure().toMessage().description), findsOneWidget);
-    expect(find.text(const SourceTimedOut().toMessage().description), findsNothing);
+    expect(find.text(const SourceProviderFailure().toMessage(t).description), findsOneWidget);
+    expect(find.text(const SourceTimedOut().toMessage(t).description), findsNothing);
   });
 }

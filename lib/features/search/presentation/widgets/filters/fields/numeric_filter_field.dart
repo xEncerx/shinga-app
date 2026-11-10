@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shinga/features/plugins/plugins.dart';
 import 'package:shinga/features/search/presentation/widgets/filters/fields/optional_filter_field.dart';
 import 'package:shinga/i18n/i18n.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Retains numeric controllers while only this field animates and rebuilds.
@@ -70,11 +70,11 @@ class _NumericFilterFieldState extends State<NumericFilterField> {
 
   @override
   Widget build(BuildContext context) {
-    final t = Translations.of(context).search.filters;
+    final t = Translations.of(context);
     return FormField<void>(
       validator: (_) =>
           _enabled && (_invalid(_first, required: !_range) || (_range && _invalid(_last)))
-          ? t.invalidNumber
+          ? t.search.filters.invalidNumber
           : null,
       onSaved: (_) => widget.onSaved(_value()),
       builder: (state) {
@@ -90,7 +90,7 @@ class _NumericFilterFieldState extends State<NumericFilterField> {
               : null,
         );
         return OptionalFilterField(
-          label: widget.field.label.resolveLocale(),
+          label: widget.field.label.resolveLocale(t),
           enabled: _enabled,
           onChanged: (enabled) => setState(() => _enabled = enabled),
           child: _range
@@ -98,8 +98,8 @@ class _NumericFilterFieldState extends State<NumericFilterField> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: AppSpacing.s,
                   children: [
-                    Expanded(child: input(_first, hint: t.min)),
-                    Expanded(child: input(_last, hint: t.max)),
+                    Expanded(child: input(_first, hint: t.search.filters.min)),
+                    Expanded(child: input(_last, hint: t.search.filters.max)),
                   ],
                 )
               : input(_first),

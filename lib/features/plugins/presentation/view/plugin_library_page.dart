@@ -1,50 +1,45 @@
 import 'package:auto_route/auto_route.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/core/core.dart';
-import 'package:shinga/features/plugins/plugins.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/features/plugins/domain/domain.dart';
+import 'package:shinga/features/plugins/presentation/state/state.dart';
+import 'package:shinga/features/plugins/presentation/view/plugin_import_dialog.dart';
+import 'package:shinga/features/plugins/presentation/widgets/plugin_card.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Page for interacting with plugins.
 @RoutePage()
-final class PluginLibraryPage extends StatefulWidget {
+final class PluginLibraryPage extends StatelessWidget {
   /// Creates a [PluginLibraryPage] view.
   const PluginLibraryPage({super.key});
 
   @override
-  State<PluginLibraryPage> createState() => _PluginLibraryPageState();
+  Widget build(BuildContext context) => BlocProvider(
+    create: (_) => PluginLibraryController(context.deps.pluginManager),
+    child: const _PluginLibraryView(),
+  );
 }
 
-final class _PluginLibraryPageState extends State<PluginLibraryPage> {
-  bool _isLoading = false;
-  PluginManager? _manager;
-  late Stream<List<InstalledPlugin>> _installed;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final manager = context.deps.pluginManager;
-    if (_manager != manager) {
-      _manager = manager;
-      _installed = manager.watchInstalled();
-    }
-  }
+final class _PluginLibraryView extends StatelessWidget {
+  const _PluginLibraryView();
 
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context);
     return Scaffold(
       appBar: AppBar(title: SaText(t.plugins.title)),
-      floatingActionButton: SaFloatingActionButton(
-        isLoading: _isLoading,
-        onPressed: _actions,
-        child: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.add01)),
+      floatingActionButton: BlocBuilder<PluginLibraryController, PluginLibraryState>(
+        builder: (context, state) => SaFloatingActionButton(
+          isLoading: state.importing,
+          onPressed: () => _actions(context),
+          child: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.add01)),
+        ),
       ),
-      body: StreamBuilder<List<InstalledPlugin>>(
-        stream: _installed,
-        initialData: _manager!.installed,
-        builder: (context, snapshot) {
-          final plugins = snapshot.requireData;
+      body: BlocBuilder<PluginLibraryController, PluginLibraryState>(
+        builder: (context, state) {
+          final plugins = state.plugins;
           if (plugins.isEmpty) {
             return Center(
               child: SaStateMessage.empty(title: t.plugins.pluginListEmpty),
@@ -81,7 +76,7 @@ final class _PluginLibraryPageState extends State<PluginLibraryPage> {
     );
   }
 
-  Future<void> _actions() async {
+  Future<void> _actions(BuildContext context) async {
     final t = Translations.of(context);
     final selected = await showDialog<bool>(
       context: context,
@@ -105,12 +100,11 @@ final class _PluginLibraryPageState extends State<PluginLibraryPage> {
         ],
       ),
     );
-    if (selected != true || !mounted) return;
-    setState(() => _isLoading = true);
-    final installed = await importPluginZip(context, context.deps.pluginManager);
-    if (!mounted) return;
-    setState(() => _isLoading = false);
-    if (installed == null) return;
+    if (selected != true || !context.mounted) return;
+    final installed = await context.read<PluginLibraryController>().runImport(
+      () => importPluginZip(context, context.deps.pluginManager),
+    );
+    if (!context.mounted || installed == null) return;
     if (installed.readiness == PluginReadiness.configurationRequired) {
       await context.router.push(PluginInfoRoute(reference: installed.reference));
     } else {

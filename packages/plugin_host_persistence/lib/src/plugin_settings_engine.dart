@@ -23,6 +23,15 @@ final class PluginSettingsView {
     this.migratedIds,
   );
 
+  /// Effective ordinary value after a setting is reset, or null when unset.
+  static Object? resetValue(PluginSettingDefinition definition) =>
+      definition.declaredDefault ??
+      switch (definition) {
+        SelectPluginSettingDefinition(:final options) => options.first.value,
+        MultiSelectPluginSettingDefinition() => const <String>[],
+        _ => null,
+      };
+
   /// Manifest declarations in original order.
   final List<PluginSettingDefinition> definitions;
 
@@ -299,13 +308,7 @@ final class _SettingRule {
         },
         _ => null,
       } {
-    final value =
-        definition.declaredDefault ??
-        switch (definition) {
-          SelectPluginSettingDefinition(:final options) => options.first.value,
-          MultiSelectPluginSettingDefinition() => const <String>[],
-          _ => null,
-        };
+    final value = PluginSettingsView.resetValue(definition);
     defaultWrite = PluginOrdinarySettingWrite.tryCreate(definition, value);
   }
 

@@ -1,7 +1,8 @@
 import 'package:shinga/core/core.dart';
-import 'package:shinga/data/data.dart';
-import 'package:shinga/domain/domain.dart';
-import 'package:shinga/features/features.dart';
+import 'package:shinga/core/storage/app_database.dart';
+import 'package:shinga/core/storage/storage_exception_guard.dart';
+import 'package:shinga/features/settings/data/exception_mapper.dart';
+import 'package:shinga/features/settings/domain/domain.dart';
 
 /// Implements [AppSettingsRepository] with a transactional Drift DAO.
 class AppSettingsRepositoryImpl implements AppSettingsRepository {
@@ -57,11 +58,11 @@ class AppSettingsRepositoryImpl implements AppSettingsRepository {
   StoredAppSettings _toStoredSettings(AppSettings settings) => StoredAppSettings(
     settings: AppSettingsRow(
       id: 1,
-      readMode: settings.readMode.name,
-      titleButtonStyle: settings.titleButtonStyle.name,
-      themeMode: settings.themeMode.name,
-      colorScheme: settings.colorScheme.name,
-      language: settings.language.name,
+      readMode: _readModes[settings.readMode]!,
+      titleButtonStyle: _buttonStyles[settings.titleButtonStyle]!,
+      themeMode: _themeModes[settings.themeMode]!,
+      colorScheme: _colorSchemes[settings.colorScheme]!,
+      language: _languages[settings.language]!,
       isAdBlockerEnabled: settings.isAdBlockerEnabled,
     ),
     filterSubscriptionUrls: settings.adBlockerFilterSubscriptions
@@ -72,29 +73,54 @@ class AppSettingsRepositoryImpl implements AppSettingsRepository {
 
 extension on StoredAppSettings {
   AppSettings toDomain() => AppSettings(
-    readMode: TitleReadMode.values.byNameOrDefault(
-      settings.readMode,
-      AppSettings.defaults.readMode,
-    ),
-    titleButtonStyle: TitleButtonStyle.values.byNameOrDefault(
+    readMode: _decode(_readModes, settings.readMode, AppSettings.defaults.readMode),
+    titleButtonStyle: _decode(
+      _buttonStyles,
       settings.titleButtonStyle,
       AppSettings.defaults.titleButtonStyle,
     ),
-    themeMode: AppThemeMode.values.byNameOrDefault(
-      settings.themeMode,
-      AppSettings.defaults.themeMode,
-    ),
-    colorScheme: AppColorScheme.values.byNameOrDefault(
-      settings.colorScheme,
-      AppSettings.defaults.colorScheme,
-    ),
-    language: AppLanguage.values.byNameOrDefault(
-      settings.language,
-      AppSettings.defaults.language,
-    ),
+    themeMode: _decode(_themeModes, settings.themeMode, AppSettings.defaults.themeMode),
+    colorScheme: _decode(_colorSchemes, settings.colorScheme, AppSettings.defaults.colorScheme),
+    language: _decode(_languages, settings.language, AppSettings.defaults.language),
     isAdBlockerEnabled: settings.isAdBlockerEnabled,
     adBlockerFilterSubscriptions: filterSubscriptionUrls
         .map((url) => AdBlockerFilterSubscription(url: url))
         .toList(),
   );
+}
+
+const Map<TitleReadMode, String> _readModes = {
+  TitleReadMode.webView: 'webView',
+  TitleReadMode.externalBrowser: 'externalBrowser',
+};
+const Map<TitleButtonStyle, String> _buttonStyles = {
+  TitleButtonStyle.card: 'card',
+  TitleButtonStyle.tile: 'tile',
+};
+const Map<AppThemeMode, String> _themeModes = {
+  AppThemeMode.light: 'light',
+  AppThemeMode.dark: 'dark',
+  AppThemeMode.system: 'system',
+};
+const Map<AppLanguage, String> _languages = {
+  AppLanguage.en: 'en',
+  AppLanguage.ru: 'ru',
+  AppLanguage.system: 'system',
+};
+const Map<AppColorScheme, String> _colorSchemes = {
+  AppColorScheme.shadBlue: 'shadBlue',
+  AppColorScheme.shadGreen: 'shadGreen',
+  AppColorScheme.shadNeutral: 'shadNeutral',
+  AppColorScheme.shadOrange: 'shadOrange',
+  AppColorScheme.shadRed: 'shadRed',
+  AppColorScheme.shadRose: 'shadRose',
+  AppColorScheme.shadViolet: 'shadViolet',
+  AppColorScheme.shadYellow: 'shadYellow',
+};
+
+T _decode<T>(Map<T, String> keys, String key, T fallback) {
+  for (final entry in keys.entries) {
+    if (entry.value == key) return entry.key;
+  }
+  return fallback;
 }

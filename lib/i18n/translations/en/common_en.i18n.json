@@ -1,0 +1,28 @@
+{
+    "ok": "OK",
+    "cancel": "Cancel",
+    "yes": "Yes",
+    "no": "No",
+    "success": "Success",
+    "retry": "Retry",
+    "save": "Save",
+    "loading": "Loading…",
+    "refresh": "Refresh",
+    "reload": "Reload",
+    "none": "None",
+    "close": "Close",
+    "clear": "Clear",
+    "apply": "Apply",
+    "reset": "Reset",
+    "loadMore": "Load more",
+    "add": "Add",
+    "edit": "Edit",
+    "delete": "Delete",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "scrollUp": "Scroll to top",
+    "fields": {
+        "hideLabel": "Hide",
+        "showLabel": "Show"
+    }
+}

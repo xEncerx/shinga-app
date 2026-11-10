@@ -1,21 +1,14 @@
-import 'package:shinga/domain/failures/app_failure.dart';
-import 'package:shinga/domain/failures/failure_message.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/core/failures/app_failure.dart';
+import 'package:shinga/i18n/failure_message.dart';
+import 'package:shinga/i18n/translations.g.dart';
 
 /// Extension that maps an [AppFailure] to a localised [FailureMessage].
 ///
-/// Uses the global [t] variable so it reads the current locale at call time.
-/// Call this inside a widget's build method or a BLoC state consumer.
-///
-/// Example:
-/// ```dart
-/// final message = failure.toMessage();
-/// showErrorDialog(title: message.title, body: message.description);
-/// ```
+/// Callers supply translations obtained from their current widget context.
 extension AppFailureI18n on AppFailure {
   /// Returns a localized [FailureMessage] for this failure.
-  FailureMessage toMessage() {
-    final failures = t.failures;
+  FailureMessage toMessage(Translations translations) {
+    final failures = translations.failures;
 
     return switch (code) {
       'SourceMissing' => FailureMessage(
@@ -302,38 +295,9 @@ extension AppFailureI18n on AppFailure {
         title: failures.libraryImageInvalid.title,
         description: failures.libraryImageInvalid.description,
       ),
-      // Network
-      'ConnectionTimeout' => FailureMessage(
-        title: failures.connectionTimeout.title,
-        description: failures.connectionTimeout.description,
-      ),
-      'NoInternet' => FailureMessage(
-        title: failures.noInternet.title,
-        description: failures.noInternet.description,
-      ),
-      'UnknownNetworkError' => FailureMessage(
-        title: failures.unknownNetworkError.title,
-        description: failures.unknownNetworkError.description,
-      ),
-      'ServerError' || 'InternalServerError' => FailureMessage(
-        title: failures.serverError.title,
-        description: failures.serverError.description,
-      ),
       'Unauthorized' => FailureMessage(
         title: failures.unauthorized.title,
         description: failures.unauthorized.description,
-      ),
-      'Forbidden' => FailureMessage(
-        title: failures.forbidden.title,
-        description: failures.forbidden.description,
-      ),
-      'NotFound' => FailureMessage(
-        title: failures.notFound.title,
-        description: failures.notFound.description,
-      ),
-      'RateLimit' => FailureMessage(
-        title: failures.rateLimit.title,
-        description: failures.rateLimit.description,
       ),
       // Auth
       'MissingCredentials' => FailureMessage(
@@ -378,11 +342,6 @@ extension AppFailureI18n on AppFailure {
       'UserTitleAlreadyExists' => FailureMessage(
         title: failures.userTitleAlreadyExists.title,
         description: failures.userTitleAlreadyExists.description,
-      ),
-      // Validation
-      'ValidationError' => FailureMessage(
-        title: failures.validationError.title,
-        description: failures.validationError.description,
       ),
       'StorageReadFailure' => FailureMessage(
         title: failures.storageReadError.title,

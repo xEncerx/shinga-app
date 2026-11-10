@@ -3,7 +3,10 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:plugin_host_persistence/plugin_host_persistence.dart';
 import 'package:shinga/core/core.dart';
-import 'package:shinga/features/features.dart';
+import 'package:shinga/features/library/library.dart';
+import 'package:shinga/features/plugins/plugins.dart';
+import 'package:shinga/features/search/domain/search_history_repository.dart';
+import 'package:shinga/features/settings/domain/repositories/app_settings_repository.dart';
 import 'package:talker/talker.dart';
 import 'package:webview_guardian/webview_guardian.dart';
 
@@ -16,10 +19,10 @@ abstract interface class Dependencies {
   abstract final Talker logger;
 
   /// Durable installation, settings and redacted diagnostic API.
-  abstract final PluginManager pluginManager;
+  abstract final PluginManagerApi pluginManager;
 
   /// Typed source operations and incremental sessions.
-  abstract final SourceCatalog sourceCatalog;
+  abstract final SourceCatalogApi sourceCatalog;
 
   /// Local-first membership, metadata, personal state and immutable cover APIs.
   abstract final LibraryApplication library;
@@ -28,7 +31,7 @@ abstract interface class Dependencies {
   abstract final SearchHistoryRepository searchHistory;
 
   /// Host-owned authoring workspaces and isolated editor sessions.
-  abstract final PluginAuthoring pluginAuthoring;
+  abstract final PluginAuthoringApi pluginAuthoring;
 
   /// Secure device signing identity and explicit key transfer.
   abstract final PluginSigningIdentity pluginSigningIdentity;
@@ -65,15 +68,15 @@ final class $MutableDependencies implements Dependencies {
   @override
   late Talker logger;
   @override
-  late PluginManager pluginManager;
+  late PluginManagerApi pluginManager;
   @override
-  late SourceCatalog sourceCatalog;
+  late SourceCatalogApi sourceCatalog;
   @override
   late LibraryApplication library;
   @override
   late SearchHistoryRepository searchHistory;
   @override
-  late PluginAuthoring pluginAuthoring;
+  late PluginAuthoringApi pluginAuthoring;
   @override
   late PluginSigningIdentity pluginSigningIdentity;
   @override
@@ -126,15 +129,15 @@ final class _$ImmutableDependencies implements Dependencies {
   @override
   final Talker logger;
   @override
-  final PluginManager pluginManager;
+  final PluginManagerApi pluginManager;
   @override
-  final SourceCatalog sourceCatalog;
+  final SourceCatalogApi sourceCatalog;
   @override
   final LibraryApplication library;
   @override
   final SearchHistoryRepository searchHistory;
   @override
-  final PluginAuthoring pluginAuthoring;
+  final PluginAuthoringApi pluginAuthoring;
   @override
   final PluginSigningIdentity pluginSigningIdentity;
   @override
@@ -168,8 +171,18 @@ final class _DependencyDisposer {
       try {
         await callback();
       } on Object catch (error, stackTrace) {
-        firstError ??= error;
-        firstStackTrace ??= stackTrace;
+        if (firstError == null) {
+          firstError = error;
+          firstStackTrace = stackTrace;
+        } else {
+          FlutterError.reportError(
+            FlutterErrorDetails(
+              exception: error,
+              stack: stackTrace,
+              context: ErrorDescription('while releasing another application dependency'),
+            ),
+          );
+        }
       }
     }
     _callbacks.clear();

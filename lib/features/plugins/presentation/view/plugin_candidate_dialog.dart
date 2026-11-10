@@ -1,7 +1,8 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:shinga/features/plugins/plugins.dart';
+import 'package:shinga/features/plugins/domain/domain.dart';
+import 'package:shinga/features/plugins/presentation/widgets/plugin_icon.dart';
 import 'package:shinga/i18n/i18n.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Requires a separate explicit decision for every inspected package activation.
@@ -10,7 +11,7 @@ final class PluginCandidateDialog extends StatefulWidget {
   const PluginCandidateDialog({required this.candidate, super.key});
 
   /// Exact package and previous-installation comparison being approved.
-  final PluginInstallCandidate candidate;
+  final PluginInstallDecision candidate;
 
   @override
   State<PluginCandidateDialog> createState() => _PluginCandidateDialogState();

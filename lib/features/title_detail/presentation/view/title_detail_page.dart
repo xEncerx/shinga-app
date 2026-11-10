@@ -4,10 +4,10 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/core/core.dart';
-import 'package:shinga/domain/failures/app_failure.dart';
-import 'package:shinga/features/features.dart';
+import 'package:shinga/features/title_detail/presentation/presentation.dart';
+import 'package:shinga/features/titles/titles.dart';
 import 'package:shinga/i18n/i18n.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Displays a source or saved title through the same responsive detail screen.
@@ -32,7 +32,7 @@ class TitleDetailPage extends StatelessWidget {
   Widget build(BuildContext context) => BlocProvider(
     key: ObjectKey(target),
     create: _create,
-    child: const _TitleDetailBody(),
+    child: const TitleDetailReadingScope(child: _TitleDetailBody()),
   );
 }
 
@@ -42,19 +42,31 @@ class _TitleDetailBody extends StatelessWidget {
   Future<void> _bookmark(BuildContext context) => showDialog<void>(
     context: context,
     barrierDismissible: false,
-    builder: (_) => TitleDetailBookmarkDialog(cubit: context.read<TitleDetailCubit>()),
+    builder: (_) {
+      final owner = context.read<TitleDetailCubit>();
+      return BlocBuilder<TitleDetailCubit, TitleDetailState>(
+        bloc: owner,
+        builder: (_, state) => TitleDetailBookmarkDialog(
+          bookmarks: state.bookmarks,
+          loading: state.bookmarksLoading,
+          selectedId: state.data?.entry?.userState.bookmarkId,
+          onSelect: owner.bookmark,
+        ),
+      );
+    },
   );
 
   Future<void> _menu(BuildContext context) async {
+    final route = ModalRoute.of(context);
     final bookmark = await showTitleDetailMenuOverlay(context);
-    if (bookmark && context.mounted) await _bookmark(context);
+    if (bookmark && context.mounted && route?.isCurrent == true) await _bookmark(context);
   }
 
   Future<void> _retry(BuildContext context) => context.read<TitleDetailCubit>().refresh();
 
   void _showError(BuildContext context, AppFailure? failure) {
     if (failure == null) return;
-    final message = failure.toMessage();
+    final message = failure.toMessage(Translations.of(context));
     ScaffoldMessengerHelper.showError(
       context: context,
       title: message.title,
@@ -103,7 +115,7 @@ class _TitleDetailEmpty extends StatelessWidget {
         buildWhen: (a, b) => a.error != b.error || a.status != b.status,
         builder: (context, state) {
           final t = Translations.of(context);
-          final message = state.error?.toMessage();
+          final message = state.error?.toMessage(t);
           return message == null
               ? Column(
                   mainAxisSize: MainAxisSize.min,

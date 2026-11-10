@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/features/plugins/plugins.dart';
 import 'package:shinga/i18n/i18n.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Keeps sorting controls independent from the rest of the filter form.
@@ -37,7 +37,7 @@ class _SortFilterFieldState extends State<SortFilterField> {
 
   @override
   Widget build(BuildContext context) {
-    final t = Translations.of(context).search.filters;
+    final t = Translations.of(context);
     final definition = widget.definitions.where((sort) => sort.id == _value?.id).firstOrNull;
     final direction = _value?.direction ?? CatalogSortDirection.ascending;
     final ascending = direction == CatalogSortDirection.ascending;
@@ -46,12 +46,15 @@ class _SortFilterFieldState extends State<SortFilterField> {
       children: [
         Expanded(
           child: SaDropdown<String>(
-            labelText: t.sort,
+            labelText: t.search.filters.sort,
             value: definition?.id ?? '',
             items: [
-              SaDropdownItem(value: '', label: SaText(t.unset)),
+              SaDropdownItem(value: '', label: SaText(t.search.filters.unset)),
               for (final sort in widget.definitions)
-                SaDropdownItem(value: sort.id, label: SaText(sort.label.resolveLocale())),
+                SaDropdownItem(
+                  value: sort.id,
+                  label: SaText(sort.label.resolveLocale(t)),
+                ),
             ],
             onChanged: (id) {
               final sort = widget.definitions.where((sort) => sort.id == id).firstOrNull;
@@ -67,7 +70,7 @@ class _SortFilterFieldState extends State<SortFilterField> {
           ),
         ),
         IconButton(
-          tooltip: ascending ? t.ascending : t.descending,
+          tooltip: ascending ? t.search.filters.ascending : t.search.filters.descending,
           onPressed: definition == null || definition.directions.length < 2
               ? null
               : () {

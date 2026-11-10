@@ -2,9 +2,12 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/core/core.dart';
-import 'package:shinga/features/features.dart';
+import 'package:shinga/features/home/presentation/state/state.dart';
+import 'package:shinga/features/library/library.dart';
+import 'package:shinga/features/plugins/plugins.dart';
+import 'package:shinga/features/titles/titles.dart';
 import 'package:shinga/i18n/i18n.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Combined source home, grouped by meaning rather than provider.
@@ -42,7 +45,7 @@ class _HomeBody extends StatelessWidget {
         listener: (context, state) => ScaffoldMessengerHelper.showError(
           context: context,
           title: t.home.partialFailure,
-          subtitle: state.partialFailure!.toMessage().description,
+          subtitle: state.partialFailure!.toMessage(t).description,
         ),
         builder: (context, state) {
           if (state.status != HomeFeedStatus.content) {

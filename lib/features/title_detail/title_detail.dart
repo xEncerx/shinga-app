@@ -1,1 +1,1 @@
-export 'presentation/presentation.dart';
+export 'presentation/view/title_detail_page.dart';

@@ -4,10 +4,12 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/core/router/app_router.dart';
-import 'package:shinga/domain/domain.dart';
-import 'package:shinga/features/features.dart';
+import 'package:shinga/features/library/domain/domain.dart';
+import 'package:shinga/features/library/presentation/presentation.dart';
+import 'package:shinga/features/settings/settings.dart';
+import 'package:shinga/features/titles/titles.dart';
 import 'package:shinga/i18n/i18n.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Displays a bookmark's paginated library entries.
@@ -182,7 +184,7 @@ class LibraryTabResults extends StatelessWidget {
           ),
           firstPageErrorBuilder: (_, _, _) => SaStateMessage.error(
             title: t.library.errors.load,
-            description: cache.error?.toMessage().description,
+            description: cache.error?.toMessage(t).description,
             buttonText: t.common.retry,
             onPressed: active && !cache.loading ? onFailureRetry : null,
           ),
@@ -194,7 +196,7 @@ class LibraryTabResults extends StatelessWidget {
                 onTap: active && !cache.loading ? onFailureRetry : null,
                 child: SaStateMessage.empty(
                   title: t.library.errors.load,
-                  description: cache.error?.toMessage().description,
+                  description: cache.error?.toMessage(t).description,
                   compact: true,
                 ),
               ),
@@ -210,7 +212,7 @@ class LibraryTabResults extends StatelessWidget {
             mainAxisExtent: card ? null : TitleTile.defaultHeight,
           ),
           itemBuilder: (context, entry, _) {
-            final name = entry.metadata.value(LibraryField.title)!.resolveLocale();
+            final name = entry.metadata.value(LibraryField.title)!.resolveLocale(t);
             final cover = LibraryCoverImage(
               cover: entry.metadata.value(LibraryField.cover),
               thumbnailFirst: true,

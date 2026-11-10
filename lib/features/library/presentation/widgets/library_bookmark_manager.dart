@@ -2,9 +2,13 @@ import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shinga/features/features.dart';
+import 'package:shinga/core/failures/app_failure.dart';
+import 'package:shinga/features/library/application/library_application.dart';
+import 'package:shinga/features/library/domain/domain.dart';
+import 'package:shinga/features/library/extensions/extensions.dart';
+import 'package:shinga/features/library/presentation/widgets/widgets.dart';
 import 'package:shinga/i18n/i18n.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Edits the dictionary only after its current subscription supplies a snapshot.
@@ -23,6 +27,18 @@ class _LibraryBookmarkManagerState extends State<LibraryBookmarkManager> {
   late Stream<List<LibraryBookmark>> _bookmarks = _watchBookmarks();
   List<LibraryBookmark>? _pendingOrder;
   bool _busy = false;
+  int _generation = 0;
+
+  @override
+  void didUpdateWidget(LibraryBookmarkManager oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.library, widget.library)) {
+      _generation++;
+      _pendingOrder = null;
+      _busy = false;
+      _bookmarks = _watchBookmarks();
+    }
+  }
 
   Stream<List<LibraryBookmark>> _watchBookmarks() => widget.library.bookmarks.watch().map((values) {
     final pending = _pendingOrder;
@@ -37,24 +53,30 @@ class _LibraryBookmarkManagerState extends State<LibraryBookmarkManager> {
 
   Future<void> _reorder(List<LibraryBookmark> values) async {
     if (!mounted || _busy) return;
+    final generation = _generation;
+    final library = widget.library;
     setState(() {
       _pendingOrder = values;
       _busy = true;
     });
     try {
-      await widget.library.bookmarks.reorder(values.map((bookmark) => bookmark.id).toList());
-    } on Object {
-      if (mounted) {
+      await library.bookmarks.reorder(values.map((bookmark) => bookmark.id).toList());
+    } on Object catch (error, stackTrace) {
+      if (error is! AppFailure) {
+        FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stackTrace));
+      }
+      if (mounted && generation == _generation) {
+        final t = Translations.of(context);
         setState(() => _pendingOrder = null);
         ScaffoldMessengerHelper.showError(
           context: context,
-          title: Translations.of(context).library.errors.saveBookmark,
-          actionLabel: Translations.of(context).common.retry,
+          title: t.library.errors.saveBookmark,
+          actionLabel: t.common.retry,
           onAction: () => _reorder(values),
         );
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && generation == _generation) setState(() => _busy = false);
     }
   }
 
@@ -138,7 +160,7 @@ class _LibraryBookmarkManagerState extends State<LibraryBookmarkManager> {
                             spacing: AppSpacing.s,
                             children: [
                               SaIcon(icon: bookmark.icon, color: Color(bookmark.argb)),
-                              Expanded(child: SaText(bookmark.i18n, style: AppTextStyle.titleM)),
+                              Expanded(child: SaText(bookmark.i18n(t), style: AppTextStyle.titleM)),
                               Tooltip(
                                 message: t.library.manager.reorder,
                                 child: ReorderableDragStartListener(
@@ -225,6 +247,7 @@ class _DeleteBookmark extends StatefulWidget {
     required this.bookmark,
     required this.destinations,
   });
+
   final LibraryApplication library;
   final LibraryBookmark bookmark;
   final List<LibraryBookmark> destinations;
@@ -239,13 +262,18 @@ class _DeleteBookmarkState extends State<_DeleteBookmark> {
 
   Future<void> _delete() async {
     setState(() => _saving = true);
+    final route = ModalRoute.of(context);
+    final navigator = Navigator.of(context);
     try {
       await widget.library.bookmarks.remove(
         widget.bookmark.id,
         reassignTo: _destination.isEmpty ? null : _destination,
       );
-      if (mounted) context.router.pop();
-    } on Object {
+      if (mounted && route != null && route.isActive) navigator.removeRoute(route);
+    } on Object catch (error, stackTrace) {
+      if (error is! AppFailure) {
+        FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stackTrace));
+      }
       if (mounted) {
         ScaffoldMessengerHelper.showError(
           context: context,
@@ -266,7 +294,7 @@ class _DeleteBookmarkState extends State<_DeleteBookmark> {
       content: Column(
         spacing: AppSpacing.m,
         children: [
-          SaText(widget.bookmark.i18n, style: AppTextStyle.titleM),
+          SaText(widget.bookmark.i18n(t), style: AppTextStyle.titleM),
           SaText(t.library.manager.deleteDescription, style: AppTextStyle.body),
           SaDropdown<String>(
             value: _destination,
@@ -274,7 +302,7 @@ class _DeleteBookmarkState extends State<_DeleteBookmark> {
             items: [
               SaDropdownItem(value: '', label: SaText(t.common.none)),
               for (final bookmark in widget.destinations)
-                SaDropdownItem(value: bookmark.id, label: SaText(bookmark.i18n)),
+                SaDropdownItem(value: bookmark.id, label: SaText(bookmark.i18n(t))),
             ],
             onChanged: _saving
                 ? null

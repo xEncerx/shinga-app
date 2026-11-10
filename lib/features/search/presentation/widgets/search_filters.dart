@@ -1,8 +1,9 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shinga/features/features.dart';
+import 'package:shinga/features/plugins/plugins.dart';
+import 'package:shinga/features/search/presentation/widgets/filters/fields/fields.dart';
 import 'package:shinga/i18n/i18n.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Publishes a modal draft while individual fields own their editing state.
@@ -38,7 +39,7 @@ class _SearchFiltersState extends State<SearchFilters> {
   };
   late final _values = Map<String, CatalogSearchValue>.of(_initial);
   late CatalogSortSelection? _sort = widget.applied.sort;
-  GlobalKey<FormState> _form = GlobalKey<FormState>();
+  int _draftRevision = 0;
 
   void _set(String id, CatalogSearchValue? value) {
     if (value == null) {
@@ -53,12 +54,13 @@ class _SearchFiltersState extends State<SearchFilters> {
     _values.clear();
     _sort = null;
     // Replace the draft once, disposing old editors instead of restoring defaults.
-    _form = GlobalKey<FormState>();
+    _draftRevision++;
   });
 
-  void _apply() {
-    if (!_form.currentState!.validate()) return;
-    _form.currentState!.save();
+  void _apply(BuildContext formContext) {
+    final form = Form.of(formContext);
+    if (!form.validate()) return;
+    form.save();
     context.router.pop(CatalogSearchInput(values: _values, sort: _sort));
   }
 
@@ -103,19 +105,22 @@ class _SearchFiltersState extends State<SearchFilters> {
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context);
-    return SaAdaptiveSurface(
-      title: t.search.filters.title,
-      closeLabel: t.common.close,
-      content: Form(
-        key: _form,
-        child: Column(
+    return Form(
+      key: ValueKey(_draftRevision),
+      child: SaAdaptiveSurface(
+        title: t.search.filters.title,
+        closeLabel: t.common.close,
+        content: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: AppSpacing.m,
           children: [
             for (final section in widget.schema.sections)
               if (section.advanced)
                 ExpansionTile(
-                  title: SaText(section.label.resolveLocale(), style: AppTextStyle.title),
+                  title: SaText(
+                    section.label.resolveLocale(t),
+                    style: AppTextStyle.title,
+                  ),
                   maintainState: true,
                   children: [
                     Padding(
@@ -133,7 +138,10 @@ class _SearchFiltersState extends State<SearchFilters> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: AppSpacing.s,
                   children: [
-                    SaText(section.label.resolveLocale(), style: AppTextStyle.title),
+                    SaText(
+                      section.label.resolveLocale(t),
+                      style: AppTextStyle.title,
+                    ),
                     ...section.fields.map(_field),
                   ],
                 ),
@@ -145,13 +153,18 @@ class _SearchFiltersState extends State<SearchFilters> {
               ),
           ],
         ),
+        actions: [
+          SaTextButton(onPressed: _reset, child: SaText(t.common.reset)),
+          Expanded(
+            child: Builder(
+              builder: (formContext) => SaPrimaryButton(
+                onPressed: () => _apply(formContext),
+                child: SaText(t.common.apply),
+              ),
+            ),
+          ),
+        ],
       ),
-      actions: [
-        SaTextButton(onPressed: _reset, child: SaText(t.common.reset)),
-        Expanded(
-          child: SaPrimaryButton(onPressed: _apply, child: SaText(t.common.apply)),
-        ),
-      ],
     );
   }
 }

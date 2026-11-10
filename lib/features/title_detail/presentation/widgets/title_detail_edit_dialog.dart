@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:shinga/core/failures/app_failure.dart';
 import 'package:shinga/i18n/i18n.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// The personal value edited by the detail draft dialog.
@@ -66,10 +67,15 @@ class _TitleDetailEditDialogState extends State<TitleDetailEditDialog> {
       _saving = true;
       _failed = false;
     });
+    final route = ModalRoute.of(context);
+    final navigator = Navigator.of(context);
     try {
       await widget.onSave(_value.text, _volume.text);
-      if (mounted) Navigator.of(context).pop();
-    } on Object {
+      if (mounted && route != null && route.isActive) navigator.removeRoute(route);
+    } on Object catch (error, stackTrace) {
+      if (error is! AppFailure) {
+        FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stackTrace));
+      }
       if (mounted) setState(() => _failed = true);
     } finally {
       if (mounted) setState(() => _saving = false);

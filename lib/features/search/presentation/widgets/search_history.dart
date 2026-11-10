@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/features/search/domain/search_history_repository.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Shared scope-independent history view; storage remains behind the owner.

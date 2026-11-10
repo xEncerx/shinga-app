@@ -2,7 +2,8 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:shinga/features/library/library.dart';
+import 'package:shinga/features/library/application/library_assets.dart';
+import 'package:shinga/features/library/domain/domain.dart';
 
 /// Validated immutable image metadata; it contains no device-local path.
 final class PreparedLibraryImage {

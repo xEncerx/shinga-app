@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
-import 'package:shinga/domain/failures/app_failure.dart';
-import 'package:shinga/features/plugins/data/plugin_application.dart';
+import 'package:shinga/core/failures/app_failure.dart';
 import 'package:shinga/features/plugins/data/source_error_mapper.dart';
+import 'package:shinga/features/plugins/domain/plugin_authoring.dart';
 import 'package:shinga/features/plugins/domain/source_models.dart';
 
 final class _Diagnostic implements PluginDiagnostic {

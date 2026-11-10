@@ -2,7 +2,7 @@ import 'package:dotted_border/dotted_border.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:plugin_protocol/plugin_values.dart' show LocalizedText;
 import 'package:shinga/i18n/extensions/locale_extensions.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// A widget that displays detailed information about a title in a wide layout.
@@ -69,7 +69,7 @@ class TitleDetailWideInfoSection extends StatelessWidget {
           children: [
             if (type != null)
               SaStatisticBox(
-                value: type!.resolveLocale(),
+                value: type!.resolveLocale(t),
                 description: t.titleDetail.type,
                 icon: const SaIconSource.huge(HugeIconsStrokeRounded.library),
                 showBorder: false,
@@ -78,7 +78,7 @@ class TitleDetailWideInfoSection extends StatelessWidget {
               ),
             if (status != null)
               SaStatisticBox(
-                value: status!.resolveLocale(),
+                value: status!.resolveLocale(t),
                 description: t.titleDetail.status,
                 icon: const SaIconSource.huge(HugeIconsStrokeRounded.status),
                 showBorder: false,

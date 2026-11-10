@@ -1,0 +1,40 @@
+{
+    "title": "Search",
+    "hint": "Search manga...",
+    "submit": "Search",
+    "empty": "No matching titles",
+    "failed": "Search failed",
+    "scrollUp": "Scroll to top",
+    "history": {
+        "title": "HISTORY",
+        "empty": "Find your next title",
+        "invitation": "Enter a query to start searching.",
+        "delete": "Remove query"
+    },
+    "filters": {
+        "title": "Search filters",
+        "advanced": "Advanced",
+        "sort": "Sort by",
+        "ascending": "Ascending",
+        "descending": "Descending",
+        "unset": "Not set",
+        "selection": {
+            "neutral": "Not selected",
+            "exclude": "Excluded",
+            "include": "Selected"
+        },
+        "looseSearch": "Loose matching",
+        "matchModes": {
+            "title": "Matching modes",
+            "loose": "Loose — a title must match at least one of the selected values.",
+            "strict": "Strict — a title must match all selected values at the same time."
+        },
+        "searchOptions": "Search options",
+        "selected": "Selected: $count",
+        "selectionSummary": "Included: $included · excluded: $excluded",
+        "min": "From",
+        "max": "To",
+        "invalidNumber": "Enter a valid number.",
+        "unavailable": "Filters are unavailable"
+    }
+}

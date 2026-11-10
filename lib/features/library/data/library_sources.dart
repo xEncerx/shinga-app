@@ -8,10 +8,10 @@ final class CatalogLibrarySources implements LibrarySources {
   const CatalogLibrarySources(this.manager, this.catalog);
 
   /// Current installation registry facade, not plugin storage.
-  final PluginManager manager;
+  final PluginManagerApi manager;
 
   /// Production source execution facade.
-  final SourceCatalog catalog;
+  final SourceCatalogApi catalog;
 
   @override
   Future<SourceResult<CatalogTitleDetails>> fetch(

@@ -256,7 +256,7 @@ final class _DriftLibraryRepository implements LibraryRepository, LibraryEdits {
         LibraryOverridesTableCompanion.insert(
           entryId: id,
           field: field.key,
-          value: jsonEncode(value == null ? null : field.encode(value)),
+          value: jsonEncode(value == null ? null : LibraryFieldCodec.encode(field, value)),
           assetId: Value(value is AssetLibraryCover ? value.assetId : null),
         ),
       );

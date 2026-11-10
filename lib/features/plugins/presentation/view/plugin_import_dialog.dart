@@ -1,9 +1,11 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shinga/domain/failures/app_failure.dart';
-import 'package:shinga/features/plugins/plugins.dart';
+import 'package:shinga/core/failures/app_failure.dart';
+import 'package:shinga/features/plugins/domain/domain.dart';
+import 'package:shinga/features/plugins/presentation/infrastructure/plugin_zip_picker.dart';
+import 'package:shinga/features/plugins/presentation/view/plugin_candidate_dialog.dart';
 import 'package:shinga/i18n/extensions/app_failure_i18n.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Runs acquisition, retryable preparation and a distinct all-host decision.
@@ -12,17 +14,17 @@ import 'package:ui_kit/ui_kit.dart';
 /// supply an already selected package without duplicating installation policy.
 Future<InstalledPlugin?> importPluginZip(
   BuildContext context,
-  PluginManager manager, {
-  Future<PluginPackageOpen?> Function()? openPackage,
+  PluginManagerApi manager, {
+  Future<PluginPackageAcquisition?> Function()? openPackage,
 }) async {
-  PluginPackageOpen? operation;
+  PluginPackageAcquisition? operation;
   try {
-    operation = await (openPackage ?? () => const PluginZipPicker().open(manager))();
+    operation = await (openPackage ?? () => PluginZipPicker.open(manager))();
     if (operation == null) return null;
     if (!context.mounted) return null;
-    final PluginInstallCandidate? candidate;
+    final PluginInstallDecision? candidate;
     if (operation.state == PluginPackageOpenState.passwordRequired) {
-      candidate = await showDialog<PluginInstallCandidate>(
+      candidate = await showDialog<PluginInstallDecision>(
         context: context,
         builder: (_) => _PasswordPreparation(operation: operation!),
       );
@@ -41,14 +43,17 @@ Future<InstalledPlugin?> importPluginZip(
       acknowledgedWarnings: candidate.warnings.toSet(),
       cleanReplacement: candidate.kind == PluginInstallKind.cleanReplacement,
     );
-  } on Object catch (error) {
+  } on Object catch (error, stack) {
+    if (error is! AppFailure) {
+      FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stack));
+    }
     if (context.mounted) {
       final t = Translations.of(context);
       final failure = error is AppFailure ? error : const PluginOperationFailed();
       await showInfoDialog(
         context,
         t.plugins.addPlugin.importZip,
-        failure.toMessage().description,
+        failure.toMessage(t).description,
       );
     }
     return null;
@@ -60,7 +65,7 @@ Future<InstalledPlugin?> importPluginZip(
 final class _PasswordPreparation extends StatefulWidget {
   const _PasswordPreparation({required this.operation});
 
-  final PluginPackageOpen operation;
+  final PluginPackageAcquisition operation;
 
   @override
   State<_PasswordPreparation> createState() => _PasswordPreparationState();
@@ -94,7 +99,7 @@ final class _PasswordPreparationState extends State<_PasswordPreparation> {
             enabled: !_isLoading,
             labelText: t.plugins.passwordDialog.title,
             isPassword: true,
-            errorText: _failure?.toMessage().description,
+            errorText: _failure?.toMessage(t).description,
             errorMaxLines: 2,
             onSubmitted: (_) => _prepare(),
             passwordToggleLabel: (isVisible) =>
@@ -129,7 +134,10 @@ final class _PasswordPreparationState extends State<_PasswordPreparation> {
       final candidate = await widget.operation.prepare(password: _password.text);
       _password.clear();
       if (mounted) context.router.pop(candidate);
-    } on Object catch (error) {
+    } on Object catch (error, stack) {
+      if (error is! AppFailure) {
+        FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stack));
+      }
       if (mounted) {
         setState(() => _failure = error is AppFailure ? error : const PluginOperationFailed());
       }

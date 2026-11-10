@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:shinga/features/features.dart';
+import 'package:shinga/features/library/library.dart';
 
 /// A widget that displays an immersive cover image for a title.
 class TitleDetailImmersiveCover extends StatelessWidget {

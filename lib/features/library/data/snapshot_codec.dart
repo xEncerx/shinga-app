@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:plugin_protocol/plugin_protocol.dart';
+import 'package:shinga/features/library/data/library_field_codec.dart';
+import 'package:shinga/features/library/data/library_snapshot_json.dart';
 import 'package:shinga/features/library/domain/library_models.dart';
 import 'package:shinga/features/plugins/domain/source_models.dart';
 
@@ -10,78 +12,101 @@ abstract final class SnapshotCodec {
   static String encode(LibrarySnapshot snapshot) {
     final details = snapshot.details;
     final environment = snapshot.environment;
-    return jsonEncode({
-      'pluginId': details.preview.reference.source.pluginId,
-      'titleId': details.preview.reference.titleId,
-      'installationId': environment.source.installationId,
-      'digest': environment.digest,
-      'settingsRevision': environment.settingsRevision,
-      'locale': environment.locale.value,
-      'fields': {
-        for (final field in LibraryField.values)
-          if (field != LibraryField.cover) field.key: _source(field, details),
-      },
-      'coverOriginal': details.preview.cover?.originalUrl?.toString(),
-      'coverThumbnail': details.preview.cover?.thumbnailUrl?.toString(),
-      'hasCover': details.preview.cover != null,
-      'views': details.views,
-      'favorites': details.favorites,
-      'rating': details.rating,
-      'scoredBy': details.scoredBy,
-    });
+    return jsonEncode(
+      LibrarySnapshotJson(
+        pluginId: details.preview.reference.source.pluginId,
+        titleId: details.preview.reference.titleId,
+        installationId: environment.source.installationId,
+        digest: environment.digest,
+        settingsRevision: environment.settingsRevision,
+        locale: environment.locale.value,
+        fields: {
+          for (final field in LibraryField.values)
+            if (field != LibraryField.cover) field.key: _source(field, details),
+        },
+        coverOriginal: details.preview.cover?.originalUrl?.toString(),
+        coverThumbnail: details.preview.cover?.thumbnailUrl?.toString(),
+        hasCover: details.preview.cover != null,
+        views: details.views,
+        favorites: details.favorites,
+        rating: details.rating,
+        scoredBy: details.scoredBy,
+      ).toJson(),
+    );
   }
 
   static Object? _source(LibraryField<Object> field, CatalogTitleDetails details) {
     final value = field.sourceValue(details);
-    return value == null ? null : field.encode(value);
+    return value == null ? null : LibraryFieldCodec.encode(field, value);
   }
 
   /// Restores a source-only snapshot, including all localized collections.
   static LibrarySnapshot decode(String id, String payload, DateTime fetchedAt) {
-    final map = (jsonDecode(payload) as Map).cast<String, Object?>();
-    final fields = (map['fields']! as Map).cast<String, Object?>();
+    final Object? decoded = jsonDecode(payload);
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('Snapshot must be an object');
+    }
+    final LibrarySnapshotJson data;
+    try {
+      data = LibrarySnapshotJson.fromJson(decoded);
+      // Generated casts of malformed persisted JSON throw TypeError.
+      // ignore: avoid_catching_errors
+    } on TypeError catch (error) {
+      throw FormatException('Invalid snapshot fields: $error');
+    }
+    final fields = data.fields;
     T? read<T>(LibraryField<T> field) {
       final value = fields[field.key];
-      return value == null ? null : field.decode(value);
+      if (value == null) {
+        if (!field.canClear) throw FormatException('Missing snapshot field: ${field.key}');
+        return null;
+      }
+      return LibraryFieldCodec.decode(field, value);
     }
 
+    T requiredField<T>(LibraryField<T> field) =>
+        read(field) ?? (throw FormatException('Missing snapshot field: ${field.key}'));
+
     final source = SourceReference(
-      pluginId: map['pluginId']! as String,
-      installationId: map['installationId']! as String,
+      pluginId: data.pluginId,
+      installationId: data.installationId,
     );
-    Uri? uri(String field) => map[field] == null ? null : Uri.parse(map[field]! as String);
+    Uri? uri(String? value) => value == null ? null : Uri.parse(value);
     return LibrarySnapshot(
       id: id,
       fetchedAt: fetchedAt.toUtc(),
       environment: SourceEnvironment(
         source: source,
-        digest: map['digest']! as String,
-        settingsRevision: map['settingsRevision']! as int,
-        locale: LocaleTag.tryParse(map['locale']! as String)!,
+        digest: data.digest,
+        settingsRevision: data.settingsRevision,
+        locale: LocaleTag.tryParse(data.locale) ?? (throw const FormatException('Invalid locale')),
       ),
       details: CatalogTitleDetails(
         preview: CatalogTitlePreview(
-          reference: SourceTitleReference(source, map['titleId']! as String),
-          title: read(LibraryField.title)!,
+          reference: SourceTitleReference(source, data.titleId),
+          title: requiredField(LibraryField.title),
           status: read(LibraryField.publicationStatus),
-          cover: map['hasCover'] == true
-              ? CatalogCover(originalUrl: uri('coverOriginal'), thumbnailUrl: uri('coverThumbnail'))
+          cover: data.hasCover
+              ? CatalogCover(
+                  originalUrl: uri(data.coverOriginal),
+                  thumbnailUrl: uri(data.coverThumbnail),
+                )
               : null,
         ),
-        altNames: read(LibraryField.alternativeTitles)!,
+        altNames: requiredField(LibraryField.alternativeTitles),
         description: read(LibraryField.description),
-        authors: read(LibraryField.authors)!,
-        genres: read(LibraryField.genres)!,
-        categories: read(LibraryField.categories)!,
+        authors: requiredField(LibraryField.authors),
+        genres: requiredField(LibraryField.genres),
+        categories: requiredField(LibraryField.categories),
         type: read(LibraryField.type),
         chapters: read(LibraryField.chapterCount),
         volumes: read(LibraryField.volumeCount),
         releasedAt: read(LibraryField.publicationStart),
         endedAt: read(LibraryField.publicationEnd),
-        views: map['views'] as int?,
-        favorites: map['favorites'] as int?,
-        rating: (map['rating'] as num?)?.toDouble(),
-        scoredBy: map['scoredBy'] as int?,
+        views: data.views,
+        favorites: data.favorites,
+        rating: data.rating,
+        scoredBy: data.scoredBy,
       ),
     );
   }

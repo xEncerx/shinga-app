@@ -1,5 +1,5 @@
 import 'package:shinga/features/title_detail/presentation/widgets/title_detail_edit_dialog.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 
 /// Localized titles for personal detail editors.
 extension TitleDetailEditKindI18n on TitleDetailEditKind {

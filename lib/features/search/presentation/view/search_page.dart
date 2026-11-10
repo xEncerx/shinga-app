@@ -1,17 +1,15 @@
-import 'dart:async';
-
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/core/core.dart';
 import 'package:shinga/features/plugins/plugins.dart';
-import 'package:shinga/features/search/presentation/bloc/search_cubit.dart';
+import 'package:shinga/features/search/presentation/state/search_controller.dart';
 import 'package:shinga/features/search/presentation/widgets/filters/search_filters_surface.dart';
 import 'package:shinga/features/search/presentation/widgets/search_app_bar.dart';
 import 'package:shinga/features/search/presentation/widgets/search_history.dart';
 import 'package:shinga/features/search/presentation/widgets/search_results.dart';
 import 'package:shinga/i18n/i18n.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Shared search route with independent global and source execution owners.
@@ -32,7 +30,7 @@ class SearchPage extends StatelessWidget {
       final owner = source == null
           ? GlobalSearchCubit(deps.sourceCatalog, deps.searchHistory)
           : SourceSearchCubit(deps.sourceCatalog, deps.searchHistory, source!);
-      if (initialQuery?.trim().isNotEmpty ?? false) unawaited(owner.submit(initialQuery));
+      if (initialQuery?.trim().isNotEmpty ?? false) owner.observe(owner.submit(initialQuery));
       return owner;
     },
     child: _SearchBody(source: source, initialQuery: initialQuery),
@@ -41,8 +39,10 @@ class SearchPage extends StatelessWidget {
 
 class _SearchBody extends StatefulWidget {
   const _SearchBody({required this.source, required this.initialQuery});
+
   final SourceReference? source;
   final String? initialQuery;
+
   @override
   State<_SearchBody> createState() => _SearchBodyState();
 }
@@ -85,7 +85,10 @@ class _SearchBodyState extends State<_SearchBody> {
     _openingFilters = true;
     try {
       final owner = _owner as SourceSearchCubit;
-      final applied = owner.state.input ?? CatalogSearchInput();
+      final applied = CatalogSearchInput(
+        values: owner.state.appliedValues,
+        sort: owner.state.appliedSort,
+      );
       final initialDefaults = !_filtersOpened && applied.values.isEmpty && applied.sort == null;
       final draft = await showSaAdaptiveSurface<CatalogSearchInput>(
         context: context,
@@ -105,7 +108,7 @@ class _SearchBodyState extends State<_SearchBody> {
 
   @override
   void dispose() {
-    unawaited(_owner.capture());
+    _owner.observe(_owner.capture());
     _query.dispose();
     _scroll.removeListener(_onScroll);
     _scroll.dispose();
@@ -116,15 +119,15 @@ class _SearchBodyState extends State<_SearchBody> {
   @override
   Widget build(BuildContext context) => PopScope(
     onPopInvokedWithResult: (didPop, _) {
-      if (didPop) unawaited(_owner.capture());
+      if (didPop) _owner.observe(_owner.capture());
     },
     child: Scaffold(
       appBar: SearchAppBar(
         controller: _query,
         onChanged: _owner.edit,
-        onSubmit: () => _owner.submit(_query.text),
-        onBack: _back,
-        onFilters: widget.source == null ? null : _filters,
+        onSubmit: () => _owner.observe(_owner.submit(_query.text)),
+        onBack: () => _owner.observe(_back()),
+        onFilters: widget.source == null ? null : () => _owner.observe(_filters()),
       ),
       floatingActionButton: ValueListenableBuilder(
         valueListenable: _showUp,
@@ -156,23 +159,47 @@ class _SearchBodyState extends State<_SearchBody> {
                 entries: state.history,
                 onSelected: (query) {
                   _query.text = query;
-                  unawaited(_owner.submit(query));
+                  _owner.observe(_owner.submit(query));
                 },
-                onDelete: _owner.deleteHistory,
-                onClear: _owner.clearHistory,
+                onDelete: (query) => _owner.observe(_owner.deleteHistory(query)),
+                onClear: () => _owner.observe(_owner.clearHistory()),
               );
             }
             if (state.failure case final failure?) {
               return SaStateMessage.error(
                 title: Translations.of(context).search.failed,
-                description: failure.toMessage().description,
+                description: failure.toMessage(Translations.of(context)).description,
                 buttonText: Translations.of(context).common.retry,
-                onPressed: _owner.execute,
+                onPressed: () => _owner.observe(_owner.execute()),
               );
             }
             return widget.source == null
-                ? GlobalSearchResults(state: state, controller: _scroll)
-                : LocalSearchResults(state: state, controller: _scroll);
+                ? GlobalSearchResults(
+                    state: state,
+                    controller: _scroll,
+                    capture: _owner.capture,
+                    sourceName: (source) =>
+                        context.deps.pluginManager.installed
+                            .where((plugin) => plugin.reference == source)
+                            .firstOrNull
+                            ?.manifest
+                            .name ??
+                        source.pluginId,
+                    openSource: (source, query) => _owner.observe(() async {
+                      await _owner.capture();
+                      if (context.mounted) {
+                        await context.router.push(
+                          SearchRoute(source: source, initialQuery: query),
+                        );
+                      }
+                    }()),
+                  )
+                : LocalSearchResults(
+                    state: state,
+                    controller: _scroll,
+                    capture: _owner.capture,
+                    loadMore: _owner.loadMore,
+                  );
           },
         ),
       ),

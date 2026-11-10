@@ -5,10 +5,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:plugin_host_persistence/plugin_host_persistence.dart';
 import 'package:shinga/core/core.dart';
-import 'package:shinga/domain/failures/app_failure.dart';
-import 'package:shinga/features/plugins/plugins.dart';
+import 'package:shinga/features/plugins/domain/domain.dart';
+import 'package:shinga/features/plugins/presentation/state/state.dart';
+import 'package:shinga/features/plugins/presentation/widgets/widgets.dart';
 import 'package:shinga/i18n/i18n.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Opens user-facing information and manifest settings for one installation.
@@ -37,9 +38,20 @@ final class _PluginInfoBody extends StatefulWidget {
 }
 
 final class _PluginInfoBodyState extends State<_PluginInfoBody> {
-  bool _isLoading = false;
+  PluginManagerApi? _manager;
+  late Stream<List<InstalledPlugin>> _installed;
   bool _noticeShowing = false;
   int _formEpoch = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final manager = context.deps.pluginManager;
+    if (!identical(manager, _manager)) {
+      _manager = manager;
+      _installed = manager.watchInstalled();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -48,7 +60,7 @@ final class _PluginInfoBodyState extends State<_PluginInfoBody> {
     final s = t.plugins.settings;
 
     return StreamBuilder<List<InstalledPlugin>>(
-      stream: manager.watchInstalled(),
+      stream: _installed,
       initialData: manager.installed,
       builder: (_, snapshot) {
         final matches = (snapshot.data ?? const <InstalledPlugin>[]).where(
@@ -67,7 +79,7 @@ final class _PluginInfoBodyState extends State<_PluginInfoBody> {
             if (state.saved) setState(() => _formEpoch++);
           },
           builder: (context, state) {
-            final busy = _isLoading || state.isLoading;
+            final busy = state.isLoading;
             final switchEnable =
                 !busy && (plugin.enabled || plugin.readiness != PluginReadiness.incompatible);
 
@@ -117,7 +129,7 @@ final class _PluginInfoBodyState extends State<_PluginInfoBody> {
                     children: [
                       if (state.failure case final failure?) ...[
                         SaText(
-                          failure.toMessage().description,
+                          failure.toMessage(t).description,
                           style: AppTextStyle.bodyL.copyWith(color: context.colors.error),
                         ),
                         Align(
@@ -161,18 +173,21 @@ final class _PluginInfoBodyState extends State<_PluginInfoBody> {
     if (_noticeShowing || view.migratedIds.isEmpty) return;
     _noticeShowing = true;
     final manager = context.deps.pluginManager;
-    final t = Translations.of(context).plugins.settings;
+    final t = Translations.of(context);
     final labels = {
-      for (final definition in view.definitions) definition.id: definition.label.resolveLocale(),
+      for (final definition in view.definitions) definition.id: definition.label.resolveLocale(t),
     };
     try {
       await showInfoDialog(
         context,
-        t.migration,
-        '${t.migrationHelp}\n\n${view.migratedIds.map((id) => '• ${labels[id] ?? id}').join('\n')}',
+        t.plugins.settings.migration,
+        '${t.plugins.settings.migrationHelp}\n\n${view.migratedIds.map((id) => '• ${labels[id] ?? id}').join('\n')}',
       );
       if (mounted) await manager.acknowledgeSettingsMigration(widget.reference, view.revision);
-    } on Object catch (error) {
+    } on Object catch (error, stack) {
+      if (error is! AppFailure) {
+        FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stack));
+      }
       if (mounted) await _showFailure(error);
     } finally {
       _noticeShowing = false;
@@ -181,21 +196,20 @@ final class _PluginInfoBodyState extends State<_PluginInfoBody> {
 
   Future<void> _showFailure(Object error) async {
     final failure = error is AppFailure ? error : const PluginOperationFailed();
-    final message = failure.toMessage();
+    final message = failure.toMessage(Translations.of(context));
     await showInfoDialog(context, message.title, message.description);
   }
 
   Future<bool> _action(Future<void> Function() action) async {
-    if (_isLoading || !mounted) return false;
-    setState(() => _isLoading = true);
+    if (!mounted) return false;
     try {
-      await action();
-      return true;
-    } on Object catch (error) {
+      return await context.read<PluginSettingsCubit>().runLifecycle(action);
+    } on Object catch (error, stack) {
+      if (error is! AppFailure) {
+        FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stack));
+      }
       if (mounted) await _showFailure(error);
       return false;
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
     }
   }
 

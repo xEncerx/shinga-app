@@ -1,9 +1,8 @@
-import 'dart:convert';
 import 'dart:math';
 
 import 'package:meta/meta.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
-import 'package:shinga/domain/failures/app_failure.dart';
+import 'package:shinga/core/failures/app_failure.dart';
 import 'package:shinga/features/plugins/domain/source_models.dart';
 
 part 'package:shinga/features/library/domain/library_errors.dart';
@@ -397,7 +396,12 @@ enum BuiltinBookmark {
   planning;
 
   /// Stable UUID, also used for deterministic database seeding.
-  String get id => '00000000-0000-4000-8000-00000000000${index + 1}';
+  String get id => switch (this) {
+    reading => '00000000-0000-4000-8000-000000000001',
+    completed => '00000000-0000-4000-8000-000000000002',
+    dropped => '00000000-0000-4000-8000-000000000003',
+    planning => '00000000-0000-4000-8000-000000000004',
+  };
 
   /// Initial icon; subsequent presentation belongs to the persisted bookmark.
   BookmarkIcon get initialIcon => switch (this) {
@@ -408,7 +412,12 @@ enum BuiltinBookmark {
   };
 
   /// Initial ARGB color, editable just like a custom bookmark.
-  int get initialArgb => const [0xff2196f3, 0xff4caf50, 0xffef5350, 0xffffa726][index];
+  int get initialArgb => switch (this) {
+    reading => 0xff2196f3,
+    completed => 0xff4caf50,
+    dropped => 0xffef5350,
+    planning => 0xffffa726,
+  };
 }
 
 /// A persisted bookmark; custom names are retained verbatim.
@@ -450,19 +459,6 @@ final class LibraryBookmark {
 sealed class LibraryCover {
   /// Creates a portable cover value.
   const LibraryCover();
-
-  /// Portable value with no device path.
-  Map<String, Object?> toJson();
-
-  /// Restores a supported cover alternative.
-  static LibraryCover fromJson(Object? value) {
-    final map = (value! as Map).cast<String, Object?>();
-    return switch (map['kind']) {
-      'url' => UrlLibraryCover(Uri.parse(map['url']! as String)),
-      'asset' => AssetLibraryCover(map['assetId']! as String),
-      _ => throw const FormatException('Unknown cover alternative'),
-    };
-  }
 }
 
 /// The latest inherited provider cover, retaining both remote image URLs.
@@ -472,13 +468,6 @@ final class SourceLibraryCover extends LibraryCover {
 
   /// Original provider cover, also retained unchanged on the snapshot.
   final CatalogCover cover;
-
-  @override
-  Map<String, Object?> toJson() => {
-    'kind': 'source',
-    'originalUrl': cover.originalUrl?.toString(),
-    'thumbnailUrl': cover.thumbnailUrl?.toString(),
-  };
 }
 
 /// A user-selected remote image; offline caching is not promised.
@@ -492,8 +481,6 @@ final class UrlLibraryCover extends LibraryCover {
 
   /// Remote image location.
   final Uri url;
-  @override
-  Map<String, Object?> toJson() => {'kind': 'url', 'url': url.toString()};
 }
 
 /// An immutable app-owned file addressed by portable identity.
@@ -503,8 +490,6 @@ final class AssetLibraryCover extends LibraryCover {
 
   /// Stable identity resolved locally through the asset API.
   final String assetId;
-  @override
-  Map<String, Object?> toJson() => {'kind': 'asset', 'assetId': assetId};
 }
 
 /// Tri-state metadata edit: inherit, explicit clear, or replacement.
@@ -525,135 +510,71 @@ final class LibraryOverride<T> {
   final T? value;
 }
 
-Map<String, Object?> _textJson(LocalizedText value) => {
-  for (final e in value.values.entries) e.key.value: e.value,
-};
-
-LocalizedText _text(Object? value) => LocalizedText({
-  for (final e in (value! as Map).entries) LocaleTag.tryParse(e.key as String)!: e.value as String,
-});
-
-/// A typed editable field, owning its sole wire codec and source projection.
+/// A typed editable field and its source projection.
 final class LibraryField<T> {
-  const LibraryField._(this.key, this._source, this._encode, this._decode, {this.canClear = true});
+  const LibraryField._(this.key, this._source, {this.canClear = true});
 
-  /// Stable persisted field identity.
+  /// Stable field identity.
   final String key;
 
   /// Whether explicit clear is meaningful for this field.
   final bool canClear;
   final T? Function(CatalogTitleDetails) _source;
-  final Object? Function(T) _encode;
-  final T Function(Object?) _decode;
 
   /// Gets the unmodified provider value.
   T? sourceValue(CatalogTitleDetails details) => _source(details);
 
-  /// Encodes a replacement using the same policy as projection reads.
-  Object? encode(T value) => _encode(value);
-
-  /// Decodes an owned immutable replacement.
-  T decode(Object? value) => _decode(value);
-
-  /// Localized title; unlike optional metadata it cannot be explicitly cleared.
+  /// Localized title, which cannot be explicitly cleared.
   static final title = LibraryField<LocalizedText>._(
     'title',
     (v) => v.preview.title,
-    _textJson,
-    _text,
     canClear: false,
   );
 
-  /// Ordered flat alternative names retain empty-replacement distinctions.
+  /// Ordered alternative names.
   static final alternativeTitles = LibraryField<List<String>>._(
     'alternativeTitles',
     (v) => v.altNames,
-    (v) => v,
-    (v) => List<String>.unmodifiable(v! as List),
   );
 
   /// Localized description.
-  static final description = LibraryField<LocalizedText>._(
-    'description',
-    (v) => v.description,
-    _textJson,
-    _text,
-  );
+  static final description = LibraryField<LocalizedText>._('description', (v) => v.description);
 
-  /// Effective cover provenance; inherit retains both source URLs.
+  /// Effective cover provenance.
   static final cover = LibraryField<LibraryCover>._(
     'cover',
     (v) => v.preview.cover == null ? null : SourceLibraryCover(v.preview.cover!),
-    (v) => v.toJson(),
-    LibraryCover.fromJson,
   );
 
   /// Ordered authors.
-  static final authors = LibraryField<List<String>>._(
-    'authors',
-    (v) => v.authors,
-    (v) => v,
-    (v) => List<String>.unmodifiable(v! as List),
-  );
+  static final authors = LibraryField<List<String>>._('authors', (v) => v.authors);
 
   /// Ordered localized genres.
-  static final genres = LibraryField<List<LocalizedText>>._(
-    'genres',
-    (v) => v.genres,
-    (v) => v.map(_textJson).toList(),
-    (v) => List<LocalizedText>.unmodifiable((v! as List).map(_text)),
-  );
+  static final genres = LibraryField<List<LocalizedText>>._('genres', (v) => v.genres);
 
   /// Ordered localized categories.
-  static final categories = LibraryField<List<LocalizedText>>._(
-    'categories',
-    (v) => v.categories,
-    (v) => v.map(_textJson).toList(),
-    (v) => List<LocalizedText>.unmodifiable((v! as List).map(_text)),
-  );
+  static final categories = LibraryField<List<LocalizedText>>._('categories', (v) => v.categories);
 
   /// Localized type.
-  static final type = LibraryField<LocalizedText>._('type', (v) => v.type, _textJson, _text);
+  static final type = LibraryField<LocalizedText>._('type', (v) => v.type);
 
   /// Localized publication status.
   static final publicationStatus = LibraryField<LocalizedText>._(
     'publicationStatus',
     (v) => v.preview.status,
-    _textJson,
-    _text,
   );
 
-  /// Publication start, normalized to UTC.
-  static final publicationStart = LibraryField<DateTime>._(
-    'publicationStart',
-    (v) => v.releasedAt,
-    (v) => v.toUtc().toIso8601String(),
-    (v) => DateTime.parse(v! as String).toUtc(),
-  );
+  /// Publication start.
+  static final publicationStart = LibraryField<DateTime>._('publicationStart', (v) => v.releasedAt);
 
-  /// Publication end, normalized to UTC.
-  static final publicationEnd = LibraryField<DateTime>._(
-    'publicationEnd',
-    (v) => v.endedAt,
-    (v) => v.toUtc().toIso8601String(),
-    (v) => DateTime.parse(v! as String).toUtc(),
-  );
+  /// Publication end.
+  static final publicationEnd = LibraryField<DateTime>._('publicationEnd', (v) => v.endedAt);
 
-  /// Chapter count, independent of the string manual checkpoint.
-  static final chapterCount = LibraryField<int>._(
-    'chapterCount',
-    (v) => v.chapters,
-    (v) => v,
-    (v) => v! as int,
-  );
+  /// Chapter count.
+  static final chapterCount = LibraryField<int>._('chapterCount', (v) => v.chapters);
 
-  /// Volume count, independent of the string manual checkpoint.
-  static final volumeCount = LibraryField<int>._(
-    'volumeCount',
-    (v) => v.volumes,
-    (v) => v,
-    (v) => v! as int,
-  );
+  /// Volume count.
+  static final volumeCount = LibraryField<int>._('volumeCount', (v) => v.volumes);
 
   /// Complete editable whitelist, shared by persistence and projections.
   static final List<LibraryField<Object>> values = List.unmodifiable([
@@ -698,22 +619,20 @@ final class LibrarySnapshot {
 
 /// Effective metadata with access to each original and tri-state user value.
 final class LibraryMetadata {
-  /// Owns serialized overrides so consumer mutation cannot change a projection.
-  LibraryMetadata(this.snapshot, Map<String, String> overrides)
+  /// Owns typed overrides so consumer mutation cannot change a projection.
+  LibraryMetadata(this.snapshot, Map<LibraryField<Object>, LibraryOverride<Object>> overrides)
     : _overrides = Map.unmodifiable(overrides);
 
   /// Original source data remains available for future comparison UI.
   final LibrarySnapshot snapshot;
-  final Map<String, String> _overrides;
+  final Map<LibraryField<Object>, LibraryOverride<Object>> _overrides;
 
-  /// Returns inherit, clear or an immutable decoded replacement.
+  /// Returns the typed inherit, clear or replacement intent.
   LibraryOverride<T> override<T>(LibraryField<T> field) {
-    final encoded = _overrides[field.key];
-    if (encoded == null) return const LibraryOverride.inherit();
-    final value = jsonDecode(encoded);
-    return value == null
-        ? const LibraryOverride.clear()
-        : LibraryOverride.replace(field.decode(value));
+    final edit = _overrides[field];
+    if (edit == null || edit.isInherited) return const LibraryOverride.inherit();
+    final value = edit.value;
+    return value == null ? const LibraryOverride.clear() : LibraryOverride.replace(value as T);
   }
 
   /// Applies a single field's user intent to the latest snapshot.

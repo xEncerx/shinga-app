@@ -45,7 +45,7 @@ class TitleCard extends StatelessWidget {
       child: Stack(
         children: [
           // ======== Bookmark highlight =========
-          if (bookmarkColor != null) _buildBookmarkHighlight(bookmarkColor!),
+          if (bookmarkColor != null) _BookmarkHighlight(color: bookmarkColor!),
           // ========= Main content card =========
           Card(
             margin: const EdgeInsets.all(AppSpacing.xs),
@@ -99,14 +99,20 @@ class TitleCard extends StatelessWidget {
       ),
     );
   }
+}
 
-  /// Builds the gradient bookmark highlight shown at the bottom of the card.
-  Widget _buildBookmarkHighlight(Color highlightColor) {
+class _BookmarkHighlight extends StatelessWidget {
+  const _BookmarkHighlight({required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
     return Align(
       alignment: Alignment.bottomCenter,
       child: SizedBox(
         width: double.infinity,
-        height: defaultHeight / 1.5,
+        height: TitleCard.defaultHeight / 1.5,
         child: DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: const BorderRadius.only(
@@ -117,10 +123,10 @@ class TitleCard extends StatelessWidget {
               begin: Alignment.bottomCenter,
               end: Alignment.topCenter,
               colors: [
-                highlightColor.withValues(alpha: 0.8),
-                highlightColor.withValues(alpha: 0.5),
-                highlightColor.withValues(alpha: 0.2),
-                highlightColor.withValues(alpha: 0),
+                color.withValues(alpha: 0.8),
+                color.withValues(alpha: 0.5),
+                color.withValues(alpha: 0.2),
+                color.withValues(alpha: 0),
               ],
             ),
           ),

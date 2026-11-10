@@ -1,45 +1,34 @@
-import 'package:meta/meta.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
-import 'package:shinga/domain/failures/app_failure.dart';
+import 'package:shinga/core/failures/app_failure.dart';
 
 part 'source_errors.dart';
+part 'source_models.freezed.dart';
 
 /// A source installation identity; reinstalling the same plugin yields a new one.
-@immutable
-final class SourceReference {
+@freezed
+abstract class SourceReference with _$SourceReference {
   /// Captures host identity rather than treating a manifest ID as an installation.
-  const SourceReference({required this.pluginId, required this.installationId});
+  const factory SourceReference({
+    /// Globally unique manifest identity.
+    required String pluginId,
 
-  /// Globally unique manifest identity.
-  final String pluginId;
-
-  /// Host-owned concrete installation identity.
-  final String installationId;
-  @override
-  bool operator ==(Object other) =>
-      other is SourceReference &&
-      other.pluginId == pluginId &&
-      other.installationId == installationId;
-  @override
-  int get hashCode => Object.hash(pluginId, installationId);
+    /// Host-owned concrete installation identity.
+    required String installationId,
+  }) = _SourceReference;
 }
 
 /// A title identity always scoped to its originating source installation.
-@immutable
-final class SourceTitleReference {
+@freezed
+abstract class SourceTitleReference with _$SourceTitleReference {
   /// Prevents accidental cross-source title deduplication.
-  const SourceTitleReference(this.source, this.titleId);
+  const factory SourceTitleReference(
+    /// Owning source identity.
+    SourceReference source,
 
-  /// Owning source identity.
-  final SourceReference source;
-
-  /// Source-local title identity.
-  final String titleId;
-  @override
-  bool operator ==(Object other) =>
-      other is SourceTitleReference && other.source == source && other.titleId == titleId;
-  @override
-  int get hashCode => Object.hash(source, titleId);
+    /// Source-local title identity.
+    String titleId,
+  ) = _SourceTitleReference;
 }
 
 /// Attribution captured by the runtime after scheduler admission.
@@ -109,38 +98,35 @@ final class SourceUnsupported<T> extends SourceResult<T> {
 }
 
 /// Remote cover metadata, independent of interpreted SDK DTOs.
-final class CatalogCover {
+@freezed
+abstract class CatalogCover with _$CatalogCover {
   /// Keeps source-provided URLs without initiating image requests.
-  const CatalogCover({this.originalUrl, this.thumbnailUrl});
+  const factory CatalogCover({
+    /// Full-resolution remote image.
+    Uri? originalUrl,
 
-  /// Full-resolution remote image.
-  final Uri? originalUrl;
-
-  /// Reduced-resolution remote image.
-  final Uri? thumbnailUrl;
+    /// Reduced-resolution remote image.
+    Uri? thumbnailUrl,
+  }) = _CatalogCover;
 }
 
 /// Compact source metadata carrying its source-scoped identity.
-final class CatalogTitlePreview {
+@freezed
+abstract class CatalogTitlePreview with _$CatalogTitlePreview {
   /// Captures source-owned metadata without library state.
-  const CatalogTitlePreview({
-    required this.reference,
-    required this.title,
-    this.cover,
-    this.status,
-  });
+  const factory CatalogTitlePreview({
+    /// Source-scoped stable identity.
+    required SourceTitleReference reference,
 
-  /// Source-scoped stable identity.
-  final SourceTitleReference reference;
+    /// Localized display title.
+    required LocalizedText title,
 
-  /// Localized display title.
-  final LocalizedText title;
+    /// Optional remote cover.
+    CatalogCover? cover,
 
-  /// Optional remote cover.
-  final CatalogCover? cover;
-
-  /// Optional source-owned publication status.
-  final LocalizedText? status;
+    /// Optional source-owned publication status.
+    LocalizedText? status,
+  }) = _CatalogTitlePreview;
 }
 
 /// Complete source metadata, deliberately excluding user library state.
@@ -369,15 +355,16 @@ final class CatalogRangeValue extends CatalogSearchValue {
 }
 
 /// An explicit local sort selection.
-final class CatalogSortSelection {
+@freezed
+abstract class CatalogSortSelection with _$CatalogSortSelection {
   /// Requires a direction instead of inferring a default.
-  const CatalogSortSelection(this.id, this.direction);
+  const factory CatalogSortSelection(
+    /// Source-local sort identity.
+    String id,
 
-  /// Source-local sort identity.
-  final String id;
-
-  /// Selected direction.
-  final CatalogSortDirection direction;
+    /// Selected direction.
+    CatalogSortDirection direction,
+  ) = _CatalogSortSelection;
 }
 
 /// Fixed local search inputs; pagination authority is intentionally absent.
@@ -418,15 +405,16 @@ enum CatalogSearchFieldKind {
 }
 
 /// A field-local option with a source-owned label.
-final class CatalogChoiceOption {
+@freezed
+abstract class CatalogChoiceOption with _$CatalogChoiceOption {
   /// Keeps option identity independent of its display label.
-  const CatalogChoiceOption(this.id, this.label);
+  const factory CatalogChoiceOption(
+    /// Local option identity.
+    String id,
 
-  /// Local option identity.
-  final String id;
-
-  /// Localized source label.
-  final LocalizedText label;
+    /// Localized source label.
+    LocalizedText label,
+  ) = _CatalogChoiceOption;
 }
 
 /// Immutable form metadata; the profile adapter owns schema validation rules.
@@ -534,4 +522,50 @@ final class CatalogSearchSchema {
 
   /// Explicit source-local sort declarations.
   final List<CatalogSortDefinition> sorts;
+}
+
+/// Current state of one source load, including unavailable sources and failures.
+final class SourceLoadState<T> {
+  /// Retains source identity while individual operations settle incrementally.
+  const SourceLoadState({required this.source, required this.loading, this.result});
+
+  /// Concrete source installation.
+  final SourceReference source;
+
+  /// Whether this source still has unfinished work.
+  final bool loading;
+
+  /// Last explicit outcome, absent only before its first completion.
+  final SourceResult<T>? result;
+}
+
+/// One source's accumulated search flow; continuation authority remains private.
+final class SourceSearchState {
+  /// Owns accumulated items without discarding earlier pages on failure.
+  SourceSearchState({
+    required this.source,
+    required List<CatalogTitlePreview> items,
+    required this.loading,
+    required this.hasMore,
+    this.failure,
+    this.environment,
+  }) : items = List.unmodifiable(items);
+
+  /// Concrete source installation.
+  final SourceReference source;
+
+  /// Successful items from this flow in source page order.
+  final List<CatalogTitlePreview> items;
+
+  /// Whether one page is currently pending.
+  final bool loading;
+
+  /// Whether the flow has an initial or continuation page to request.
+  final bool hasMore;
+
+  /// Last failed request; successful siblings and pages remain available.
+  final SourceFailure<void>? failure;
+
+  /// Actual attribution of the last successful page.
+  final SourceEnvironment? environment;
 }

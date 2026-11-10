@@ -1,5 +1,5 @@
-import 'package:shinga/domain/domain.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/features/settings/domain/domain.dart';
+import 'package:shinga/i18n/translations.g.dart';
 
 /// Extension on [AppLanguage] to resolve its localized string representation.
 extension AppLanguageI18n on AppLanguage {

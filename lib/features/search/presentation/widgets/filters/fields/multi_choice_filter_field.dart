@@ -3,7 +3,7 @@ import 'package:shinga/features/plugins/plugins.dart';
 import 'package:shinga/features/search/presentation/widgets/filters/fields/choice_filter_chips.dart';
 import 'package:shinga/features/search/presentation/widgets/filters/fields/search_match_mode_field.dart';
 import 'package:shinga/i18n/i18n.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Keeps large or exclusion-capable selections outside the main filter layout.
@@ -66,12 +66,12 @@ class _MultiChoiceFilterFieldState extends State<MultiChoiceFilterField> {
         builder: (_) => SaSearchableIntentDialog<CatalogChoiceOption>(
           items: field.options,
           itemIdBuilder: (option) => option.id,
-          itemLabelBuilder: (option) => option.label.resolveLocale(),
+          itemLabelBuilder: (option) => option.label.resolveLocale(t),
           initialSelection: {
             for (final id in _value?.included ?? const <String>[]) id: SaSelectionIntent.include,
             for (final id in _value?.excluded ?? const <String>[]) id: SaSelectionIntent.exclude,
           },
-          title: field.label.resolveLocale(),
+          title: field.label.resolveLocale(t),
           searchHint: t.search.filters.searchOptions,
           applyText: t.common.apply,
           resetText: t.common.reset,
@@ -100,12 +100,12 @@ class _MultiChoiceFilterFieldState extends State<MultiChoiceFilterField> {
         builder: (_) => SaSearchableMultiSelectDialog<CatalogChoiceOption>(
           items: field.options,
           itemIdBuilder: (option) => option.id,
-          itemLabelBuilder: (option) => option.label.resolveLocale(),
+          itemLabelBuilder: (option) => option.label.resolveLocale(t),
           initialSelectedItems: [
             for (final option in field.options)
               if (_value?.included.contains(option.id) ?? false) option,
           ],
-          title: field.label.resolveLocale(),
+          title: field.label.resolveLocale(t),
           searchHint: t.search.filters.searchOptions,
           applyText: t.common.apply,
           resetText: t.common.reset,
@@ -121,8 +121,8 @@ class _MultiChoiceFilterFieldState extends State<MultiChoiceFilterField> {
   @override
   Widget build(BuildContext context) {
     final field = widget.field;
-    final label = field.label.resolveLocale();
-    final t = Translations.of(context).search.filters;
+    final t = Translations.of(context);
+    final label = field.label.resolveLocale(t);
     if (!field.allowExclusion && field.options.length <= _inlineOptionLimit) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -152,8 +152,8 @@ class _MultiChoiceFilterFieldState extends State<MultiChoiceFilterField> {
       title: SaText(label, style: AppTextStyle.bodyBold),
       subtitle: SaText(
         excluded == 0
-            ? t.selected(count: included)
-            : t.selectionSummary(included: included, excluded: excluded),
+            ? t.search.filters.selected(count: included)
+            : t.search.filters.selectionSummary(included: included, excluded: excluded),
         style: AppTextStyle.body,
       ),
       trailing: const SaIcon(icon: SaIconSource.material(Icons.chevron_right)),

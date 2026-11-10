@@ -1,53 +1,7 @@
 part of 'plugin_application.dart';
 
-/// Current state of one source load, including unavailable sources and failures.
-final class SourceLoadState<T> {
-  /// Retains source identity while individual operations settle incrementally.
-  const SourceLoadState({required this.source, required this.loading, this.result});
-
-  /// Concrete source installation.
-  final SourceReference source;
-
-  /// Whether this source still has unfinished work.
-  final bool loading;
-
-  /// Last explicit outcome, absent only before its first completion.
-  final SourceResult<T>? result;
-}
-
-/// One source's accumulated search flow; continuation authority remains private.
-final class SourceSearchState {
-  /// Owns accumulated items without discarding earlier pages on failure.
-  SourceSearchState({
-    required this.source,
-    required List<CatalogTitlePreview> items,
-    required this.loading,
-    required this.hasMore,
-    this.failure,
-    this.environment,
-  }) : items = List.unmodifiable(items);
-
-  /// Concrete source installation.
-  final SourceReference source;
-
-  /// Successful items from this flow in source page order.
-  final List<CatalogTitlePreview> items;
-
-  /// Whether one page is currently pending.
-  final bool loading;
-
-  /// Whether the flow has an initial or continuation page to request.
-  final bool hasMore;
-
-  /// Last failed request; successful siblings and pages remain available.
-  final SourceFailure<void>? failure;
-
-  /// Actual attribution of the last successful page.
-  final SourceEnvironment? environment;
-}
-
 /// Typed source-domain facade over the one production execution composition.
-final class SourceCatalog {
+final class SourceCatalog implements SourceCatalogApi {
   SourceCatalog._(this._app);
 
   final PluginApplication _app;
@@ -58,6 +12,7 @@ final class SourceCatalog {
   bool _closed = false;
 
   /// Loads source-local home with its section order/layout and optional outcome.
+  @override
   Future<SourceResult<CatalogHome>> getHome(
     SourceReference source, {
     PluginCancellationToken? cancellation,
@@ -70,6 +25,7 @@ final class SourceCatalog {
   );
 
   /// Reuses declarations for the same installation, artifact, settings and locale.
+  @override
   Future<SourceResult<CatalogSearchSchema>> getSearchSchema(
     SourceReference source, {
     PluginCancellationToken? cancellation,
@@ -86,6 +42,7 @@ final class SourceCatalog {
   }
 
   /// Resolves complete source-owned details without touching the legacy backend.
+  @override
   Future<SourceResult<CatalogTitleDetails>> getTitle(
     SourceTitleReference title, {
     PluginCancellationToken? cancellation,
@@ -98,6 +55,7 @@ final class SourceCatalog {
   );
 
   /// Resolves the optional initial reader URL without implementing reader UI.
+  @override
   Future<SourceResult<Uri>> getInitialReadUrl(
     SourceTitleReference title, {
     PluginCancellationToken? cancellation,
@@ -113,6 +71,7 @@ final class SourceCatalog {
   ///
   /// Unavailable reasons remain visible. Custom sections are filtered only here,
   /// never from source-local home; cancelling the subscription cancels work.
+  @override
   Stream<List<SourceLoadState<CatalogHome>>> watchGlobalHome() => Stream.multi((events) {
     if (_closed || _app._closed) {
       events.closeSync();
@@ -158,21 +117,34 @@ final class SourceCatalog {
     ).then<void>((_) {});
     _homeWork.add(work);
     unawaited(
-      work.whenComplete(() {
-        _homeWork.remove(work);
-        _homeLoads.remove(cancellation);
-        if (!cancelled) events.closeSync();
-      }),
+      work.then(
+        (_) {
+          _homeWork.remove(work);
+          _homeLoads.remove(cancellation);
+          if (!cancelled) events.closeSync();
+        },
+        onError: (Object error, StackTrace stack) {
+          _homeWork.remove(work);
+          _homeLoads.remove(cancellation);
+          if (!cancelled) {
+            events
+              ..addErrorSync(error, stack)
+              ..closeSync();
+          }
+        },
+      ),
     );
-    events.onCancel = () {
+    events.onCancel = () async {
       cancelled = true;
       cancellation.cancel();
+      await work;
     };
   });
 
   /// Opens a fixed query-only global flow; no local fields, sorts or defaults apply.
   ///
   /// Throws [SearchInputInvalid] before opening a flow for invalid caller input.
+  @override
   SourceSearchSession openGlobalSearch(String query) {
     _requireOpen();
     final input = CatalogSearchInput(query: query);
@@ -187,6 +159,7 @@ final class SourceCatalog {
   /// Opens one fixed typed local flow; changing any inputs requires a new session.
   ///
   /// Throws [SearchInputInvalid] before acquiring a source schema for invalid input.
+  @override
   SourceSearchSession openLocalSearch(SourceReference source, CatalogSearchInput input) {
     _requireOpen();
     _SourceProfileAdapter.requireInput(input);
@@ -194,6 +167,7 @@ final class SourceCatalog {
   }
 
   /// Creates a caller-owned query boundary that closes the previous flow on replace.
+  @override
   SourceSearchController createSearchController() {
     _requireOpen();
     return SourceSearchController._(this);
@@ -229,7 +203,7 @@ final class SourceCatalog {
     SourceFailureReason? Function(PluginHostSnapshot)? validate,
   }) async {
     if (_closed || _app._closed) return const SourceFailure(SourceClosed());
-    final entry = _app.manager._installed[source.pluginId];
+    final entry = _app._manager._installed[source.pluginId];
     if (entry == null || entry.record.installationId != source.installationId) {
       return const SourceFailure(SourceStaleInstallation());
     }
@@ -280,7 +254,7 @@ final class SourceCatalog {
   ) async {
     if (_closed || _app._closed) return const SourceFailure(SourceClosed());
     if (cancellation?.isCancelled ?? false) return const SourceFailure(SourceCancelled());
-    final entry = _app.manager._installed[source.pluginId];
+    final entry = _app._manager._installed[source.pluginId];
     if (entry == null || entry.record.installationId != source.installationId) {
       return const SourceFailure(SourceStaleInstallation());
     }
@@ -338,7 +312,7 @@ final class SourceCatalog {
         validate: !local
             ? null
             : (snapshot) {
-                final entry = _app.manager._installed[source.pluginId];
+                final entry = _app._manager._installed[source.pluginId];
                 final environment = SourceEnvironment(
                   source: source,
                   digest: entry!.record.digest,
@@ -383,14 +357,19 @@ final class SourceCatalog {
     for (final scope in _homeLoads.toList()) {
       scope.cancel();
     }
-    await Future.wait(_sessions.toList().map((session) => session.close()));
-    await Future.wait(_homeWork);
-    _schemas.clear();
+    try {
+      await Future.wait([
+        ..._sessions.toList().map((session) => session.close()),
+        ..._homeWork,
+      ]);
+    } finally {
+      _schemas.clear();
+    }
   }
 }
 
 /// Owns continuations, cancellation and at-most-one pagination call per source.
-final class SourceSearchSession {
+final class SourceSearchSession implements SourceSearchFlow {
   SourceSearchSession._(this._catalog, List<SourceReference> sources, this.input, this._local)
     : _flows = {for (final source in sources) source: _SearchFlow(source)};
 
@@ -402,21 +381,32 @@ final class SourceSearchSession {
   Future<void>? _closure;
 
   /// Immutable query/selections/sort fixed for the lifetime of this flow.
+  @override
   final CatalogSearchInput input;
 
   /// Current per-source states, including unavailable reasons.
+  @override
   List<SourceSearchState> get states => List.unmodifiable(_flows.values.map((flow) => flow.state));
 
   /// Emits the current flow snapshot and incremental source page transitions.
+  @override
   Stream<List<SourceSearchState>> watch() => Stream.multi((events) {
-    final subscription = _changes.stream.listen(events.addSync, onDone: events.closeSync);
+    final subscription = _changes.stream.listen(
+      events.addSync,
+      onError: events.addErrorSync,
+      onDone: events.closeSync,
+    );
     events
       ..addSync(states)
       ..onCancel = subscription.cancel;
   });
   void _start() {
     for (final source in _flows.keys) {
-      unawaited(loadMore(source));
+      unawaited(
+        loadMore(source).catchError((Object error, StackTrace stack) {
+          if (!_closed) _changes.addError(error, stack);
+        }),
+      );
     }
   }
 
@@ -440,6 +430,7 @@ final class SourceSearchSession {
   }
 
   /// Requests at most one next page for the named source; siblings are untouched.
+  @override
   Future<void> loadMore(SourceReference source) {
     if (_closed) return Future.error(const SourceClosed());
     final flow = _flows[source];
@@ -474,16 +465,19 @@ final class SourceSearchSession {
           case SourceUnsupported<_SearchPage>():
             flow.failure = const SourceFailure(SearchUnsupported());
         }
+      } on Object catch (error, stack) {
+        completion.completeError(error, stack);
       } finally {
         flow.pending = null;
         _emit();
-        completion.complete();
+        if (!completion.isCompleted) completion.complete();
       }
     }());
     return completion.future;
   }
 
   /// Cancels queued/active calls, drains them and prevents late event delivery.
+  @override
   Future<void> close() => _closure ??= _close();
 
   Future<void> _close() async {
@@ -491,17 +485,20 @@ final class SourceSearchSession {
     for (final flow in _flows.values) {
       flow.cancellation.cancel();
     }
-    await Future.wait(_flows.values.map((flow) => flow.pending).whereType<Future<void>>());
-    for (final flow in _flows.values) {
-      flow.continuation = null;
+    try {
+      await Future.wait(_flows.values.map((flow) => flow.pending).whereType<Future<void>>());
+    } finally {
+      for (final flow in _flows.values) {
+        flow.continuation = null;
+      }
+      _catalog._sessions.remove(this);
+      await _changes.close();
     }
-    _catalog._sessions.remove(this);
-    unawaited(_changes.close());
   }
 }
 
 /// A caller-owned input replacement boundary, independent of other consumers.
-final class SourceSearchController {
+final class SourceSearchController implements SourceSearchReplacement {
   SourceSearchController._(this._catalog);
 
   final SourceCatalog _catalog;
@@ -510,16 +507,19 @@ final class SourceSearchController {
   bool _closed = false;
 
   /// Closes the previous query before starting a new global session.
+  @override
   Future<SourceSearchSession> replaceGlobal(String query) =>
       _replace(() => _catalog.openGlobalSearch(query));
 
   /// Closes the previous inputs before starting a new local session.
+  @override
   Future<SourceSearchSession> replaceLocal(SourceReference source, CatalogSearchInput input) =>
       _replace(() => _catalog.openLocalSearch(source, input));
   Future<SourceSearchSession> _replace(SourceSearchSession Function() create) {
     final result = _tail.then((_) async {
       if (_closed) throw const SourceClosed();
       await _current?.close();
+      if (_closed) throw const SourceClosed();
       return _current = create();
     });
     _tail = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
@@ -527,6 +527,7 @@ final class SourceSearchController {
   }
 
   /// Prevents replacement and releases the current flow.
+  @override
   Future<void> close() async {
     _closed = true;
     await _tail;

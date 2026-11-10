@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/features/plugins/plugins.dart';
 import 'package:shinga/i18n/i18n.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Preserves false separately from an unset boolean filter.
@@ -37,7 +37,10 @@ class _BooleanFilterFieldState extends State<BooleanFilterField> {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: AppSpacing.s,
       children: [
-        SaText(widget.field.label.resolveLocale(), style: AppTextStyle.bodyBold),
+        SaText(
+          widget.field.label.resolveLocale(t),
+          style: AppTextStyle.bodyBold,
+        ),
         SaOptionalBooleanSelector(
           value: _value,
           unsetLabel: t.search.filters.unset,

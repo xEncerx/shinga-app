@@ -2,17 +2,87 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/core/core.dart';
-import 'package:shinga/domain/domain.dart';
-import 'package:shinga/features/features.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/features/settings/settings.dart';
+import 'package:shinga/features/title_detail/presentation/state/title_detail_controller.dart';
+import 'package:shinga/features/title_detail/presentation/widgets/title_detail_edit_dialog.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 import 'package:url_launcher/url_launcher.dart';
+
+/// Retains reading navigation across adaptive layout replacement.
+class TitleDetailReadingScope extends StatefulWidget {
+  /// Wraps both layout variants in the reading interaction's lifetime.
+  const TitleDetailReadingScope({required this.child, super.key});
+
+  /// Adaptive content that can initiate reading.
+  final Widget child;
+
+  /// Starts at most one reading interaction for this detail page.
+  static Future<void> open(BuildContext context, String title) =>
+      context.findAncestorStateOfType<_TitleDetailReadingScopeState>()!.open(title);
+
+  @override
+  State<TitleDetailReadingScope> createState() => _TitleDetailReadingScopeState();
+}
+
+class _TitleDetailReadingScopeState extends State<TitleDetailReadingScope> {
+  bool _reading = false;
+
+  Future<void> open(String title) async {
+    if (_reading) return;
+    _reading = true;
+    final owner = context.read<TitleDetailCubit>();
+    final membershipId = owner.state.data?.entry?.id;
+    final route = ModalRoute.of(context);
+    try {
+      final initialUrl = await owner.resolveReadUrl(title);
+      if (initialUrl == null || !mounted || route?.isCurrent != true) return;
+      final mode = context.read<AppSettingsCubit>().state.settings.readMode;
+      if (mode == TitleReadMode.externalBrowser) {
+        await launchUrl(Uri.parse(initialUrl), mode: LaunchMode.externalApplication);
+        return;
+      }
+      final newUrl = await context.router.push<String>(WebviewReaderRoute(initialUrl: initialUrl));
+      if (!mounted ||
+          route?.isCurrent != true ||
+          newUrl == null ||
+          newUrl.isEmpty ||
+          newUrl == initialUrl) {
+        return;
+      }
+      final id = owner.state.data?.entry?.id;
+      if (id == null || id != membershipId) return;
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => TitleDetailEditDialog(
+          kind: TitleDetailEditKind.returnedUrl,
+          value: newUrl,
+          onSave: (value, _) => owner.readUrl(id, value.isEmpty ? null : value),
+        ),
+      );
+    } on Object catch (error, stackTrace) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stackTrace,
+          library: 'title detail reading',
+        ),
+      );
+    } finally {
+      _reading = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
 
 /// Opens the configured reader and edits saved reading checkpoints.
 class TitleDetailReadButton extends StatefulWidget {
   /// Creates reading controls with optional saved-membership editing.
   const TitleDetailReadButton({
-    required this.resolveReadUrl,
+    required this.title,
     super.key,
     this.savedUrl,
     this.onUrlChanged,
@@ -21,8 +91,8 @@ class TitleDetailReadButton extends StatefulWidget {
     this.volume = '',
   });
 
-  /// Resolves the URL to open for reading.
-  final Future<String> Function() resolveReadUrl;
+  /// Resolved search title.
+  final String title;
 
   /// Saved reading URL, when available.
   final String? savedUrl;
@@ -58,7 +128,7 @@ class _TitleDetailReadButtonState extends State<TitleDetailReadButton> {
                 width: double.infinity,
                 label: SaText(t.titleDetail.readButton.readTitle),
                 icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.bookOpen02)),
-                onPressed: _openReader,
+                onPressed: () => TitleDetailReadingScope.open(context, widget.title),
                 onLongPress: widget.onUrlChanged == null ? null : _openEditLinkDialog,
               ),
             ),
@@ -96,20 +166,6 @@ class _TitleDetailReadButtonState extends State<TitleDetailReadButton> {
     );
   }
 
-  Future<void> _openReader() async {
-    final initialUrl = await widget.resolveReadUrl();
-    if (!mounted) return;
-    final mode = context.read<AppSettingsCubit>().state.settings.readMode;
-    await switch (mode) {
-      TitleReadMode.externalBrowser => _openExternalBrowser(initialUrl),
-      TitleReadMode.webView => _openWebView(initialUrl),
-    };
-  }
-
-  Future<void> _openExternalBrowser(String initialUrl) async {
-    await launchUrl(Uri.parse(initialUrl), mode: LaunchMode.externalApplication);
-  }
-
   Future<void> _saveUrl(String value, String _) async {
     final save = widget.onUrlChanged;
     if (save == null) throw StateError('Title is no longer saved');
@@ -120,26 +176,6 @@ class _TitleDetailReadButtonState extends State<TitleDetailReadButton> {
     final save = widget.onCheckpointSave;
     if (save == null) throw StateError('Title is no longer saved');
     await save(chapter, volume);
-  }
-
-  Future<void> _openWebView(String initialUrl) async {
-    final newUrl = await context.router.push<String>(WebviewReaderRoute(initialUrl: initialUrl));
-    if (!mounted ||
-        widget.onUrlChanged == null ||
-        newUrl == null ||
-        newUrl.isEmpty ||
-        newUrl == initialUrl) {
-      return;
-    }
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => TitleDetailEditDialog(
-        kind: TitleDetailEditKind.returnedUrl,
-        value: newUrl,
-        onSave: _saveUrl,
-      ),
-    );
   }
 
   Future<void> _openEditLinkDialog() => showDialog<void>(

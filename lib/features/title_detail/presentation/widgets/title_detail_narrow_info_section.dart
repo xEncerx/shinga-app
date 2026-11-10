@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:plugin_protocol/plugin_values.dart' show LocalizedText;
 import 'package:shinga/i18n/extensions/locale_extensions.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// A widget that displays detailed information about a title.
@@ -58,14 +58,14 @@ class TitleDetailNarrowInfoSection extends StatelessWidget {
       children: [
         if (type != null)
           SaText(
-            type!.resolveLocale(),
+            type!.resolveLocale(t),
             style: AppTextStyle.title.copyWith(
               color: context.appColors.lightGreen,
             ),
           ),
         if (status != null)
           SaText(
-            status!.resolveLocale(),
+            status!.resolveLocale(t),
             style: AppTextStyle.title,
           ),
         if (chapters != null ||

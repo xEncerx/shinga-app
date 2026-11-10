@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:plugin_host_persistence/plugin_host_persistence.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:shinga/features/plugins/presentation/widgets/plugin_settings/plugin_setting_field.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Owns one manifest-only draft while keeping secret plaintext out of BLoC state.
@@ -57,14 +57,8 @@ final class _PluginSettingsFormState extends State<PluginSettingsForm> {
     }
   }
 
-  // Mirrors the host's effective reset policy; no setting values are persisted here.
   Object? _defaultValue(PluginSettingDefinition definition) =>
-      definition.declaredDefault ??
-      switch (definition) {
-        SelectPluginSettingDefinition(:final options) => options.first.value,
-        MultiSelectPluginSettingDefinition() => const <String>[],
-        _ => null,
-      };
+      PluginSettingsView.resetValue(definition);
 
   void _change(PluginSettingDefinition definition, Object value) => setState(() {
     final id = definition.id;

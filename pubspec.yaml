@@ -51,6 +51,7 @@ dependencies:
     path: packages/shinga_plugin_sdk
   slang: ^4.19.2
   slang_flutter: ^4.19.0
+  sqlite3: ^3.7.1
   stream_transform: ^2.1.2
   system_proxy_reader:
     path: packages/system_proxy_reader

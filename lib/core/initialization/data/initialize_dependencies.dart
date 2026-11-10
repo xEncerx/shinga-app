@@ -3,21 +3,27 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:http_cache_drift_store/http_cache_drift_store.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:plugin_host_network/plugin_host_network.dart';
 import 'package:plugin_host_persistence/plugin_host_persistence.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:shinga/core/core.dart';
-import 'package:shinga/data/data.dart';
-import 'package:shinga/features/features.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/core/storage/app_database.dart';
+import 'package:shinga/core/storage/storage_exception.dart';
+import 'package:shinga/features/library/data/library_image_files.dart';
+import 'package:shinga/features/library/data/library_sources.dart';
+import 'package:shinga/features/library/data/repositories/library_repository_impl.dart';
+import 'package:shinga/features/plugins/data/plugin_application.dart';
+import 'package:shinga/features/search/data/search_history_repository_impl.dart';
+import 'package:shinga/features/settings/data/ad_blocker_observer.dart';
+import 'package:shinga/features/settings/data/ad_blocker_service.dart';
+import 'package:shinga/features/settings/data/localization_service.dart';
+import 'package:shinga/features/settings/data/repositories/app_settings_repository_impl.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:system_proxy_reader/system_proxy_reader.dart';
 import 'package:talker/talker.dart';
 import 'package:talker_bloc_logger/talker_bloc_logger.dart';
-import 'package:talker_dio_logger/talker_dio_logger.dart';
 import 'package:webview_guardian/webview_guardian.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -36,16 +42,21 @@ Future<Dependencies> $initializeDependencies({
       onProgress?.call(percent, step.key);
       await step.value(deps);
     }
+    return deps.freeze();
   } on Object catch (error, stackTrace) {
     try {
       await deps.dispose();
-    } on Object {
-      // Preserve the initialization failure; cleanup errors are secondary.
+    } on Object catch (cleanupError, cleanupStack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: cleanupError,
+          stack: cleanupStack,
+          context: ErrorDescription('while cleaning up failed initialization'),
+        ),
+      );
     }
     Error.throwWithStackTrace(error, stackTrace);
   }
-
-  return deps.freeze();
 }
 
 final Map<String, FutureOr<void> Function($MutableDependencies deps)> _initializationSteps = {
@@ -65,6 +76,7 @@ final Map<String, FutureOr<void> Function($MutableDependencies deps)> _initializ
   },
   'Initialize logger': (deps) {
     final talker = Talker();
+    final previousObserver = Bloc.observer;
     Bloc.observer = TalkerBlocObserver(
       talker: talker,
       settings: const TalkerBlocLoggerSettings(
@@ -72,14 +84,12 @@ final Map<String, FutureOr<void> Function($MutableDependencies deps)> _initializ
         printStateFullData: false,
       ),
     );
-    deps.context['dio_observer'] = TalkerDioLogger(
-      talker: talker,
-      settings: const TalkerDioLoggerSettings(
-        printResponseData: false,
-        printResponseTime: true,
-      ),
-    );
-    deps.logger = talker;
+    final installedObserver = Bloc.observer;
+    deps
+      ..addDisposer(() {
+        if (identical(Bloc.observer, installedObserver)) Bloc.observer = previousObserver;
+      })
+      ..logger = talker;
   },
 
   'Setup system proxy': (deps) async {
@@ -92,7 +102,12 @@ final Map<String, FutureOr<void> Function($MutableDependencies deps)> _initializ
       }
       if (!proxySettings.hasManualProxy) return;
 
-      HttpOverrides.global = ProxyHttpOverrides(proxySettings);
+      final previousOverrides = HttpOverrides.current;
+      final overrides = ProxyHttpOverrides(proxySettings);
+      HttpOverrides.global = overrides;
+      deps.addDisposer(() {
+        if (identical(HttpOverrides.current, overrides)) HttpOverrides.global = previousOverrides;
+      });
       deps.logger.info('[Proxy] System proxy enabled: ${proxySettings.proxy}');
     } on Object catch (error) {
       deps.logger.error('[Proxy] Failed to read system proxy settings', error);
@@ -100,11 +115,6 @@ final Map<String, FutureOr<void> Function($MutableDependencies deps)> _initializ
   },
 
   'Initialize storages': (deps) async {
-    const secureStorage = FlutterSecureStorage(
-      iOptions: IOSOptions(
-        accessibility: KeychainAccessibility.first_unlock,
-      ),
-    );
     final database = AppDatabase();
     deps.addDisposer(database.close);
 
@@ -117,17 +127,6 @@ final Map<String, FutureOr<void> Function($MutableDependencies deps)> _initializ
       );
     }
 
-    final cacheDirectory = await getApplicationCacheDirectory();
-    final httpCache = DriftCacheStore(
-      databasePath: Directory.fromUri(
-        cacheDirectory.uri.resolve('shinga/http_cache/'),
-      ).path,
-      databaseName: 'http_cache',
-    );
-    deps.addDisposer(httpCache.close);
-
-    deps.context['secure_storage'] = secureStorage;
-    deps.context['http_cache'] = httpCache;
     deps
       ..appSettingsRepository = AppSettingsRepositoryImpl(database.appSettingsDao)
       ..searchHistory = SearchHistoryRepositoryImpl(database.searchHistoryDao);
@@ -136,8 +135,8 @@ final Map<String, FutureOr<void> Function($MutableDependencies deps)> _initializ
 
   'Initialize localization': (deps) async {
     final localizationService = LocalizationService(deps.appSettingsRepository);
-    await localizationService.initialize();
     deps.addDisposer(localizationService.dispose);
+    await localizationService.initialize();
   },
 
   'Initialize plugins': (deps) async {
@@ -184,19 +183,22 @@ final Map<String, FutureOr<void> Function($MutableDependencies deps)> _initializ
 
   'Initialize ad blocker': (deps) async {
     final observer = StreamWebViewObserver(delegates: [AdBlockerObserver(deps.logger)]);
+    deps.addDisposer(observer.dispose);
     final adBlockerService = AdBlockerService(
       settingsRepository: deps.appSettingsRepository,
       observer: observer,
     );
+    deps.addDisposer(adBlockerService.dispose);
     final adBlocker = await adBlockerService.initialize();
     deps
-      ..addDisposer(adBlockerService.dispose)
-      ..addDisposer(observer.dispose)
       ..webViewObserver = observer
       ..adBlocker = adBlocker;
   },
 
   'Initialize router': (deps) {
-    deps.appRouter = AppRouter();
+    final router = AppRouter();
+    deps
+      ..appRouter = router
+      ..addDisposer(router.dispose);
   },
 };

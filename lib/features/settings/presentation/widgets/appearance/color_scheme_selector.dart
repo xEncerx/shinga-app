@@ -1,8 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shinga/core/core.dart';
-import 'package:shinga/domain/domain.dart';
-import 'package:shinga/features/features.dart';
+import 'package:shinga/features/settings/settings.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// A widget that displays a selectable list of color schemes.
@@ -26,26 +25,42 @@ class ColorSchemeSelector extends StatelessWidget {
         children: AppColorScheme.values.map((scheme) {
           final isSelected = scheme == currentScheme;
           final primaryColor = Theme.of(context).effectivePrimaryColor(scheme.toColorScheme());
+          final labels = Translations.of(context).settings.appearance.colorScheme;
+          final label = switch (scheme) {
+            AppColorScheme.shadBlue => labels.blue,
+            AppColorScheme.shadGreen => labels.green,
+            AppColorScheme.shadNeutral => labels.neutral,
+            AppColorScheme.shadOrange => labels.orange,
+            AppColorScheme.shadRed => labels.red,
+            AppColorScheme.shadRose => labels.rose,
+            AppColorScheme.shadViolet => labels.violet,
+            AppColorScheme.shadYellow => labels.yellow,
+          };
 
-          return GestureDetector(
-            onTap: () => context.read<AppSettingsCubit>().changeColorScheme(scheme),
-            child: SizedBox(
-              width: 40,
-              height: 40,
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                padding: const EdgeInsets.all(AppSpacing.spaceUnit * 0.375),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(AppRadius.m),
-                  border: Border.all(
-                    color: isSelected ? primaryColor : Colors.transparent,
-                    width: isSelected ? 2 : 0,
-                  ),
-                ),
-                child: DecoratedBox(
+          return Semantics(
+            label: label,
+            selected: isSelected,
+            button: true,
+            child: InkWell(
+              onTap: () => context.read<AppSettingsCubit>().changeColorScheme(scheme),
+              child: SizedBox(
+                width: 40,
+                height: 40,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  padding: const EdgeInsets.all(AppSpacing.spaceUnit * 0.375),
                   decoration: BoxDecoration(
-                    color: primaryColor,
-                    shape: BoxShape.circle,
+                    borderRadius: BorderRadius.circular(AppRadius.m),
+                    border: Border.all(
+                      color: isSelected ? primaryColor : Colors.transparent,
+                      width: isSelected ? 2 : 0,
+                    ),
+                  ),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: primaryColor,
+                      shape: BoxShape.circle,
+                    ),
                   ),
                 ),
               ),

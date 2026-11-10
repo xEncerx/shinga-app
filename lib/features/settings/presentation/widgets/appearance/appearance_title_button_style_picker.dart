@@ -1,8 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shinga/domain/domain.dart';
-import 'package:shinga/features/features.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/features/settings/settings.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// A widget that allows selecting the title display style.
@@ -24,12 +23,14 @@ class AppearanceTitleButtonStylePicker extends StatelessWidget {
             spacing: AppSpacing.l,
             children: [
               _TitleButtonStyleOption(
+                label: t.settings.appearance.titleButtonStyle.list,
                 isSelected: titleButtonStyle == TitleButtonStyle.tile,
                 onTap: () =>
                     context.read<AppSettingsCubit>().changeTitleButtonStyle(TitleButtonStyle.tile),
                 child: const _ListPreview(),
               ),
               _TitleButtonStyleOption(
+                label: t.settings.appearance.titleButtonStyle.grid,
                 isSelected: titleButtonStyle == TitleButtonStyle.card,
                 onTap: () =>
                     context.read<AppSettingsCubit>().changeTitleButtonStyle(TitleButtonStyle.card),
@@ -45,11 +46,13 @@ class AppearanceTitleButtonStylePicker extends StatelessWidget {
 
 class _TitleButtonStyleOption extends StatelessWidget {
   const _TitleButtonStyleOption({
+    required this.label,
     required this.isSelected,
     required this.onTap,
     required this.child,
   });
 
+  final String label;
   final bool isSelected;
   final VoidCallback onTap;
   final Widget child;
@@ -57,38 +60,43 @@ class _TitleButtonStyleOption extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 80,
-        height: 110,
-        padding: const EdgeInsets.all(AppSpacing.xs),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          border: Border.all(
-            color: isSelected ? colors.primary : colors.outline,
-            width: 2.5,
+    return Semantics(
+      label: label,
+      selected: isSelected,
+      button: true,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          width: 80,
+          height: 110,
+          padding: const EdgeInsets.all(AppSpacing.xs),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.card),
+            border: Border.all(
+              color: isSelected ? colors.primary : colors.outline,
+              width: 2.5,
+            ),
+            color: isSelected
+                ? colors.primary.withValues(alpha: 0.1)
+                : colors.surfaceContainerHighest,
           ),
-          color: isSelected
-              ? colors.primary.withValues(alpha: 0.1)
-              : colors.surfaceContainerHighest,
-        ),
-        child: Stack(
-          children: [
-            child,
-            if (isSelected)
-              Align(
-                alignment: Alignment.bottomRight,
-                child: SaIcon(
-                  icon: const SaIconSource.huge(
-                    HugeIconsStrokeRounded.checkmarkCircle02,
-                    strokeWidth: 2.5,
+          child: Stack(
+            children: [
+              child,
+              if (isSelected)
+                Align(
+                  alignment: Alignment.bottomRight,
+                  child: SaIcon(
+                    icon: const SaIconSource.huge(
+                      HugeIconsStrokeRounded.checkmarkCircle02,
+                      strokeWidth: 2.5,
+                    ),
+                    size: 18,
+                    color: colors.primary,
                   ),
-                  size: 18,
-                  color: colors.primary,
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );

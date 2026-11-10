@@ -1,9 +1,10 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/features/library/library.dart';
-import 'package:shinga/features/title_detail/presentation/bloc/title_detail_cubit.dart';
+import 'package:shinga/features/title_detail/presentation/state/title_detail_controller.dart';
 import 'package:shinga/features/title_detail/presentation/widgets/widgets.dart';
 import 'package:shinga/i18n/i18n.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Displays narrow metadata with pull-to-refresh on the page scroll.
@@ -90,7 +91,9 @@ class TitleDetailNarrowLayout extends StatelessWidget {
                         ],
                       ),
                       const TitleDetailPersonalRating(),
-                      TitleDetailReadingSection(title: title.resolveLocale()),
+                      TitleDetailReadingSection(
+                        title: title.resolveLocale(Translations.of(context)),
+                      ),
                       if (genres.isNotEmpty) TitleDetailGenres(genres: genres),
                       if (categories.isNotEmpty) TitleDetailCategories(categories: categories),
                       if (authors.isNotEmpty) TitleDetailAuthors(authors: authors),

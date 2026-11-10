@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Edits a boolean as an explicit value, including false.

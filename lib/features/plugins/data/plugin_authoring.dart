@@ -1,7 +1,7 @@
 part of 'plugin_application.dart';
 
 /// A host-owned workspace handle; manifest flags cannot mint project provenance.
-final class PluginProject {
+final class PluginProject implements PluginWorkspace {
   PluginProject._(this._owner, this.id, this._directory, this._manifest, this._source);
 
   final PluginAuthoring _owner;
@@ -12,15 +12,19 @@ final class PluginProject {
   Future<void> _writes = Future<void>.value();
 
   /// Opaque project identity, independent of installation and plugin identities.
+  @override
   final String id;
 
   /// Current manifest text, which may intentionally be an invalid editor draft.
+  @override
   String get manifestText => _manifest;
 
   /// Current author source text.
+  @override
   String get sourceText => _source;
 
   /// Monotonic snapshot revision for this opened workspace.
+  @override
   int get revision => _revision;
 
   Future<void> _save() {
@@ -32,7 +36,9 @@ final class PluginProject {
         final file = File.fromUri(_directory.uri.resolve('draft.json'));
         final temporary = File('${file.path}.pending');
         await temporary.writeAsString(
-          jsonEncode({'manifest': manifest, 'source': source, 'revision': revision}),
+          jsonEncode(
+            WorkspaceDraft(manifest: manifest, source: source, revision: revision).toJson(),
+          ),
           flush: true,
         );
         await temporary.rename(file.path);
@@ -43,273 +49,12 @@ final class PluginProject {
   }
 }
 
-/// Immutable editor text captured for an analysis/run/install/export operation.
-final class PluginEditorSnapshot {
-  PluginEditorSnapshot._(PluginProject project)
-    : projectId = project.id,
-      revision = project.revision,
-      manifestText = project.manifestText,
-      sourceText = project.sourceText;
-
-  /// Genuine host project identity.
-  final String projectId;
-
-  /// Exact captured editor revision.
-  final int revision;
-
-  /// Captured manifest text.
-  final String manifestText;
-
-  /// Captured author source text.
-  final String sourceText;
-}
-
-/// Structured non-executing analysis tied to one exact captured revision.
-final class PluginAnalysisReport {
-  PluginAnalysisReport._(
-    this.snapshot,
-    this.valid,
-    List<PluginDiagnostic> diagnostics,
-    List<PluginMethodDescriptor> methods,
-  ) : diagnostics = List.unmodifiable(diagnostics),
-      methods = List.unmodifiable(methods);
-
-  /// Text revision to which all offsets refer.
-  final PluginEditorSnapshot snapshot;
-
-  /// Whether package, profile and source preflight succeeded.
-  final bool valid;
-
-  /// Safe diagnostics, including real source ranges where tooling provides them.
-  final List<PluginDiagnostic> diagnostics;
-
-  /// Compiled-profile-derived typed methods, empty for an invalid draft.
-  final List<PluginMethodDescriptor> methods;
-}
-
-/// Typed methods available through an editor; no public string/JSON invocation.
-enum PluginSourceMethod {
-  /// No parameters; returns ordered home sections or unsupported.
-  home,
-
-  /// No parameters; returns typed declarations.
-  searchSchema,
-
-  /// Typed fixed inputs; editor pagination state is session-owned.
-  search,
-
-  /// One source-local title ID.
-  title,
-
-  /// One source-local title ID; returns URL or unsupported.
-  initialReadUrl,
-}
-
-/// A method descriptor derived from the admitted compiled profile.
-final class PluginMethodDescriptor {
-  PluginMethodDescriptor._(this.method, this.required, this.returnType, List<String> parameterTypes)
-    : parameterTypes = List.unmodifiable(parameterTypes);
-
-  /// Typed application method identity.
-  final PluginSourceMethod method;
-
-  /// Whether the profile requires an implementation.
-  final bool required;
-
-  /// Author-facing profile return type.
-  final String returnType;
-
-  /// Author-facing profile parameter types, never raw invocation routing.
-  final List<String> parameterTypes;
-}
-
-/// A closed typed editor invocation request.
-sealed class PluginRunRequest {
-  /// Creates a typed request; continuations are not caller-controlled JSON.
-  const PluginRunRequest();
-}
-
-/// Runs the optional home operation.
-final class PluginRunHome extends PluginRunRequest {
-  /// Requests one home snapshot.
-  const PluginRunHome();
-}
-
-/// Runs the local schema operation.
-final class PluginRunSearchSchema extends PluginRunRequest {
-  /// Requests one schema snapshot.
-  const PluginRunSearchSchema();
-}
-
-/// Runs a fixed typed local search flow.
-final class PluginRunSearch extends PluginRunRequest {
-  /// Captures typed inputs; [loadMore] continues only this editor's same flow.
-  const PluginRunSearch(this.input, {this.loadMore = false});
-
-  /// Immutable query and typed local selections.
-  final CatalogSearchInput input;
-
-  /// Whether to consume this session's preceding search continuation.
-  final bool loadMore;
-}
-
-/// Runs source-only title details.
-final class PluginRunTitle extends PluginRunRequest {
-  /// Uses one source-local title identity.
-  const PluginRunTitle(this.titleId);
-
-  /// Source-local title identity.
-  final String titleId;
-}
-
-/// Runs the optional initial reader URL operation.
-final class PluginRunInitialReadUrl extends PluginRunRequest {
-  /// Uses one source-local title identity.
-  const PluginRunInitialReadUrl(this.titleId);
-
-  /// Source-local title identity.
-  final String titleId;
-}
-
-/// A typed editor result instead of an SDK DTO or free JSON dispatch payload.
-sealed class PluginRunValue {
-  /// Creates a typed method result.
-  const PluginRunValue();
-}
-
-/// Home result retaining source-local order and layout.
-final class PluginRunHomeValue extends PluginRunValue {
-  /// Captures home metadata.
-  const PluginRunHomeValue(this.home);
-
-  /// Validated home value.
-  final CatalogHome home;
-}
-
-/// Local form declaration result.
-final class PluginRunSchemaValue extends PluginRunValue {
-  /// Captures a typed schema.
-  const PluginRunSchemaValue(this.schema);
-
-  /// Validated declaration value.
-  final CatalogSearchSchema schema;
-}
-
-/// Search page result without exposing continuation routing authority.
-final class PluginRunSearchValue extends PluginRunValue {
-  /// Captures items and whether this editor can request another page.
-  PluginRunSearchValue(List<CatalogTitlePreview> items, {required this.hasMore})
-    : items = List.unmodifiable(items);
-
-  /// Ordered search items.
-  final List<CatalogTitlePreview> items;
-
-  /// Whether the editor retains a next continuation.
-  final bool hasMore;
-}
-
-/// Source title details result.
-final class PluginRunTitleValue extends PluginRunValue {
-  /// Captures source-only details.
-  const PluginRunTitleValue(this.title);
-
-  /// Validated title metadata.
-  final CatalogTitleDetails title;
-}
-
-/// Initial reader URL result.
-final class PluginRunUrlValue extends PluginRunValue {
-  /// Captures a validated remote URL.
-  const PluginRunUrlValue(this.url);
-
-  /// Initial reader URL.
-  final Uri url;
-}
-
-/// A revision/run-correlated editor event.
-sealed class PluginEditorEvent {
-  /// Couples output to its exact captured text revision.
-  const PluginEditorEvent(this.revision, this.runId);
-
-  /// Exact source revision.
-  final int revision;
-
-  /// Host run identity, absent for explicit analysis events.
-  final String? runId;
-}
-
-/// Explicit analysis completion, including stale reports without overwriting text.
-final class PluginEditorAnalysis extends PluginEditorEvent {
-  /// Carries the exact revision and diagnostics.
-  PluginEditorAnalysis(this.report) : super(report.snapshot.revision, null);
-
-  /// Captured analysis report.
-  final PluginAnalysisReport report;
-}
-
-/// One run has captured its immutable input.
-final class PluginEditorRunStarted extends PluginEditorEvent {
-  /// Associates subsequent output with a stable snapshot.
-  PluginEditorRunStarted(this.snapshot, String runId) : super(snapshot.revision, runId);
-
-  /// Captured text unaffected by later edits.
-  final PluginEditorSnapshot snapshot;
-}
-
-/// A live redacted context.logger entry from the isolated test installation.
-final class PluginEditorLog extends PluginEditorEvent {
-  /// Correlates diagnostics without exposing secret plaintext.
-  const PluginEditorLog(super.revision, super.runId, this.entry);
-
-  /// Host-redacted log entry.
-  final PluginLogEntry entry;
-}
-
-/// One successful typed editor run.
-final class PluginEditorRunSucceeded extends PluginEditorEvent {
-  /// Carries one typed result and exact captured environment.
-  const PluginEditorRunSucceeded(super.revision, super.runId, this.value, this.environment);
-
-  /// Typed result.
-  final PluginRunValue value;
-
-  /// Actual post-admission settings/locale attribution.
-  final SourceEnvironment environment;
-}
-
-/// One failed or unsupported editor run.
-final class PluginEditorRunFailed extends PluginEditorEvent {
-  /// Carries a stable failure without raw source exceptions.
-  const PluginEditorRunFailed(super.revision, super.runId, this.reason);
-
-  /// Exhaustive unsuccessful outcome retaining its typed source/preparation cause.
-  final PluginEditorFailure reason;
-}
-
-/// One explicitly cancelled editor run.
-final class PluginEditorRunCancelled extends PluginEditorEvent {
-  /// Prevents cancelled output being mistaken for a successful result.
-  const PluginEditorRunCancelled(super.revision, super.runId, [this.diagnostic]);
-
-  /// Original trusted transport context, absent for local cancellation.
-  final SourceDiagnostic? diagnostic;
-}
-
-/// One editor run that exceeded its execution deadline.
-final class PluginEditorRunTimedOut extends PluginEditorEvent {
-  /// Distinguishes timeout from cancellation and provider failure.
-  const PluginEditorRunTimedOut(super.revision, super.runId, [this.diagnostic]);
-
-  /// Original trusted execution deadline context.
-  final SourceDiagnostic? diagnostic;
-}
-
 /// Host-owned project acquisition, editor sessions, local installation and export.
 ///
 /// Application disposal stops admission and cancels/drains project creation,
 /// reopening and acquisition before host services close. Cancelled creation
 /// removes its incomplete workspace and never publishes a project handle.
-final class PluginAuthoring {
+final class PluginAuthoring implements PluginAuthoringApi {
   PluginAuthoring._(this._app);
 
   final PluginApplication _app;
@@ -318,11 +63,13 @@ final class PluginAuthoring {
   final Map<String, Future<PluginProject>> _openings = {};
   final HttpClient _http = HttpClient()..connectionTimeout = const Duration(seconds: 20);
   final Map<PluginCancellationController, Future<void>> _operations = {};
+  final Set<Future<void>> _exports = {};
   bool _closed = false;
   Directory get _workspaces =>
       Directory.fromUri(_app._persistence.directory.uri.resolve('projects/'));
 
   /// Creates a real separate workspace from explicit author text, without signing.
+  @override
   Future<PluginProject> createProject({
     required String manifestText,
     required String sourceText,
@@ -352,6 +99,7 @@ final class PluginAuthoring {
   }
 
   /// Reopens only a host-owned opaque project directory, not an arbitrary path.
+  @override
   Future<PluginProject> openProject(String id) {
     _requireOpen();
     if (!isPluginInstallationId(id)) throw ArgumentError('Invalid project identity');
@@ -369,12 +117,10 @@ final class PluginAuthoring {
           }
           final text = await file.readAsString();
           _checkOperation(token);
-          final json = jsonDecode(text) as Map<String, dynamic>;
-          final manifest = json['manifest'] as String;
-          final source = json['source'] as String;
-          _boundText(manifest, source);
-          final project = PluginProject._(this, id, directory, manifest, source)
-            .._revision = json['revision'] as int;
+          final draft = WorkspaceDraft.fromJson(jsonDecode(text) as Map<String, dynamic>);
+          _boundText(draft.manifest, draft.source);
+          final project = PluginProject._(this, id, directory, draft.manifest, draft.source)
+            .._revision = draft.revision;
           _projects[id] = project;
           return project;
         } finally {
@@ -388,6 +134,7 @@ final class PluginAuthoring {
   ///
   /// No system Git, default repository, recursive discovery or installed files
   /// are used. Exactly one repository-named wrapper is stripped.
+  @override
   Future<PluginProject> createFromTemplate(
     Uri repository, {
     String ref = 'HEAD',
@@ -487,36 +234,47 @@ final class PluginAuthoring {
   }, cancellation: cancellation);
 
   /// Opens exactly one isolated editor/test lifetime for this host project.
-  PluginEditorSession openEditor(PluginProject project) {
-    _requireProject(project);
+  @override
+  PluginEditorSession openEditor(PluginWorkspace project) {
+    final owned = _requireProject(project);
     if (_editors.containsKey(project.id)) throw StateError('Project already has an open editor');
-    final editor = PluginEditorSession._(this, project);
+    final editor = PluginEditorSession._(this, owned);
     _editors[project.id] = editor;
     return editor;
   }
 
   /// Captures unsigned local bytes into the same immutable manager confirmation.
-  Future<PluginInstallCandidate> prepareInstall(PluginProject project) {
+  @override
+  Future<PluginInstallCandidate> prepareInstall(PluginWorkspace project) {
     _requireProject(project);
-    return _app.manager._prepare(_files(PluginEditorSnapshot._(project)), projectId: project.id);
+    return _app._manager._prepare(_files(PluginEditorSnapshot(project)), projectId: project.id);
   }
 
   /// Validates exact captured bytes and signs only deterministic selected-file export.
-  Future<Uint8List> exportZip(PluginProject project) => _pluginBoundary(() async {
-    _requireProject(project);
-    final snapshot = PluginEditorSnapshot._(project);
-    final files = _files(snapshot);
-    final valid = await _app._inspector.inspect(MemoryPluginPackageReader(files: files));
-    if (valid is! ValidPluginPackage) {
-      throw PluginContentRejected(PluginPreparationSubject.project, valid.diagnostics);
-    }
-    final signature = await _app.signingIdentity.sign(
-      manifestBytes: files[pluginManifestPath]!,
-      entryPath: valid.manifest.entry.value,
-      entryBytes: files[valid.manifest.entry.value]!,
-    );
-    return PluginZipArchive.encode({...files, 'signature.json': signature.toBytes()});
-  });
+  @override
+  Future<Uint8List> exportZip(PluginWorkspace project) {
+    if (_closed || _app._closed) return Future.error(const SourceClosed());
+    final settled = Completer<void>();
+    _exports.add(settled.future);
+    return _pluginBoundary(() async {
+      _requireProject(project);
+      final snapshot = PluginEditorSnapshot(project);
+      final files = _files(snapshot);
+      final valid = await _app._inspector.inspect(MemoryPluginPackageReader(files: files));
+      if (valid is! ValidPluginPackage) {
+        throw PluginContentRejected(PluginPreparationSubject.project, valid.diagnostics);
+      }
+      final signature = await _app.signingIdentity.sign(
+        manifestBytes: files[pluginManifestPath]!,
+        entryPath: valid.manifest.entry.value,
+        entryBytes: files[valid.manifest.entry.value]!,
+      );
+      return PluginZipArchive.encode({...files, 'signature.json': signature.toBytes()});
+    }).whenComplete(() {
+      _exports.remove(settled.future);
+      settled.complete();
+    });
+  }
 
   Map<String, List<int>> _files(PluginEditorSnapshot snapshot) {
     _boundText(snapshot.manifestText, snapshot.sourceText);
@@ -542,11 +300,14 @@ final class PluginAuthoring {
     if (_closed || _app._closed) throw const SourceClosed();
   }
 
-  void _requireProject(PluginProject project) {
+  PluginProject _requireProject(PluginWorkspace project) {
     _requireOpen();
-    if (!identical(project._owner, this) || !identical(_projects[project.id], project)) {
+    if (project is! PluginProject ||
+        !identical(project._owner, this) ||
+        !identical(_projects[project.id], project)) {
       throw StateError('Foreign project provenance');
     }
+    return project;
   }
 
   Future<T> _operate<T>(
@@ -597,6 +358,7 @@ final class PluginAuthoring {
     _http.close(force: true);
     await Future.wait([
       ...operations.map((operation) => operation.value),
+      ..._exports,
       ..._editors.values.toList().map((editor) => editor.close()),
       ..._projects.values.map((project) => project._writes),
     ]);
@@ -604,13 +366,14 @@ final class PluginAuthoring {
 }
 
 /// Owns one editor's revisions, runs, approvals and isolated host test state.
-final class PluginEditorSession {
+final class PluginEditorSession implements PluginEditor {
   PluginEditorSession._(this._authoring, this.project)
     : _testId = _authoring._app._persistence.newInstallationId();
 
   final PluginAuthoring _authoring;
 
   /// Host-owned workspace edited by this session.
+  @override
   final PluginProject project;
   final _events = StreamController<PluginEditorEvent>.broadcast(sync: true);
   String _testId;
@@ -626,16 +389,20 @@ final class PluginEditorSession {
   Future<void>? _closure;
 
   /// Structured live events; output always carries revision/run identity.
+  @override
   Stream<PluginEditorEvent> get events => _events.stream;
 
   /// Latest analysis only when it still describes the current editor text.
+  @override
   PluginAnalysisReport? get currentAnalysis =>
       _analysis?.snapshot.revision == project.revision ? _analysis : null;
 
   /// Exact current text snapshot, detached from subsequent edits.
-  PluginEditorSnapshot get snapshot => PluginEditorSnapshot._(project);
+  @override
+  PluginEditorSnapshot get snapshot => PluginEditorSnapshot(project);
 
   /// Updates text and revision immediately, then durably serializes the draft.
+  @override
   Future<void> update({String? manifestText, String? sourceText}) {
     _requireOpen();
     _authoring._boundText(manifestText ?? project.manifestText, sourceText ?? project.sourceText);
@@ -656,6 +423,7 @@ final class PluginEditorSession {
   }
 
   /// Explicitly analyzes one snapshot; stale diagnostics cannot replace current text.
+  @override
   Future<PluginAnalysisReport> analyze() async {
     _requireOpen();
     final captured = snapshot;
@@ -672,7 +440,7 @@ final class PluginEditorSession {
       final result = await _authoring._app._inspector.inspect(
         MemoryPluginPackageReader(files: _authoring._files(captured)),
       );
-      return PluginAnalysisReport._(
+      return PluginAnalysisReport(
         captured,
         result is ValidPluginPackage,
         result.diagnostics,
@@ -681,7 +449,7 @@ final class PluginEditorSession {
             : const [],
       );
     } on PluginPreparationFailure catch (error) {
-      return PluginAnalysisReport._(captured, false, error.diagnostics, const []);
+      return PluginAnalysisReport(captured, false, error.diagnostics, const []);
     }
   }
 
@@ -689,6 +457,7 @@ final class PluginEditorSession {
   ///
   /// Later permission expansion is never inferred from these approvals. Updates
   /// apply to the next run; a running snapshot retains its admitted authority.
+  @override
   void approveNetwork(List<NetworkHostPattern> hosts) {
     _requireOpen();
     final files = _authoring._files(snapshot);
@@ -707,6 +476,7 @@ final class PluginEditorSession {
   }
 
   /// Reads isolated typed test settings, never an installed plugin's settings.
+  @override
   Future<PluginSettingsView> readTestSettings() {
     _requireOpen();
     return _pluginBoundary(
@@ -715,6 +485,7 @@ final class PluginEditorSession {
   }
 
   /// Applies existing typed CAS setting semantics only to this editor's test state.
+  @override
   Future<PluginSettingsView> patchTestSettings({
     required int expectedRevision,
     required List<PluginSettingChange> changes,
@@ -731,6 +502,7 @@ final class PluginEditorSession {
   }
 
   /// Returns isolated redacted logs without accessing installed diagnostics.
+  @override
   PluginLogView readTestLogs() {
     _requireOpen();
     return _authoring._app._persistence.readLogs(_testId);
@@ -741,6 +513,7 @@ final class PluginEditorSession {
   ).decode(_authoring._files(captured)[pluginManifestPath]!) as ManifestLoadSuccess).manifest;
 
   /// Starts one typed snapshot run on the production scheduler/isolate/host path.
+  @override
   Future<void> run(PluginRunRequest request) {
     _requireOpen();
     if (_running != null) throw StateError('An editor run is already active');
@@ -757,7 +530,14 @@ final class PluginEditorSession {
         await _run(captured, id, request, cancellation.token, approvals);
       } on PluginPreparationFailure catch (error) {
         _terminal(captured, id, cancellation.token, PluginEditorPreparationFailure(error));
-      } on Object {
+      } on Object catch (error, stack) {
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: error,
+            stack: stack,
+            library: 'plugin authoring',
+          ),
+        );
         _terminal(captured, id, cancellation.token, const PluginEditorUnexpectedFailure());
       } finally {
         _runCancellation = null;
@@ -970,12 +750,14 @@ final class PluginEditorSession {
   }
 
   /// Cancels queued/active interpreted and host work, then awaits physical settlement.
+  @override
   Future<void> cancel() async {
     _runCancellation?.cancel();
     await _running;
   }
 
   /// Clears only this editor's test database/logs and resets its pagination flow.
+  @override
   Future<void> clearTestState() {
     _requireOpen();
     final completion = Completer<void>();
@@ -996,6 +778,7 @@ final class PluginEditorSession {
   }
 
   /// Cancels/drains the run and removes isolated state before closing event delivery.
+  @override
   Future<void> close() => _closure ??= _pluginBoundary(_close);
 
   Future<void> _close() async {

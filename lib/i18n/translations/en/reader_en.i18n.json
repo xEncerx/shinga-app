@@ -1,0 +1,12 @@
+{
+    "webview": {
+        "hintSearchText": "Search or enter URL",
+        "openHomeBrowser": "Open Google",
+        "adBlockerSettings": "AdBlock Settings",
+        "refresh": "Refresh",
+        "stop": "Stop loading",
+        "back": "Back",
+        "forward": "Forward",
+        "menu": "Reader menu"
+    }
+}

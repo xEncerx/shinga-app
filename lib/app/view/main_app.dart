@@ -2,9 +2,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/core/core.dart';
-import 'package:shinga/domain/domain.dart';
-import 'package:shinga/features/features.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/features/settings/settings.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// The root widget and entrypoint of the application.
@@ -17,23 +16,20 @@ class MainApp extends StatelessWidget {
     final t = TranslationProvider.of(context);
     final deps = Dependencies.of(context);
 
-    return BlocProvider(
-      create: (_) => AppSettingsCubit(deps.appSettingsRepository),
-      child: BlocSelector<AppSettingsCubit, AppSettingsState, (AppThemeMode, AppColorScheme)>(
-        selector: (state) => (state.settings.themeMode, state.settings.colorScheme),
-        builder: (context, themeSettings) => MaterialApp.router(
-          title: t.translations.appName,
-          theme: AppTheme.lightTheme(scheme: themeSettings.$2.toColorScheme()),
-          darkTheme: AppTheme.darkTheme(scheme: themeSettings.$2.toColorScheme()),
-          themeMode: themeSettings.$1.toThemeMode(),
-          locale: t.flutterLocale,
-          supportedLocales: AppLocaleUtils.supportedLocales,
-          localizationsDelegates: GlobalMaterialLocalizations.delegates,
-          routerConfig: deps.appRouter.config(),
-          scrollBehavior: const MyCustomScrollBehavior(),
-          debugShowCheckedModeBanner: false,
-          builder: (_, child) => child!,
-        ),
+    return BlocSelector<AppSettingsCubit, AppSettingsState, (AppThemeMode, AppColorScheme)>(
+      selector: (state) => (state.settings.themeMode, state.settings.colorScheme),
+      builder: (context, themeSettings) => MaterialApp.router(
+        title: t.translations.app.name,
+        theme: AppTheme.lightTheme(scheme: themeSettings.$2.toColorScheme()),
+        darkTheme: AppTheme.darkTheme(scheme: themeSettings.$2.toColorScheme()),
+        themeMode: themeSettings.$1.toThemeMode(),
+        locale: t.flutterLocale,
+        supportedLocales: AppLocaleUtils.supportedLocales,
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        routerConfig: deps.appRouter.config(),
+        scrollBehavior: const MyCustomScrollBehavior(),
+        debugShowCheckedModeBanner: false,
+        builder: (_, child) => child!,
       ),
     );
   }

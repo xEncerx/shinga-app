@@ -1,11 +1,11 @@
-import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shinga/core/failures/app_failure.dart';
 import 'package:shinga/features/library/application/library_application.dart';
 import 'package:shinga/features/library/domain/library_models.dart';
+import 'package:shinga/features/library/extensions/extensions.dart';
 import 'package:shinga/features/library/presentation/widgets/library_bookmark_icon_dialog.dart';
-import 'package:shinga/features/titles/extensions/bookmark_icon_x.dart';
 import 'package:shinga/i18n/i18n.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// A dismissible local draft with a single atomic presentation publication.
@@ -72,6 +72,8 @@ class _LibraryBookmarkEditorState extends State<LibraryBookmarkEditor> {
   Future<void> _save() async {
     if (_saving || (!_builtinName && _name.text.trim().isEmpty)) return;
     setState(() => _saving = true);
+    final route = ModalRoute.of(context);
+    final navigator = Navigator.of(context);
     try {
       final bookmark = widget.bookmark;
       if (bookmark == null) {
@@ -89,8 +91,11 @@ class _LibraryBookmarkEditorState extends State<LibraryBookmarkEditor> {
           iconKey: _icon,
         );
       }
-      if (mounted) context.router.pop();
-    } on Object {
+      if (mounted && route != null && route.isActive) navigator.removeRoute(route);
+    } on Object catch (error, stackTrace) {
+      if (error is! AppFailure) {
+        FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stackTrace));
+      }
       if (mounted) {
         ScaffoldMessengerHelper.showError(
           context: context,
@@ -115,7 +120,7 @@ class _LibraryBookmarkEditorState extends State<LibraryBookmarkEditor> {
           SaTextField(
             controller: _name,
             labelText: t.library.editor.name,
-            hintText: _builtinName ? widget.bookmark?.i18n : null,
+            hintText: _builtinName ? widget.bookmark?.i18n(t) : null,
             enabled: !_saving,
             onChanged: (_) => setState(() => _builtinName = false),
           ),

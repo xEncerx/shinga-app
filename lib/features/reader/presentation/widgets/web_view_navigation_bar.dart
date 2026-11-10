@@ -1,7 +1,8 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shinga/features/features.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/core/router/app_router.dart';
+import 'package:shinga/features/reader/utils/utils.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 import 'package:webview_guardian/webview_guardian.dart';
 
@@ -11,9 +12,10 @@ class WebViewNavigationBar extends StatefulWidget implements PreferredSizeWidget
   const WebViewNavigationBar({
     required this.urlController,
     required this.webViewController,
-    required this.isLoadingNotifier,
-    required this.canGoBackNotifier,
-    required this.canGoForwardNotifier,
+    required this.isLoading,
+    required this.canGoBack,
+    required this.canGoForward,
+    required this.onStop,
     required this.onClose,
     super.key,
   });
@@ -25,13 +27,16 @@ class WebViewNavigationBar extends StatefulWidget implements PreferredSizeWidget
   final WebViewController? webViewController;
 
   /// Reports whether the current page is loading.
-  final ValueNotifier<bool> isLoadingNotifier;
+  final bool isLoading;
 
-  /// Reports whether backward navigation is available.
-  final ValueNotifier<bool> canGoBackNotifier;
+  /// Whether backward navigation is available.
+  final bool canGoBack;
 
-  /// Reports whether forward navigation is available.
-  final ValueNotifier<bool> canGoForwardNotifier;
+  /// Whether forward navigation is available.
+  final bool canGoForward;
+
+  /// Records that the user stopped loading.
+  final VoidCallback onStop;
 
   /// Called when the navigation bar's close button is pressed.
   final VoidCallback? onClose;
@@ -56,40 +61,38 @@ class _WebViewNavigationBarState extends State<WebViewNavigationBar> {
         spacing: AppSpacing.s,
         children: [
           SaIconButton(
+            tooltip: t.common.close,
             icon: const SaIcon(icon: SaIconSource.material(Icons.close_rounded)),
             onPressed: widget.onClose,
           ),
           Expanded(
-            child: ValueListenableBuilder<bool>(
-              valueListenable: widget.isLoadingNotifier,
-              builder: (_, isLoading, _) {
-                return SaTextField(
-                  controller: widget.urlController,
-                  hintText: t.reader.webview.hintSearchText,
-                  onSubmitted: _handleUrlSubmit,
-                  keyboardType: TextInputType.url,
-                  textInputAction: TextInputAction.go,
-                  suffixIcon: !isLoading
-                      ? SaIconButton(
-                          icon: SaIcon(
-                            icon: const SaIconSource.material(Icons.refresh),
-                            color: colorScheme.onSurfaceVariant,
-                          ),
-                          onPressed: () => widget.webViewController?.reload(),
-                          // Stop loading
-                        )
-                      : SaIconButton(
-                          icon: SaIcon(
-                            icon: const SaIconSource.material(Icons.close),
-                            color: colorScheme.onSurfaceVariant,
-                          ),
-                          onPressed: () async {
-                            await widget.webViewController?.stopLoading();
-                            widget.isLoadingNotifier.value = false;
-                          },
-                        ),
-                );
-              },
+            child: SaTextField(
+              controller: widget.urlController,
+              hintText: t.reader.webview.hintSearchText,
+              onSubmitted: _handleUrlSubmit,
+              keyboardType: TextInputType.url,
+              textInputAction: TextInputAction.go,
+              suffixIcon: !widget.isLoading
+                  ? SaIconButton(
+                      tooltip: t.reader.webview.refresh,
+                      icon: SaIcon(
+                        icon: const SaIconSource.material(Icons.refresh),
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                      onPressed: () => widget.webViewController?.reload(),
+                      // Stop loading
+                    )
+                  : SaIconButton(
+                      tooltip: t.reader.webview.stop,
+                      icon: SaIcon(
+                        icon: const SaIconSource.material(Icons.close),
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                      onPressed: () async {
+                        await widget.webViewController?.stopLoading();
+                        if (mounted) widget.onStop();
+                      },
+                    ),
             ),
           ),
         ],
@@ -99,7 +102,7 @@ class _WebViewNavigationBarState extends State<WebViewNavigationBar> {
         if (isWide) _buildNavigationMenu(),
         PopupMenuButton<String>(
           icon: const SaIcon(icon: SaIconSource.material(Icons.more_vert)),
-          tooltip: '',
+          tooltip: t.reader.webview.menu,
           color: colorScheme.surface,
           offset: const Offset(0, kMinInteractiveDimension),
           onSelected: (value) async {
@@ -107,7 +110,7 @@ class _WebViewNavigationBarState extends State<WebViewNavigationBar> {
               case 'home':
                 await _handleUrlSubmit('https://www.google.com');
               case 'adblock':
-                await context.router.pushPath('/adblocker-settings');
+                await context.router.push(const SettingsAdBlockerRoute());
             }
           },
           itemBuilder: (context) => [
@@ -130,38 +133,36 @@ class _WebViewNavigationBarState extends State<WebViewNavigationBar> {
   }
 
   Widget _buildNavigationMenu([bool needPopMenu = false]) {
-    return ListenableBuilder(
-      listenable: Listenable.merge([widget.canGoBackNotifier, widget.canGoForwardNotifier]),
-      builder: (_, _) {
-        return Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SaIconButton(
-              icon: const SaIcon(icon: SaIconSource.material(Icons.arrow_back_ios_rounded)),
-              onPressed: widget.canGoBackNotifier.value
-                  ? () async {
-                      if (needPopMenu) {
-                        context.router.pop();
-                      }
-                      await widget.webViewController?.goBack();
-                    }
-                  : null,
-            ),
-            const SizedBox(width: AppSpacing.m),
-            SaIconButton(
-              icon: const SaIcon(icon: SaIconSource.material(Icons.arrow_forward_ios_rounded)),
-              onPressed: widget.canGoForwardNotifier.value
-                  ? () async {
-                      if (needPopMenu) {
-                        context.router.pop();
-                      }
-                      await widget.webViewController?.goForward();
-                    }
-                  : null,
-            ),
-          ],
-        );
-      },
+    final t = Translations.of(context);
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        SaIconButton(
+          tooltip: t.reader.webview.back,
+          icon: const SaIcon(icon: SaIconSource.material(Icons.arrow_back_ios_rounded)),
+          onPressed: widget.canGoBack
+              ? () async {
+                  if (needPopMenu) {
+                    context.router.pop();
+                  }
+                  await widget.webViewController?.goBack();
+                }
+              : null,
+        ),
+        const SizedBox(width: AppSpacing.m),
+        SaIconButton(
+          tooltip: t.reader.webview.forward,
+          icon: const SaIcon(icon: SaIconSource.material(Icons.arrow_forward_ios_rounded)),
+          onPressed: widget.canGoForward
+              ? () async {
+                  if (needPopMenu) {
+                    context.router.pop();
+                  }
+                  await widget.webViewController?.goForward();
+                }
+              : null,
+        ),
+      ],
     );
   }
 

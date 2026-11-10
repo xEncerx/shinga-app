@@ -1,6 +1,8 @@
 import 'dart:convert';
 
-import 'package:shinga/data/database/app_database.dart';
+import 'package:shinga/core/storage/app_database.dart';
+import 'package:shinga/features/library/data/library_bookmark_keys.dart';
+import 'package:shinga/features/library/data/library_field_codec.dart';
 import 'package:shinga/features/library/data/snapshot_codec.dart';
 import 'package:shinga/features/library/domain/library_models.dart';
 import 'package:shinga/features/library/domain/library_repository.dart';
@@ -11,16 +13,7 @@ abstract final class LibraryMapper {
   static LibraryEntry entry(StoredLibraryEntry stored, {LibraryMetadata? metadata}) => LibraryEntry(
     id: stored.entry.id,
     key: LibraryKey(stored.entry.pluginId, stored.entry.titleId),
-    metadata:
-        metadata ??
-        LibraryMetadata(
-          SnapshotCodec.decode(
-            stored.snapshot.id,
-            stored.snapshot.payload,
-            stored.snapshot.fetchedAt,
-          ),
-          (jsonDecode(stored.overrides) as Map).cast<String, String>(),
-        ),
+    metadata: metadata ?? _metadata(stored),
     userState: LibraryUserState(
       bookmarkId: stored.entry.bookmarkId,
       isFavorite: stored.state.favorite,
@@ -35,20 +28,68 @@ abstract final class LibraryMapper {
     updatedAt: stored.entry.updatedAt.toUtc(),
   );
 
+  static LibraryMetadata _metadata(StoredLibraryEntry stored) {
+    try {
+      return LibraryMetadata(
+        SnapshotCodec.decode(
+          stored.snapshot.id,
+          stored.snapshot.payload,
+          stored.snapshot.fetchedAt,
+        ),
+        _overrides(stored.overrides),
+      );
+    } on FormatException catch (error, stackTrace) {
+      Error.throwWithStackTrace(LibraryStorageFailure(error), stackTrace);
+    }
+  }
+
+  static final Map<String, LibraryField<Object>> _fieldsByKey = {
+    for (final field in LibraryField.values) field.key: field,
+  };
+
+  static Map<LibraryField<Object>, LibraryOverride<Object>> _overrides(String encoded) {
+    final decoded = jsonDecode(encoded);
+    if (decoded is! Map<String, dynamic> || decoded.values.any((value) => value is! String)) {
+      throw const FormatException('Invalid library overrides');
+    }
+    final values = decoded.cast<String, String>();
+    final result = <LibraryField<Object>, LibraryOverride<Object>>{};
+    for (final entry in values.entries) {
+      final field = _fieldsByKey[entry.key];
+      if (field == null) throw FormatException('Unknown library field: ${entry.key}');
+      final value = jsonDecode(entry.value);
+      if (value == null && !field.canClear) {
+        throw FormatException('Required library field cleared: ${field.key}');
+      }
+      result[field] = value == null
+          ? const LibraryOverride.clear()
+          : LibraryOverride.replace(LibraryFieldCodec.decode(field, value));
+    }
+    return result;
+  }
+
   /// Projects binding race identity without decoding a provider payload.
   static LibraryBinding binding(LibraryEntryRow row) =>
       LibraryBinding(LibraryKey(row.pluginId, row.titleId), row.bindingRevision);
 
   /// Maps dictionary values without choosing localized display names.
-  static LibraryBookmark bookmark(LibraryBookmarkRow row) => LibraryBookmark(
-    id: row.id,
-    builtinKey: row.builtinKey == null ? null : BuiltinBookmark.values.byName(row.builtinKey!),
-    nameOverride: row.nameOverride,
-    argb: row.argb,
-    iconKey: BookmarkIcon.values.byName(row.iconKey),
-    order: row.sortOrder,
-    revision: row.revision,
-  );
+  static LibraryBookmark bookmark(LibraryBookmarkRow row) {
+    try {
+      return LibraryBookmark(
+        id: row.id,
+        builtinKey: row.builtinKey == null
+            ? null
+            : LibraryBookmarkKeys.parseBuiltin(row.builtinKey!),
+        nameOverride: row.nameOverride,
+        argb: row.argb,
+        iconKey: LibraryBookmarkKeys.parseIcon(row.iconKey),
+        order: row.sortOrder,
+        revision: row.revision,
+      );
+    } on FormatException catch (error, stackTrace) {
+      Error.throwWithStackTrace(LibraryStorageFailure(error), stackTrace);
+    }
+  }
 
   /// Captures a complete immutable source payload for persistence.
   static LibrarySnapshotsTableCompanion snapshot(LibrarySnapshot snapshot) =>

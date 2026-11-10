@@ -2,9 +2,10 @@ import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
 import 'package:shinga/core/router/app_router.dart';
-import 'package:shinga/features/features.dart';
+import 'package:shinga/features/plugins/domain/domain.dart';
+import 'package:shinga/features/plugins/presentation/widgets/plugin_icon.dart';
 import 'package:shinga/i18n/i18n.dart';
-import 'package:shinga/i18n/strings.g.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Displays a plugin with its verified signer and enablement-aware highlight.
