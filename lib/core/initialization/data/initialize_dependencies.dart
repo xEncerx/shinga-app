@@ -64,14 +64,15 @@ final Map<String, FutureOr<void> Function($MutableDependencies deps)> _initializ
     if (defaultTargetPlatform == TargetPlatform.windows ||
         defaultTargetPlatform == TargetPlatform.linux ||
         defaultTargetPlatform == TargetPlatform.macOS) {
-      await windowManager.ensureInitialized();
-      await windowManager.waitUntilReadyToShow(
-        const WindowOptions(
-          size: Size(450, 700),
-          skipTaskbar: false,
-          alwaysOnTop: kDebugMode,
-        ),
-      );
+      final window = WindowManager.instance.getCurrent();
+      if (window == null) {
+        throw StateError('The native application window is not available.');
+      }
+
+      window
+        ..setSize(const Size(450, 700).toNative(), false)
+        ..isVisibleInTaskbar = true
+        ..isAlwaysOnTop = kDebugMode;
     }
   },
   'Initialize logger': (deps) {
