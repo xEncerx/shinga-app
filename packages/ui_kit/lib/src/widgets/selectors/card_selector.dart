@@ -151,6 +151,7 @@ class _SaCardSelectorOption<T> extends StatelessWidget {
         child: Material(
           color: Colors.transparent,
           child: InkWell(
+            mouseCursor: onTap != null ? SystemMouseCursors.click : SystemMouseCursors.basic,
             borderRadius: BorderRadius.circular(AppRadius.card),
             onTap: onTap,
             focusColor: selectedColor.focusColor(),

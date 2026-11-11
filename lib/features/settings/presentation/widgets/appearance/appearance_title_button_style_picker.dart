@@ -66,6 +66,8 @@ class _TitleButtonStyleOption extends StatelessWidget {
       button: true,
       child: InkWell(
         onTap: onTap,
+        mouseCursor: SystemMouseCursors.click,
+        borderRadius: BorderRadius.circular(AppRadius.card),
         child: Container(
           width: 80,
           height: 110,

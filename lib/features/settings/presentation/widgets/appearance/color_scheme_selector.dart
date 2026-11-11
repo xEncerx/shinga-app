@@ -42,6 +42,8 @@ class ColorSchemeSelector extends StatelessWidget {
             selected: isSelected,
             button: true,
             child: InkWell(
+              mouseCursor: SystemMouseCursors.click,
+              borderRadius: BorderRadius.circular(AppRadius.m),
               onTap: () => context.read<AppSettingsCubit>().changeColorScheme(scheme),
               child: SizedBox(
                 width: 40,
