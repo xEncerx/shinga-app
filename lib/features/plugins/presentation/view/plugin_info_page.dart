@@ -85,6 +85,8 @@ final class _PluginInfoBodyState extends State<_PluginInfoBody> {
 
             return Scaffold(
               appBar: AppBar(
+                automaticallyImplyLeading: false,
+                leading: const SaBackButton(),
                 title: SaText(s.title),
                 actions: [
                   Switch(

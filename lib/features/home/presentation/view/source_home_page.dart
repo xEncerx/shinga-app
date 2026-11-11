@@ -64,101 +64,106 @@ class _SourceHomeBody extends StatelessWidget {
           ),
         ],
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(AppSpacing.m),
-        child: BlocConsumer<SourceHomeCubit, SourceHomeState>(
-          listenWhen: (previous, current) => previous.notice != current.notice,
-          listener: (context, state) {
-            final failure = state.unexpectedFailure
-                ? const UnknownFailure()
-                : switch (state.result) {
-                    SourceFailure<CatalogHome>(:final reason) => reason,
-                    _ => null,
-                  };
-            if (failure != null) {
-              ScaffoldMessengerHelper.showError(
-                context: context,
-                title: t.home.partialFailure,
-                subtitle: failure.toMessage(t).description,
+      body: BlocConsumer<SourceHomeCubit, SourceHomeState>(
+        listenWhen: (previous, current) => previous.notice != current.notice,
+        listener: (context, state) {
+          final failure = state.unexpectedFailure
+              ? const UnknownFailure()
+              : switch (state.result) {
+                  SourceFailure<CatalogHome>(:final reason) => reason,
+                  _ => null,
+                };
+          if (failure != null) {
+            ScaffoldMessengerHelper.showError(
+              context: context,
+              title: t.home.partialFailure,
+              subtitle: failure.toMessage(t).description,
+            );
+          }
+        },
+        builder: (context, state) {
+          final sections = state.home?.sections ?? const <CatalogHomeSection>[];
+          final items = sections.expand((s) => s.items).toList();
+          Widget important() {
+            if (state.loading) return const Center(child: CircularProgressIndicator());
+            if (state.unexpectedFailure) {
+              return SaStateMessage.error(
+                title: t.home.failed,
+                description: const UnknownFailure().toMessage(t).description,
+                buttonText: t.common.retry,
+                onPressed: context.read<SourceHomeCubit>().reload,
               );
             }
-          },
-          builder: (context, state) {
-            final sections = state.home?.sections ?? const <CatalogHomeSection>[];
-            final items = sections.expand((s) => s.items).toList();
-            Widget important() {
-              if (state.loading) return const Center(child: CircularProgressIndicator());
-              if (state.unexpectedFailure) {
-                return SaStateMessage.error(
-                  title: t.home.failed,
-                  description: const UnknownFailure().toMessage(t).description,
-                  buttonText: t.common.retry,
-                  onPressed: context.read<SourceHomeCubit>().reload,
-                );
-              }
-              if (state.result case SourceFailure<CatalogHome>(:final reason)) {
-                return SaStateMessage.error(
-                  title: t.home.failed,
-                  description: reason.toMessage(t).description,
-                  buttonText: t.common.retry,
-                  onPressed: context.read<SourceHomeCubit>().reload,
-                );
-              }
-              if (state.result is SourceUnsupported<CatalogHome>) {
-                return SaStateMessage.info(title: t.home.unsupported);
-              }
-              return SaStateMessage.empty(title: t.home.empty);
+            if (state.result case SourceFailure<CatalogHome>(:final reason)) {
+              return SaStateMessage.error(
+                title: t.home.failed,
+                description: reason.toMessage(t).description,
+                buttonText: t.common.retry,
+                onPressed: context.read<SourceHomeCubit>().reload,
+              );
             }
+            if (state.result is SourceUnsupported<CatalogHome>) {
+              return SaStateMessage.info(title: t.home.unsupported);
+            }
+            return SaStateMessage.empty(title: t.home.empty);
+          }
 
-            return CatalogTitles(
-              items: items,
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 1440),
-                  child: RefreshIndicator(
-                    onRefresh: context.read<SourceHomeCubit>().reload,
-                    child: CustomScrollView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      slivers: [
-                        if (items.isEmpty)
-                          SliverFillRemaining(hasScrollBody: false, child: important())
-                        else
-                          for (final section in sections) ...[
-                            SliverToBoxAdapter(
-                              child: SaText(
-                                section.title.resolveLocale(Translations.of(context)),
-                                style: AppTextStyle.title,
-                              ),
-                            ),
-                            if (section.items.isEmpty)
-                              SliverToBoxAdapter(
-                                child: SaStateMessage.empty(title: t.home.empty, compact: true),
-                              )
-                            else if (section.layout == CatalogHomeLayout.carousel)
-                              SliverToBoxAdapter(
-                                child: CatalogTitleCarousel(items: section.items),
-                              )
+          return CatalogTitles(
+            items: items,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1440),
+                child: RefreshIndicator(
+                  onRefresh: context.read<SourceHomeCubit>().reload,
+                  child: CustomScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    slivers: [
+                      SliverPadding(
+                        padding: const EdgeInsets.all(AppSpacing.m),
+                        sliver: SliverMainAxisGroup(
+                          slivers: [
+                            if (items.isEmpty)
+                              SliverFillRemaining(hasScrollBody: false, child: important())
                             else
-                              SliverGrid.builder(
-                                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                                  maxCrossAxisExtent: 180,
-                                  mainAxisExtent: TitleCard.defaultHeight,
-                                  crossAxisSpacing: AppSpacing.s,
-                                  mainAxisSpacing: AppSpacing.s,
+                              for (final section in sections) ...[
+                                SliverToBoxAdapter(
+                                  child: SaText(
+                                    section.title.resolveLocale(t),
+                                    style: AppTextStyle.title,
+                                  ),
                                 ),
-                                itemCount: section.items.length,
-                                itemBuilder: (context, index) =>
-                                    Center(child: CatalogTitleButton(item: section.items[index])),
-                              ),
+                                if (section.items.isEmpty)
+                                  SliverToBoxAdapter(
+                                    child: SaStateMessage.empty(title: t.home.empty, compact: true),
+                                  )
+                                else if (section.layout == CatalogHomeLayout.carousel)
+                                  SliverToBoxAdapter(
+                                    child: CatalogTitleCarousel(items: section.items),
+                                  )
+                                else
+                                  SliverGrid.builder(
+                                    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                                      maxCrossAxisExtent: 180,
+                                      mainAxisExtent: TitleCard.defaultHeight,
+                                      crossAxisSpacing: AppSpacing.s,
+                                      mainAxisSpacing: AppSpacing.s,
+                                    ),
+                                    itemCount: section.items.length,
+                                    itemBuilder: (context, index) => Center(
+                                      child: CatalogTitleButton(item: section.items[index]),
+                                    ),
+                                  ),
+                              ],
                           ],
-                      ],
-                    ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-            );
-          },
-        ),
+            ),
+          );
+        },
       ),
     );
   }
