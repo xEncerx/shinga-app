@@ -34,6 +34,7 @@ final class _PluginCandidateDialogState extends State<PluginCandidateDialog> {
       PluginInstallKind.cleanReplacement => installation.cleanReplacementWarning,
       _ => null,
     };
+    final requestedHosts = candidate.manifest.permissions.network?.hosts ?? [];
 
     return SaAppDialog(
       title: SaText(t.plugins.installationDialog.title),
@@ -108,19 +109,32 @@ final class _PluginCandidateDialogState extends State<PluginCandidateDialog> {
                     t.plugins.installationDialog.networkPermission.description,
                     style: AppTextStyle.body.copyWith(color: theme.colorScheme.onSurfaceVariant),
                   ),
-                  ...(candidate.manifest.permissions.network?.hosts ?? []).map(
-                    (e) => SaListTile(
+                  if (requestedHosts.isEmpty)
+                    SaListTile(
                       leading: SaIcon(
                         icon: const SaIconSource.huge(
-                          HugeIconsStrokeRounded.link04,
+                          HugeIconsStrokeRounded.cellularNetworkOffline,
                         ),
                         color: theme.colorScheme.primary,
                       ),
-                      title: SaText(e.toString()),
+                      title: SaText(t.plugins.settings.permissions.empty),
                       tileColor: Colors.transparent,
                       contentPadding: EdgeInsets.zero,
+                    )
+                  else
+                    ...requestedHosts.map(
+                      (e) => SaListTile(
+                        leading: SaIcon(
+                          icon: const SaIconSource.huge(
+                            HugeIconsStrokeRounded.link04,
+                          ),
+                          color: theme.colorScheme.primary,
+                        ),
+                        title: SaText(e.toString()),
+                        tileColor: Colors.transparent,
+                        contentPadding: EdgeInsets.zero,
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),
