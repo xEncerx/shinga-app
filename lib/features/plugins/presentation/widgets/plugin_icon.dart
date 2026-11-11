@@ -30,9 +30,11 @@ class PluginIcon extends StatelessWidget {
                 color: context.colors.surfaceContainerHigh,
                 borderRadius: BorderRadius.circular(AppRadius.card),
               ),
-              child: SaIcon(
-                icon: const SaIconSource.material(Icons.extension_outlined),
-                color: context.colors.onSurfaceVariant,
+              child: Center(
+                child: SaIcon(
+                  icon: const SaIconSource.huge(HugeIconsStrokeRounded.puzzle),
+                  color: context.colors.onSurfaceVariant,
+                ),
               ),
             ),
     );

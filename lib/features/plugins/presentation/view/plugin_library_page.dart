@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
@@ -45,31 +47,48 @@ final class _PluginLibraryView extends StatelessWidget {
               child: SaStateMessage.empty(title: t.plugins.pluginListEmpty),
             );
           }
-          return Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.m),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final columns =
-                    ((constraints.maxWidth + AppSpacing.xs) /
-                            (PluginCard.defaultWidth + AppSpacing.xs))
-                        .floor();
-                return GridView.builder(
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: columns > 0 ? columns : 1,
-                    mainAxisExtent: PluginCard.defaultHeight,
-                    mainAxisSpacing: AppSpacing.s,
-                    crossAxisSpacing: AppSpacing.xs,
-                  ),
-                  itemCount: plugins.length,
-                  itemBuilder: (_, index) => Align(
-                    child: PluginCard(
-                      key: ValueKey(plugins[index].reference),
-                      plugin: plugins[index],
+          return LayoutBuilder(
+            builder: (_, constraints) {
+              const spacing = AppSpacing.s;
+              final availableWidth = constraints.maxWidth - spacing * 2;
+              final columnCount = math.max(
+                1,
+                ((availableWidth + spacing) / (280 + spacing)).floor(),
+              );
+              final rowCount = (plugins.length + columnCount - 1) ~/ columnCount;
+
+              return ListView.builder(
+                padding: const EdgeInsets.all(spacing),
+                itemCount: rowCount,
+                itemBuilder: (_, rowIndex) {
+                  final startIndex = rowIndex * columnCount;
+                  final remaining = plugins.length - startIndex;
+                  final itemCount = math.min(columnCount, remaining);
+
+                  return Padding(
+                    padding: EdgeInsets.only(
+                      bottom: rowIndex == rowCount - 1 ? 0 : spacing,
                     ),
-                  ),
-                );
-              },
-            ),
+                    child: IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: spacing,
+                        children: [
+                          for (var i = 0; i < columnCount; i++)
+                            Expanded(
+                              child: i < itemCount
+                                  ? PluginCard(
+                                      plugin: plugins[startIndex + i],
+                                    )
+                                  : const SizedBox.shrink(),
+                            ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              );
+            },
           );
         },
       ),

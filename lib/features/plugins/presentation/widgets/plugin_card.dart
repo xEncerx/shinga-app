@@ -19,149 +19,116 @@ class PluginCard extends StatelessWidget {
   /// The installation whose metadata and state are displayed.
   final InstalledPlugin plugin;
 
-  /// Fixed width for the card.
-  static const double defaultWidth = 130;
-
-  /// Fixed height for the card.
-  static const double defaultHeight = 180;
-
   @override
   Widget build(BuildContext context) {
-    final pluginIcon = plugin.manifest.icon;
-    final color = _highlightColor(context);
-
-    return SizedBox(
-      width: defaultWidth,
-      height: defaultHeight,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          _buildBackdrop(context, color),
-          Card(
-            margin: const EdgeInsets.fromLTRB(AppSpacing.xs, AppSpacing.xs, AppSpacing.xs, 28),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.card),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: [
-                PluginIcon(icon: pluginIcon, dimension: 60),
-                Padding(
-                  padding: const EdgeInsets.all(AppSpacing.xs),
-                  child: SaText(
-                    plugin.manifest.name,
-                    maxLines: 2,
-                    textAlign: TextAlign.center,
-                    style: AppTextStyle.title,
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => context.router.push(
+          SourceHomeRoute(source: plugin.reference),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(AppSpacing.m),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: AppSpacing.m,
+                    children: [
+                      PluginIcon(
+                        icon: plugin.manifest.icon,
+                        dimension: 60,
+                      ),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SaText(
+                              plugin.manifest.name,
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyle.title,
+                            ),
+                            SaText(
+                              'v${plugin.manifest.version}',
+                              maxLines: 1,
+                              style: AppTextStyle.body.copyWith(
+                                color: context.colors.outline,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      SaIconButton(
+                        tooltip: Translations.of(context).plugins.settings.title,
+                        icon: const SaIcon(
+                          icon: SaIconSource.huge(HugeIconsStrokeRounded.settings02),
+                        ),
+                        onPressed: () => context.router.push(
+                          PluginInfoRoute(reference: plugin.reference),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
-            ),
-          ),
-          Positioned.fill(
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: () => context.router.push(SourceHomeRoute(source: plugin.reference)),
-                mouseCursor: SystemMouseCursors.click,
-                borderRadius: BorderRadius.circular(AppRadius.card),
+                  const SaDivider(),
+                  SaIconText(
+                    label: SaText(
+                      plugin.signer.i18n,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    icon: SaIcon(
+                      icon: _signerIcon(plugin.signer),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ),
-          Positioned(
-            top: 0,
-            left: 0,
-            child: _buildSignerBadge(context),
-          ),
-          Positioned(
-            top: 0,
-            right: 0,
-            child: SaIconButton(
-              tooltip: Translations.of(context).plugins.settings.title,
-              visualDensity: VisualDensity.compact,
-              icon: const SaIcon(
-                icon: SaIconSource.material(Icons.settings),
-                size: 22,
-              ),
-              onPressed: () => context.router.push(PluginInfoRoute(reference: plugin.reference)),
+            SizedBox(
+              width: double.infinity,
+              height: 3,
+              child: ColoredBox(color: _highlightColor(context)),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
-  Color _highlightColor(BuildContext context) {
-    if (!plugin.enabled) return context.colors.surfaceContainerHighest;
+  SaIconSource _signerIcon(PluginSignerStatus status) => switch (status) {
+    PluginSignerStatus.shingaDeveloper => const SaIconSource.huge(
+      HugeIconsStrokeRounded.checkmarkBadge02,
+    ),
+    PluginSignerStatus.trustedPublisher => const SaIconSource.huge(
+      HugeIconsStrokeRounded.securityCheck,
+    ),
+    PluginSignerStatus.unknownSigned => const SaIconSource.huge(
+      HugeIconsStrokeRounded.shieldQuestionMark,
+    ),
+    PluginSignerStatus.unsigned => const SaIconSource.huge(
+      HugeIconsStrokeRounded.shieldMinus,
+    ),
+    PluginSignerStatus.invalid => const SaIconSource.huge(
+      HugeIconsStrokeRounded.securityBlock,
+    ),
+  };
 
+  Color _highlightColor(BuildContext context) {
+    if (!plugin.enabled) {
+      return context.colors.surfaceContainerHighest;
+    }
     var hash = 0;
+
     for (final unit in plugin.manifest.id.value.codeUnits) {
       hash = (hash * 31 + unit) & 0x7fffffff;
     }
+
     final accent = HSLColor.fromColor(context.colors.primary);
     return accent.withHue((accent.hue + hash % 360) % 360).toColor();
-  }
-
-  Widget _buildBackdrop(BuildContext context, Color color) {
-    return Align(
-      alignment: Alignment.bottomCenter,
-      child: FractionallySizedBox(
-        heightFactor: 2 / 3,
-        widthFactor: 1,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppRadius.card),
-            gradient: LinearGradient(
-              begin: Alignment.bottomCenter,
-              end: Alignment.topCenter,
-              colors: [
-                color,
-                color.withValues(alpha: 0.5),
-                color.withValues(alpha: 0),
-              ],
-            ),
-          ),
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.xs),
-              child: SaText(
-                'v${plugin.manifest.version}',
-                maxLines: 1,
-                style: AppTextStyle.bodyBold.copyWith(color: color.foreground(context)),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSignerBadge(BuildContext context) {
-    final icon = switch (plugin.signer) {
-      PluginSignerStatus.shingaDeveloper => Icons.verified,
-      PluginSignerStatus.trustedPublisher => Icons.verified_user,
-      PluginSignerStatus.unknownSigned => Icons.key,
-      PluginSignerStatus.unsigned => Icons.key_off,
-      PluginSignerStatus.invalid => Icons.gpp_bad,
-    };
-    final label = plugin.signer.i18n;
-    return Tooltip(
-      message: label,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: context.colors.surfaceContainerHighest,
-          shape: BoxShape.circle,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.xs),
-          child: SaIcon(
-            icon: SaIconSource.material(icon),
-            size: 20,
-            color: context.colors.onSurfaceVariant,
-          ),
-        ),
-      ),
-    );
   }
 }
