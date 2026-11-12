@@ -15,4 +15,4 @@ dependencies:
 dev_dependencies:
   plugin_runtime_d4rt: ^0.1.0
   shinga_plugin_sdk: ^0.1.0
-  test: ^1.31.1
+  test: ^1.32.0

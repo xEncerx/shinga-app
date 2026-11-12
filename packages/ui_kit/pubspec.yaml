@@ -9,7 +9,7 @@ environment:
 resolution: workspace
 
 dependencies:
-  cached_network_image: ^4.0.6
+  cached_network_image: ^4.0.7
   collection: ^1.19.1
   cupertino_ui: ^1.1.6
   flex_color_scheme: ^9.0.0
