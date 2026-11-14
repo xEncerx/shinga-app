@@ -112,6 +112,7 @@ class _LibraryBookmarkManagerState extends State<LibraryBookmarkManager> {
             snapshot.hasData &&
             !snapshot.hasError;
         final values = _pendingOrder ?? snapshot.data ?? const <LibraryBookmark>[];
+        final hasList = ready && values.isNotEmpty;
         return SaAdaptiveSurface(
           title: t.library.manager.title,
           closeLabel: t.common.close,
@@ -121,31 +122,27 @@ class _LibraryBookmarkManagerState extends State<LibraryBookmarkManager> {
               child: SaText(t.common.add),
             ),
           ],
-          content: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: AppSpacing.s,
-            children: [
-              if (snapshot.hasError)
-                Center(
-                  child: SaStateMessage.error(
-                    title: t.library.errors.load,
-                    buttonText: t.common.retry,
-                    onPressed: () => setState(() {
-                      _pendingOrder = null;
-                      _bookmarks = _watchBookmarks();
-                    }),
-                    compact: true,
-                  ),
+          contentIsScrollable: hasList,
+          content: snapshot.hasError
+              ? SaStateMessage.error(
+                  title: t.library.errors.load,
+                  buttonText: t.common.retry,
+                  onPressed: () => setState(() {
+                    _pendingOrder = null;
+                    _bookmarks = _watchBookmarks();
+                  }),
+                  compact: true,
                 )
-              else if (!ready)
-                const Center(child: CircularProgressIndicator())
-              else if (values.isEmpty)
-                SaStateMessage.empty(title: t.common.none),
-              if (ready)
-                ReorderableListView.builder(
+              : !ready
+              ? const Center(child: CircularProgressIndicator())
+              : values.isEmpty
+              ? SaStateMessage.empty(title: t.common.none)
+              : ReorderableListView.builder(
                   shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
+                  primary: false,
                   buildDefaultDragHandles: false,
+                  padding: const EdgeInsets.all(AppSpacing.m),
+                  autoScrollerVelocityScalar: 30,
                   itemCount: values.length,
                   onReorderItem: (from, to) => _move(values, from, to),
                   itemBuilder: (context, index) {
@@ -166,9 +163,10 @@ class _LibraryBookmarkManagerState extends State<LibraryBookmarkManager> {
                                 child: ReorderableDragStartListener(
                                   enabled: !_busy,
                                   index: index,
-                                  child: const Padding(
-                                    padding: EdgeInsets.all(AppSpacing.m),
-                                    child: SaIcon(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(AppSpacing.m)
+                                        .copyWith(right: AppSpacing.s),
+                                    child: const SaIcon(
                                       icon: SaIconSource.huge(
                                         HugeIconsStrokeRounded.dragDropHorizontal,
                                       ),
@@ -233,8 +231,6 @@ class _LibraryBookmarkManagerState extends State<LibraryBookmarkManager> {
                     );
                   },
                 ),
-            ],
-          ),
         );
       },
     );
