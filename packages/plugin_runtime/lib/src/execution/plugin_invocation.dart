@@ -4,7 +4,7 @@ import 'dart:collection';
 /// Release ceilings enforced by the shared runtime supervisor.
 abstract final class PluginRuntimeLimits {
   /// Maximum absolute hard deadline accepted for one invocation.
-  static const Duration maxHardDeadline = Duration(seconds: 125);
+  static const Duration maxHardDeadline = Duration(seconds: 35);
 
   /// Maximum running or terminating physical worker isolates.
   static const int maxConcurrency = 8;
@@ -35,7 +35,7 @@ final class PluginInvocationLimits {
       throw ArgumentError.value(
         hardDeadline,
         'hardDeadline',
-        'must be within 1 microsecond and 125 seconds',
+        'must be within 1 microsecond and 35 seconds',
       );
     }
     return PluginInvocationLimits._(hardDeadline: hardDeadline);

@@ -18,13 +18,13 @@ final class D4rtExecutionPolicy {
       throw ArgumentError.value(maxSteps, 'maxSteps', 'must be within 1..10000000');
     }
     if (timeout <= Duration.zero || timeout > maxAllowedTimeout) {
-      throw ArgumentError.value(timeout, 'timeout', 'must be within 1 microsecond and 120 seconds');
+      throw ArgumentError.value(timeout, 'timeout', 'must be within 1 microsecond and 30 seconds');
     }
     return D4rtExecutionPolicy._(maxSteps: maxSteps, timeout: timeout);
   }
 
   /// Creates the default bounded policy used by the D4rt adapter.
-  const D4rtExecutionPolicy.defaults() : maxSteps = 100000, timeout = const Duration(seconds: 120);
+  const D4rtExecutionPolicy.defaults() : maxSteps = 100000, timeout = maxAllowedTimeout;
 
   const D4rtExecutionPolicy._({required this.maxSteps, required this.timeout});
 
@@ -32,7 +32,7 @@ final class D4rtExecutionPolicy {
   static const int maxAllowedSteps = 10000000;
 
   /// Maximum supported cooperative interpreter timeout.
-  static const Duration maxAllowedTimeout = Duration(seconds: 120);
+  static const Duration maxAllowedTimeout = Duration(seconds: 30);
 
   /// Maximum cooperative interpreter steps for one invocation.
   final int maxSteps;

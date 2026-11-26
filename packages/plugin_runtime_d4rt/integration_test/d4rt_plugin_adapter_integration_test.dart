@@ -286,17 +286,17 @@ final class SourceProvider extends SourceProviderBase {
     expect(result.error?.code, 'execution.d4rt_timeout');
   }, timeout: const Timeout(Duration(minutes: 2)));
 
-  test('standard cooperative and hard ceilings permit long functions without changing steps', () {
+  test('cooperative and hard ceilings bound functions without changing steps', () {
     const standard = D4rtExecutionPolicy.defaults();
-    expect(standard.timeout, const Duration(seconds: 120));
+    expect(standard.timeout, const Duration(seconds: 30));
     expect(standard.maxSteps, 100000);
-    expect(PluginInvocationLimits().hardDeadline, const Duration(seconds: 125));
+    expect(PluginInvocationLimits().hardDeadline, const Duration(seconds: 35));
     expect(
-      () => D4rtExecutionPolicy(maxSteps: 100000, timeout: const Duration(seconds: 121)),
+      () => D4rtExecutionPolicy(maxSteps: 100000, timeout: const Duration(seconds: 31)),
       throwsArgumentError,
     );
     expect(
-      () => PluginInvocationLimits(hardDeadline: const Duration(seconds: 126)),
+      () => PluginInvocationLimits(hardDeadline: const Duration(seconds: 36)),
       throwsArgumentError,
     );
   });

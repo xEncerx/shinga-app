@@ -8,7 +8,7 @@ import 'package:shinga/features/plugins/plugins.dart';
 part 'home_feed_controller.freezed.dart';
 part 'home_feed_state.dart';
 
-/// Owns incremental aggregation and rebuild-stable random carousel selection.
+/// Owns incremental aggregation and rebuild-stable, source-balanced selections.
 final class HomeFeedCubit extends Cubit<HomeFeedState> {
   /// Watches source installation/readiness changes.
   HomeFeedCubit(this._manager, this._catalog) : super(const HomeFeedState()) {
@@ -35,6 +35,8 @@ final class HomeFeedCubit extends Cubit<HomeFeedState> {
   int _generation = 0;
   final Set<SourceReference> _notified = {};
   final Set<SourceTitleReference> _seen = {};
+  final List<SourceReference> _sourceOrder = [];
+  final Map<CatalogHomeKind, List<SourceTitleReference>> _groupOrders = {};
   final Set<Future<void>> _cancellations = {};
   bool _closing = false;
 
@@ -60,6 +62,43 @@ final class HomeFeedCubit extends Cubit<HomeFeedState> {
     );
   }
 
+  List<CatalogTitlePreview> _selectGroup(
+    CatalogHomeKind kind,
+    Map<SourceTitleReference, CatalogTitlePreview> group,
+  ) {
+    final remaining = Map.of(group);
+    final order = <SourceTitleReference>[];
+    final pools = <SourceReference, List<CatalogTitlePreview>>{};
+    void add(CatalogTitlePreview item) {
+      order.add(item.reference);
+      pools.putIfAbsent(item.reference.source, () => []).add(item);
+    }
+
+    for (final reference in _groupOrders[kind] ?? const <SourceTitleReference>[]) {
+      final item = remaining.remove(reference);
+      if (item != null) add(item);
+    }
+    remaining.values.toList()
+      ..shuffle(_random)
+      ..forEach(add);
+    _groupOrders[kind] = order;
+
+    // Round-robin grants equal quotas, including a stable random remainder.
+    // Empty/pending/exhausted sources lend their slots to available pools.
+    // A late source reclaims its share on the next snapshot.
+    final selected = <CatalogTitlePreview>[];
+    for (var row = 0; selected.length < 30; row++) {
+      final before = selected.length;
+      for (final source in _sourceOrder) {
+        final pool = pools[source];
+        if (pool != null && row < pool.length) selected.add(pool[row]);
+        if (selected.length == 30) break;
+      }
+      if (selected.length == before) break;
+    }
+    return List.unmodifiable(selected);
+  }
+
   /// Retries a whole-feed failure; no general refresh control is exposed.
   void reload() {
     if (_closing || isClosed) return;
@@ -67,9 +106,15 @@ final class HomeFeedCubit extends Cubit<HomeFeedState> {
     _cancel(_load);
     _notified.clear();
     _seen.clear();
+    _sourceOrder.clear();
+    _groupOrders.clear();
     emit(const HomeFeedState());
     _load = _catalog.watchGlobalHome().listen((states) {
       if (isClosed || generation != _generation) return;
+      if (_sourceOrder.isEmpty) {
+        _sourceOrder.addAll(states.map((source) => source.source));
+        _sourceOrder.shuffle(_random);
+      }
       final groups = <CatalogHomeKind, Map<SourceTitleReference, CatalogTitlePreview>>{};
       for (final source in states) {
         if (source.result case SourceSuccess<CatalogHome>(:final value)) {
@@ -132,7 +177,7 @@ final class HomeFeedCubit extends Cubit<HomeFeedState> {
           carousel: List.unmodifiable(retained),
           groups: Map.unmodifiable({
             for (final entry in groups.entries)
-              entry.key: List<CatalogTitlePreview>.unmodifiable(entry.value.values),
+              entry.key: _selectGroup(entry.key, entry.value),
           }),
           partialFailure: partial,
           notice: state.notice + (partial == null ? 0 : 1),

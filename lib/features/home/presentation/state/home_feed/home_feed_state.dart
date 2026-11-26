@@ -32,7 +32,7 @@ abstract class HomeFeedState with _$HomeFeedState {
     /// At most thirty source/title references.
     @Default([]) List<CatalogTitlePreview> carousel,
 
-    /// Combined semantic groups in source order.
+    /// At most thirty random titles per group, balanced across available sources.
     @Default({}) Map<CatalogHomeKind, List<CatalogTitlePreview>> groups,
 
     /// Most recent partial failure, if any.

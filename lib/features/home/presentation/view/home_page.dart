@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/core/core.dart';
 import 'package:shinga/features/home/presentation/state/state.dart';
+import 'package:shinga/features/home/presentation/widgets/home_title_carousel.dart';
 import 'package:shinga/features/library/library.dart';
 import 'package:shinga/features/plugins/plugins.dart';
 import 'package:shinga/features/titles/titles.dart';
@@ -68,7 +69,11 @@ class _HomeBody extends StatelessWidget {
             );
           }
           return CatalogTitles(
-            items: state.groups.values.expand((items) => items).toList(),
+            items: {
+              for (final item in state.carousel) item.reference: item,
+              for (final items in state.groups.values)
+                for (final item in items) item.reference: item,
+            }.values.toList(),
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 1440),
@@ -87,7 +92,7 @@ class _HomeBody extends StatelessWidget {
                         SliverToBoxAdapter(
                           child: Padding(
                             padding: const EdgeInsets.all(AppSpacing.m),
-                            child: CatalogTitleCarousel(items: state.carousel),
+                            child: HomeTitleCarousel(items: state.carousel),
                           ),
                         ),
                         if (wide)
