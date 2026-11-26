@@ -1,3 +1,4 @@
+import 'package:d4rt/d4rt.dart';
 import 'package:plugin_protocol/plugin_limits.dart';
 import 'package:plugin_protocol/plugin_storage.dart';
 import 'package:plugin_protocol/plugin_values.dart';
@@ -13,21 +14,19 @@ import 'package:shinga_plugin_sdk/src/source_storage.dart';
 import 'package:shinga_plugin_sdk/src/source_storage_exception.dart';
 import 'package:shinga_plugin_sdk/src/storage_operation.dart';
 
-// The interpreter registers this function; its name is not an authorization boundary.
-external Object? __shingaHost(String operation, Object? payload);
+part 'source_context.g.dart';
+part 'source_context.native_graph.g.dart';
 
 /// Read-only capabilities inherited by one provider invocation.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class SourceContext {
-  SourceContext._(Map<Object?, Object?> runtime)
-    : settings = const _SnapshotSettings(),
-      storage = const _HostStorage(),
-      http = const _HostHttp({}),
-      logger = const _HostLogger(),
-      runtimeInfo = SourceRuntimeInfo(
-        runtime['platform']! as String,
-        LocaleTag.tryParse(runtime['locale']! as String)!,
-        (runtime['capabilities']! as List<Object?>).cast<String>().toSet(),
-      );
+  SourceContext._({
+    required this.settings,
+    required this.storage,
+    required this.http,
+    required this.logger,
+    required this.runtimeInfo,
+  });
 
   /// The immutable invocation settings.
   final SourceSettings settings;
@@ -45,46 +44,78 @@ final class SourceContext {
   final SourceRuntimeInfo runtimeInfo;
 }
 
-SourceContext? _invocationContext;
-
-SourceContext _sourceContext() => _invocationContext ??= SourceContext._(
-  __shingaHost('runtime.info', null)! as Map<Object?, Object?>,
-);
+/// Creates an invocation-local context backed by host-authorized operations.
+///
+/// This host bootstrap function is exported only from `native_runtime.dart`.
+SourceContext createNativeSourceContext(Object? Function(String, Object?) hostCall) {
+  final runtime = hostCall('runtime.info', null)! as Map<Object?, Object?>;
+  return SourceContext._(
+    settings: _SnapshotSettings(hostCall),
+    storage: _HostStorage(hostCall),
+    http: _HostHttp(hostCall, const {}),
+    logger: _HostLogger(hostCall),
+    runtimeInfo: createNativeSourceRuntimeInfo(
+      runtime['platform']! as String,
+      LocaleTag.tryParse(runtime['locale']! as String)!,
+      (runtime['capabilities']! as List<Object?>).cast<String>().toSet(),
+    ),
+  );
+}
 
 final class _SnapshotSettings implements SourceSettings {
-  const _SnapshotSettings();
+  const _SnapshotSettings(this._hostCall);
+  final Object? Function(String, Object?) _hostCall;
 
   @override
-  Future<T?> get<T extends Object>(String id) async {
-    final requested = T == String
+  Future<T?> get<T extends Object>(String id) async => (await _read(id, T)) as T?;
+
+  Future<Object?> _read(String id, Type requestedType) async {
+    final requested = requestedType == String
         ? 'String'
-        : T == bool
+        : requestedType == bool
         ? 'bool'
-        : T == num
+        : requestedType == num
         ? 'num'
-        : T.toString() == 'List<String>'
+        : requestedType == (List<String>)
         ? 'List<String>'
         : 'unsupported';
-    final response = __shingaHost('settings.get', {'id': id, 'type': requested});
+    final response = _hostCall('settings.get', {'id': id, 'type': requested});
     final data = response! as Map<Object?, Object?>;
     final code = data['code'];
     if (code is String) throw SourceSettingsException(code);
     final value = data['value'];
-    return (value is List ? List<String>.unmodifiable(value.cast<String>()) : value) as T?;
+    return value is List ? List<String>.unmodifiable(value.cast<String>()) : value;
   }
 }
 
+/// Reads an invocation snapshot using a host-resolved Dart setting category.
+Future<Object?> readNativeSourceSetting(SourceSettings settings, String id, Type requestedType) {
+  if (settings is! _SnapshotSettings) {
+    throw ArgumentError.value(settings, 'settings', 'must be an invocation snapshot');
+  }
+  return settings._read(id, requestedType);
+}
+
+/// Checks a raw batch before an interpreter bridge copies its outer list.
+bool nativeStorageBatchTooLarge(Object? value) =>
+    value is List && value.length > PluginStorageLimits.maxBatchOperations;
+
+/// Records a rejected best-effort log without copying its unbounded arguments.
+void recordRejectedNativeLog(SourceLogger logger) {
+  if (logger is! _HostLogger) throw ArgumentError.value(logger, 'logger');
+  logger._hostCall('logger.write', null);
+}
+
 final class _HostStorage implements SourceStorage {
-  const _HostStorage();
+  const _HostStorage(this._hostCall);
+  final Object? Function(String, Object?) _hostCall;
 
   Future<Object?> _call(String method, Object? payload) async {
     if (payload is Map && payload['key'] is String) {
       _validateKey(payload['key'] as String);
     }
-    // The interpreter's native bridge may complete asynchronously; Dart's await
-    // also accepts its synchronous Object? result on the native SDK path.
-    // ignore: await_only_futures
-    final response = await __shingaHost('storage.$method', payload);
+    final dynamic pending = _hostCall('storage.$method', payload);
+    final response = await pending;
     final data = response! as Map<Object?, Object?>;
     final errorCode = data['code'];
     if (errorCode is String) throw SourceStorageException(errorCode);
@@ -152,18 +183,20 @@ final class _HostStorage implements SourceStorage {
 }
 
 final class _HostHttp implements SourceHttp {
-  const _HostHttp(this.defaults);
+  const _HostHttp(this._hostCall, this.defaults);
+  final Object? Function(String, Object?) _hostCall;
   final Map<String, String> defaults;
 
   @override
   SourceHttp withDefaults({required Map<String, String> headers}) {
+    validateSourceHttpGraph([defaults, headers]);
     final merged = <String, String>{};
     for (final layer in [defaults, headers]) {
       for (final entry in layer.entries) {
         merged[entry.key.toLowerCase()] = entry.value;
       }
     }
-    return _HostHttp(Map.unmodifiable(merged));
+    return _HostHttp(_hostCall, Map.unmodifiable(merged));
   }
 
   @override
@@ -196,19 +229,18 @@ final class _HostHttp implements SourceHttp {
     Map<String, Object?> payload,
     SourceHttpResponseKind responseKind,
   ) async {
-    // The host injects this shared entrypoint with an asynchronous HTTP reply,
-    // although its signature also covers synchronous capabilities.
-    // ignore: await_only_futures
-    final reply = await __shingaHost('http.send', payload);
+    final dynamic pending = _hostCall('http.send', payload);
+    final reply = await pending;
     return SourceHttpCodec.decode(reply! as Map<Object?, Object?>, responseKind);
   }
 }
 
 final class _HostLogger implements SourceLogger {
-  const _HostLogger();
+  const _HostLogger(this._hostCall);
+  final Object? Function(String, Object?) _hostCall;
 
   void _emit(String level, String message, Map<String, JsonValue>? details) {
-    __shingaHost('logger.write', {'level': level, 'message': message, 'details': details});
+    _hostCall('logger.write', {'level': level, 'message': message, 'details': details});
   }
 
   @override
@@ -224,13 +256,29 @@ final class _HostLogger implements SourceLogger {
   void error(String message, [Map<String, JsonValue>? details]) => _emit('error', message, details);
 }
 
+/// Signature metadata generated from the provider declaration.
+final class SourceProviderContractMethod {
+  /// Creates one generated provider method description.
+  const SourceProviderContractMethod(this.returnType, this.parameterTypes, this.isRequired);
+
+  /// Declared asynchronous return type.
+  final String returnType;
+
+  /// Declared positional argument types in order.
+  final List<String> parameterTypes;
+
+  /// Whether the provider must override the method.
+  final bool isRequired;
+}
+
 /// Base contract implemented by one plugin entry `SourceProvider`.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 abstract class SourceProviderBase {
   /// Creates a provider with an inherited read-only invocation context.
   SourceProviderBase();
 
   /// Capabilities shared by providers running inside this worker invocation.
-  SourceContext get context => _sourceContext();
+  SourceContext get context => throw StateError('Provider context requires native dispatch.');
 
   /// Declares ordered local fields, valid form defaults and local sorts.
   Future<SourceSearchSchema> getSearchSchema();

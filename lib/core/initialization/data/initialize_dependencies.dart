@@ -157,13 +157,17 @@ final Map<String, FutureOr<void> Function($MutableDependencies deps)> _initializ
       currentLocale: () =>
           LocaleTag.tryParse(LocaleSettings.currentLocale.flutterLocale.toLanguageTag())!,
       platform: Platform.operatingSystem,
+      onRestoreFailure: (failure) => deps.logger.warning(
+        '[Plugins] Rejected persisted installation '
+        '${failure.reference.installationId}: ${failure.diagnosticCodes.join(', ')}',
+      ),
     );
     deps
+      ..addDisposer(plugins.dispose)
       ..pluginManager = plugins.manager
       ..sourceCatalog = plugins.catalog
       ..pluginAuthoring = plugins.authoring
-      ..pluginSigningIdentity = signingIdentity
-      ..addDisposer(plugins.dispose);
+      ..pluginSigningIdentity = signingIdentity;
   },
 
   'Initialize local library': (deps) async {

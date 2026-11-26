@@ -1,5 +1,7 @@
 import 'package:d4rt/d4rt.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
+import 'package:plugin_runtime_d4rt/src/d4rt_dom_bridge.dart';
+import 'package:plugin_runtime_d4rt/src/d4rt_native_sdk_bridge.dart';
 import 'package:plugin_runtime_d4rt/src/d4rt_plugin_api_v1_profile.dart';
 
 /// Inspects Dart source through generic safety and one exact D4rt API profile.
@@ -13,7 +15,6 @@ final class D4rtPluginConformanceInspector {
     required String relativePath,
     required PluginApiAdapter apiAdapter,
     required PluginRuntimeBridgeIdentity runtimeBridgeIdentity,
-    required Map<String, String> sdkSources,
   }) {
     final profile = _exactProfile(
       apiAdapter,
@@ -24,15 +25,6 @@ final class D4rtPluginConformanceInspector {
         _error(
           'plugin.api.bridge_unavailable',
           'No exact D4rt profile is available for this Plugin API.',
-          relativePath,
-        ),
-      ];
-    }
-    if (!profile.acceptsSdkSources(sdkSources)) {
-      return [
-        _error(
-          'plugin.api.contract_unavailable',
-          'The selected trusted SDK is unavailable.',
           relativePath,
         ),
       ];
@@ -50,7 +42,10 @@ final class D4rtPluginConformanceInspector {
     if (contractDiagnostics.isNotEmpty) return contractDiagnostics;
 
     try {
-      D4rt().analyze(source: source, sources: sdkSources);
+      final interpreter = D4rt();
+      registerD4rtSdkInspection(interpreter);
+      registerD4rtDomBridge(interpreter);
+      interpreter.analyze(source: source);
     } on SourceCodeException {
       return [
         _error(
@@ -77,8 +72,8 @@ D4rtPluginApiV1Profile? _exactProfile(
   required PluginRuntimeBridgeIdentity runtimeBridgeIdentity,
 }) {
   final profile = switch ((
-    apiAdapter.pluginApiVersion,
-    runtimeBridgeIdentity.pluginApiVersion,
+    apiAdapter.bridgeRevision,
+    runtimeBridgeIdentity.bridgeRevision,
     runtimeBridgeIdentity.runtimeAdapterId,
     runtimeBridgeIdentity.runtimeProfileId,
   )) {
@@ -89,7 +84,7 @@ D4rtPluginApiV1Profile? _exactProfile(
 
   final selectedBridge = apiAdapter.bridgeForRuntime(runtimeBridgeIdentity.runtimeAdapterId);
   if (selectedBridge == null ||
-      selectedBridge.pluginApiVersion != runtimeBridgeIdentity.pluginApiVersion ||
+      selectedBridge.bridgeRevision != runtimeBridgeIdentity.bridgeRevision ||
       selectedBridge.runtimeAdapterId != runtimeBridgeIdentity.runtimeAdapterId ||
       selectedBridge.runtimeProfileId != runtimeBridgeIdentity.runtimeProfileId ||
       apiAdapter.trustedSdkUri != profile.trustedSdkUri ||

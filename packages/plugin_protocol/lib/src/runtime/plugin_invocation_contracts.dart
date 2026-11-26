@@ -1,7 +1,5 @@
 import 'package:meta/meta.dart';
-import 'package:plugin_protocol/src/runtime/bounded_json_codec.dart';
 import 'package:plugin_protocol/src/runtime/plugin_error.dart';
-import 'package:plugin_protocol/src/runtime/plugin_protocol_limits.dart';
 
 /// A version-neutral request to invoke one plugin method.
 abstract interface class PluginInvocationRequest {
@@ -14,32 +12,21 @@ abstract interface class PluginInvocationRequest {
   /// The inspected plugin release version.
   String get pluginVersion;
 
-  /// The exact Plugin API selected for this invocation.
-  int get pluginApiVersion;
-
   /// The plugin method to execute.
   String get method;
 
-  /// The bounded JSON-compatible input value.
+  /// The immutable native input value.
   Object? get params;
 }
 
-/// An owned, bounded terminal outcome for same-binary invocation transport.
+/// A terminal outcome for same-binary invocation transport.
 ///
-/// Constructors enforce the success/error invariant before isolate delivery;
-/// adapters cannot supply a mutable or unsendable alternative implementation.
-/// Successful payloads have 10000 nodes and container depth 31 (root depth zero),
-/// without an envelope node reserve; their byte ceiling remains 262121.
+/// A successful value must be an immutable native graph. The worker checks its
+/// aggregate budget and method type before sending the envelope.
 @immutable
 final class PluginInvocationResponse {
-  /// Captures a successful JSON result, including a successful `null` result.
-  PluginInvocationResponse.success(Object? value)
-    : result = const BoundedJsonCodec(
-        maxBytes: PluginProtocolLimits.maxInvocationOutputBytes,
-        hardMaxBytes: PluginProtocolLimits.maxOutputBytes,
-        maxContainerDepth: PluginProtocolLimits.maxInvocationPayloadDepth,
-      ).validateAndCopy(value),
-      error = null;
+  /// Creates a successful outcome, including a successful `null` result.
+  const PluginInvocationResponse.success(Object? value) : result = value, error = null;
 
   /// Creates a failure retaining only the validated safe error.
   const PluginInvocationResponse.failure(PluginError this.error) : result = null;

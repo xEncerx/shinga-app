@@ -139,6 +139,7 @@ final class PluginManager implements PluginManagerApi {
 
   final PluginApplication _app;
   final Map<String, _Installed> _installed = {};
+  final List<PluginRestoreFailure> _restoreFailures = [];
   final Map<String, Future<void>> _tails = {};
   final _changes = StreamController<List<InstalledPlugin>>.broadcast(sync: true);
   bool _closed = false;
@@ -147,6 +148,10 @@ final class PluginManager implements PluginManagerApi {
   @override
   List<InstalledPlugin> get installed =>
       List.unmodifiable(_installed.values.map((entry) => entry.descriptor));
+
+  /// Safe per-record manifest rejections from startup restoration.
+  @override
+  List<PluginRestoreFailure> get restoreFailures => List.unmodifiable(_restoreFailures);
 
   /// Emits a current snapshot followed by every committed installation change.
   @override
@@ -175,7 +180,18 @@ final class PluginManager implements PluginManagerApi {
   Future<void> _restore() async {
     for (final record in _app._persistence.registry.entries) {
       final files = await _app._persistence.registry.readSnapshot(record);
-      final verified = await _verify(files, projectId: record.projectId);
+      final _VerifiedPackage verified;
+      try {
+        verified = await _verify(files, projectId: record.projectId);
+      } on PluginManifestRejected catch (error) {
+        _restoreFailures.add(
+          PluginRestoreFailure(
+            SourceReference(pluginId: record.pluginId, installationId: record.installationId),
+            error.diagnostics.map((diagnostic) => diagnostic.code).toList(growable: false),
+          ),
+        );
+        continue;
+      }
       final verification = verified.signature;
       final key = verification is PluginAuthenticatedSignature ? verification.publicKey : null;
       if (verified.manifest.id.value != record.pluginId ||
@@ -240,6 +256,9 @@ final class PluginManager implements PluginManagerApi {
           throw PluginContentRejected(PluginPreparationSubject.package, inspection.diagnostics);
         }
         final manifest = verified.manifest;
+        if (_restoreFailures.any((failure) => failure.reference.pluginId == manifest.id.value)) {
+          throw PluginInstallationSnapshotInvalid();
+        }
         final verification = verified.signature;
         final digest = verified.digest;
         final old = _installed[manifest.id.value];
@@ -411,6 +430,22 @@ final class PluginManager implements PluginManagerApi {
   /// Removes authority, drains work and completes physical package-owned cleanup.
   @override
   Future<void> uninstall(SourceReference reference) => _serial(reference.pluginId, () async {
+    final rejected = _restoreFailures.where((failure) => failure.reference == reference);
+    if (rejected.isNotEmpty) {
+      try {
+        await _app._persistence.registry.remove(reference.pluginId, reference.installationId);
+      } finally {
+        if (!_app._persistence.registry.entries.any(
+          (record) => record.pluginId == reference.pluginId,
+        )) {
+          _restoreFailures.removeWhere((failure) => failure.reference == reference);
+          _app._persistence.retireLogs(reference.installationId);
+          _app._catalog._invalidate(reference.pluginId);
+          _emit();
+        }
+      }
+      return;
+    }
     final entry = _resolve(reference);
     await entry.stop();
     try {

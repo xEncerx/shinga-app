@@ -38,7 +38,7 @@ void main() {
             'id': 'dev.example.persistence',
             'name': 'Persistence fixture',
             'version': '1.0.0',
-            'pluginApiVersion': 1,
+            'pluginApiVersion': '>=1.0.0 <2.0.0',
             'entry': 'index.dart',
             'settings': [
               {
@@ -261,7 +261,7 @@ void main() {
         'id': 'dev.example.migrate',
         'name': 'Migration fixture',
         'version': '1.0.0',
-        'pluginApiVersion': 1,
+        'pluginApiVersion': '>=1.0.0 <2.0.0',
         'entry': 'index.dart',
         'settings': [
           {
@@ -392,7 +392,7 @@ void main() {
             'id': 'dev.example.cas-migration',
             'name': 'CAS migration',
             'version': '1.0.0',
-            'pluginApiVersion': 1,
+            'pluginApiVersion': '>=1.0.0 <2.0.0',
             'entry': 'index.dart',
             'settings': [
               {
@@ -447,7 +447,7 @@ void main() {
       'id': 'dev.example.selection-migration',
       'name': 'Selection migration',
       'version': '1.0.0',
-      'pluginApiVersion': 1,
+      'pluginApiVersion': '>=1.0.0 <2.0.0',
       'entry': 'index.dart',
       'settings': [
         for (final id in ids)

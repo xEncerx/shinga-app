@@ -6,15 +6,14 @@ import 'package:plugin_host_persistence/plugin_host_persistence.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
 import 'package:plugin_runtime_d4rt/plugin_runtime_d4rt.dart';
+import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
 import 'package:test/test.dart';
 
 void main() {
   test('minimal source completes the full production Plugin API-v1 flow', () async {
-    final api = PluginApiRegistry(
-      adapters: const [D4rtPluginApiV1Profile()],
-    );
+    const api = D4rtPluginApiV1Profile();
     final adapters = PluginRuntimeAdapterRegistry([D4rtPluginAdapter()]);
-    final catalog = PluginProfileCatalog(apiRegistry: api, runtimeAdapters: adapters);
+    final catalog = PluginProfileCatalog(apiAdapter: api, runtimeAdapters: adapters);
     final inspector = PluginPackageInspector(
       manifestLoader: const PluginManifestLoader(parser: PluginManifestParser()),
       catalog: catalog,
@@ -36,25 +35,25 @@ void main() {
     );
     final cases = <String, Object?>{
       'getSearchSchema': null,
-      'search': {
-        'query': 'minimal',
-        'values': {
-          'author': {'kind': 'text', 'value': 'Example Author'},
-          'chapters': {'kind': 'number', 'value': 10},
-          'completed': {'kind': 'boolean', 'value': false},
-          'edition': {'kind': 'singleChoice', 'optionId': 'standard'},
-          'tags': {
-            'kind': 'multiChoice',
-            'included': ['action-local', 'staff'],
-            'excluded': ['experimental'],
-          },
-          'years': {'kind': 'range', 'min': 2020, 'max': 2026},
+      'search': SourceSearchRequest(
+        query: 'minimal',
+        values: {
+          'author': const TextValue('Example Author'),
+          'chapters': NumberValue(10),
+          'completed': const BooleanValue(false),
+          'edition': SingleChoiceValue('standard'),
+          'tags': MultiChoiceValue(
+            positiveMode: PositiveMatchMode.any,
+            included: ['action-local', 'staff'],
+            excluded: ['experimental'],
+          ),
+          'years': RangeValue(min: 2020, max: 2026),
         },
-        'sort': {'id': 'chapters', 'direction': 'descending'},
-      },
-      'getTitle': 'minimal-title',
+        sort: SourceSortSelection(id: 'chapters', direction: SourceSortDirection.descending),
+      ),
+      'getTitle': SourceTitleId('minimal-title'),
       'getHome': null,
-      'getInitialReadUrl': 'minimal-title',
+      'getInitialReadUrl': SourceTitleId('minimal-title'),
     };
 
     final responses = <String, PluginInvocationResponse>{};
@@ -75,17 +74,11 @@ void main() {
         reason: '${entry.key}: ${entry.value.error?.category.name}/${entry.value.error?.code}',
       );
     }
-    final schema = responses['getSearchSchema']!.result! as Map<String, Object?>;
-    expect(
-      (schema['sections']! as List<Object?>).map((item) => (item! as Map<String, Object?>)['id']),
-      ['content', 'publication', 'period'],
-    );
-    final firstPage = responses['search']!.result! as Map<String, Object?>;
-    expect(
-      (firstPage['items']! as List<Object?>).map((item) => (item! as Map<String, Object?>)['id']),
-      ['second-title'],
-    );
-    final cursor = firstPage['nextContinuation']! as Map<String, Object?>;
+    final schema = responses['getSearchSchema']!.result! as SourceSearchSchema;
+    expect(schema.sections.map((item) => item.id), ['content', 'publication', 'period']);
+    final firstPage = responses['search']!.result! as SourceSearchResult;
+    expect(firstPage.items.map((item) => item.id.value), ['second-title']);
+    final cursor = firstPage.nextContinuation! as Map<String, Object?>;
     expect(Uri.parse(cursor['uri']! as String).queryParameters, {
       'q': 'minimal',
       'by': 'Example Author',
@@ -103,35 +96,37 @@ void main() {
       artifact: artifact,
       invocationId: 'smoke-resumed',
       method: 'search',
-      params: {...cases['search']! as Map<String, Object?>, 'continuation': cursor},
+      params: SourceSearchRequest(
+        query: (cases['search']! as SourceSearchRequest).query,
+        values: (cases['search']! as SourceSearchRequest).values,
+        sort: (cases['search']! as SourceSearchRequest).sort,
+        continuation: cursor,
+      ),
       limits: PluginInvocationLimits(hardDeadline: const Duration(seconds: 10)),
     );
     expect(resumed.isSuccess, isTrue, reason: resumed.error?.code);
-    final lastPage = resumed.result! as Map<String, Object?>;
-    expect(
-      (lastPage['items']! as List<Object?>).map((item) => (item! as Map<String, Object?>)['id']),
-      ['minimal-title'],
-    );
-    expect(lastPage['nextContinuation'], isNull);
+    final lastPage = resumed.result! as SourceSearchResult;
+    expect(lastPage.items.map((item) => item.id.value), ['minimal-title']);
+    expect(lastPage.nextContinuation, isNull);
     final queryOnly = await executor.invoke(
       artifact: artifact,
       invocationId: 'smoke-query-only',
       method: 'search',
-      params: {'query': 'minimal', 'values': <String, Object?>{}},
+      params: SourceSearchRequest(query: 'minimal'),
       limits: PluginInvocationLimits(hardDeadline: const Duration(seconds: 10)),
     );
     expect(queryOnly.isSuccess, isTrue, reason: queryOnly.error?.code);
-    final global = queryOnly.result! as Map<String, Object?>;
+    final global = queryOnly.result! as SourceSearchResult;
+    expect(global.items.map((item) => item.id.value), ['minimal-title']);
     expect(
-      (global['items']! as List<Object?>).map((item) => (item! as Map<String, Object?>)['id']),
-      ['minimal-title'],
-    );
-    expect(
-      Uri.parse((global['nextContinuation']! as Map<String, Object?>)['uri']! as String)
+      Uri.parse((global.nextContinuation! as Map<String, Object?>)['uri']! as String)
           .queryParameters,
       {'q': 'minimal'},
     );
-    expect(responses['getInitialReadUrl']!.result, 'https://example.com/read/minimal-title');
+    expect(
+      responses['getInitialReadUrl']!.result,
+      Uri.parse('https://example.com/read/minimal-title'),
+    );
     await _requirePhysicalRelease(scheduler);
     expect(scheduler.active, 0);
     expect(scheduler.queued, 0);
@@ -149,11 +144,9 @@ void main() {
         currentLocale: () => locale,
       );
       try {
-        final api = PluginApiRegistry(
-          adapters: const [D4rtPluginApiV1Profile()],
-        );
+        const api = D4rtPluginApiV1Profile();
         final adapters = PluginRuntimeAdapterRegistry([D4rtPluginAdapter()]);
-        final catalog = PluginProfileCatalog(apiRegistry: api, runtimeAdapters: adapters);
+        final catalog = PluginProfileCatalog(apiAdapter: api, runtimeAdapters: adapters);
         final inspection =
             await PluginPackageInspector(
               manifestLoader: const PluginManifestLoader(parser: PluginManifestParser()),
@@ -167,7 +160,7 @@ void main() {
                       'id': 'dev.example.windows-host-smoke',
                       'name': 'Windows Host Smoke',
                       'version': '1.0.0',
-                      'pluginApiVersion': 1,
+                      'pluginApiVersion': '>=1.0.0 <2.0.0',
                       'entry': 'index.dart',
                       'settings': [
                         {
@@ -229,20 +222,14 @@ final class SourceProvider extends SourceProviderBase {
               artifact: valid.artifact,
               invocationId: invocationId,
               method: 'search',
-              params: {
-                'values': <String, Object?>{},
-              },
+              params: SourceSearchRequest(),
               limits: PluginInvocationLimits(hardDeadline: const Duration(seconds: 10)),
             );
         final first = await invoke(host, 'windows-first');
         expect(first.isSuccess, isTrue, reason: first.error?.code);
-        expect(first.result, {
-          'items': <Object?>[],
-          'nextContinuation': {
-            'savedName': 'retained',
-            'locale': 'en-US',
-          },
-        });
+        final firstPage = first.result! as SourceSearchResult;
+        expect(firstPage.items, isEmpty);
+        expect(firstPage.nextContinuation, {'savedName': 'retained', 'locale': 'en-US'});
         expect(host.readLogs(installation).entries.single.message, 'secret [REDACTED]');
         await host.dispose();
         host = PluginHostPersistence(
@@ -295,11 +282,9 @@ final class SourceProvider extends SourceProviderBase {
         currentLocale: () => locale,
       );
       try {
-        final api = PluginApiRegistry(
-          adapters: const [D4rtPluginApiV1Profile()],
-        );
+        const api = D4rtPluginApiV1Profile();
         final adapters = PluginRuntimeAdapterRegistry([D4rtPluginAdapter()]);
-        final catalog = PluginProfileCatalog(apiRegistry: api, runtimeAdapters: adapters);
+        final catalog = PluginProfileCatalog(apiAdapter: api, runtimeAdapters: adapters);
         final inspection =
             await PluginPackageInspector(
               manifestLoader: const PluginManifestLoader(parser: PluginManifestParser()),
@@ -313,7 +298,7 @@ final class SourceProvider extends SourceProviderBase {
                       'id': 'dev.example.android-host-smoke',
                       'name': 'Android Host Smoke',
                       'version': '1.0.0',
-                      'pluginApiVersion': 1,
+                      'pluginApiVersion': '>=1.0.0 <2.0.0',
                       'entry': 'index.dart',
                       'settings': [
                         {
@@ -373,17 +358,14 @@ final class SourceProvider extends SourceProviderBase {
               artifact: valid.artifact,
               invocationId: id,
               method: 'search',
-              params: {
-                'values': <String, Object?>{},
-              },
+              params: SourceSearchRequest(),
               limits: PluginInvocationLimits(hardDeadline: const Duration(seconds: 10)),
             );
         final first = await invoke(host, 'android-first');
         expect(first.isSuccess, isTrue, reason: first.error?.code);
-        expect(first.result, {
-          'items': <Object?>[],
-          'nextContinuation': {'savedName': 'retained', 'locale': 'en-US'},
-        });
+        final firstPage = first.result! as SourceSearchResult;
+        expect(firstPage.items, isEmpty);
+        expect(firstPage.nextContinuation, {'savedName': 'retained', 'locale': 'en-US'});
         expect(host.readLogs(installation).entries.single.message, 'secret [REDACTED]');
         await host.dispose();
         host = PluginHostPersistence(

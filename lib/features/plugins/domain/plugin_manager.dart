@@ -70,6 +70,19 @@ final class InstalledPlugin {
   final List<NetworkHostPattern> grantedHosts;
 }
 
+/// One persisted installation rejected by normal manifest validation at startup.
+final class PluginRestoreFailure {
+  /// Captures its existing identity and safe structural diagnostic codes.
+  PluginRestoreFailure(this.reference, List<String> diagnosticCodes)
+    : diagnosticCodes = List.unmodifiable(diagnosticCodes);
+
+  /// Identity of the unchanged persisted record.
+  final SourceReference reference;
+
+  /// Stable manifest diagnostics without untrusted source or secret values.
+  final List<String> diagnosticCodes;
+}
+
 /// Observable comparison with the installation captured during preparation.
 enum PluginInstallKind {
   /// No existing installation.
@@ -167,6 +180,9 @@ abstract interface class PluginInstallDecision {
 abstract interface class PluginManagerApi {
   /// Current immutable installation descriptors.
   List<InstalledPlugin> get installed;
+
+  /// Startup manifest rejections; their persisted records remain unchanged.
+  List<PluginRestoreFailure> get restoreFailures;
 
   /// Emits the current snapshot and subsequent changes.
   Stream<List<InstalledPlugin>> watchInstalled();

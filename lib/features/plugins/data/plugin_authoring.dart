@@ -612,7 +612,19 @@ final class PluginEditorSession implements PluginEditor {
       final method = _SourceProfileAdapter.methodForRun(request);
       Object? params;
       if (request case PluginRunTitle(:final titleId) || PluginRunInitialReadUrl(:final titleId)) {
-        params = titleId;
+        try {
+          params = sdk.SourceTitleId(titleId);
+        } on Object catch (error) {
+          if (error is! ArgumentError) rethrow;
+          final failure = SourceErrorMapper.fromTransport(
+            PluginError(
+              category: PluginErrorCategory.protocolViolation,
+              code: 'api.params_invalid',
+            ),
+          )!;
+          _terminal(captured, id, cancellation, PluginEditorSourceFailure(failure));
+          return;
+        }
       }
       PluginInvocationResponse response;
       if (request is PluginRunSearch) {
@@ -629,7 +641,7 @@ final class PluginEditorSession implements PluginEditor {
         }
         final Object? searchParams;
         try {
-          searchParams = _SourceProfileAdapter.encodeSearch(request.input, _continuation);
+          searchParams = _SourceProfileAdapter.request(request.input, _continuation);
         } on Object {
           _terminal(
             captured,

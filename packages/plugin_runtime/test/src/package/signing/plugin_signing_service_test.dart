@@ -7,17 +7,17 @@ import 'package:plugin_runtime/src/package/signing/signature_format_registry.dar
 import 'package:plugin_runtime/src/package/signing/signature_format_v1.dart';
 import 'package:test/test.dart';
 
-// Independently computed using Python hashlib and cryptography Ed25519,
+// Independently computed using Node.js crypto SHA-256 and Ed25519,
 // RFC 8032 test seed/public key, and the approved v1 framing. Not emitted by
 // the Dart implementation under test.
 const _seedHex = '9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60';
 const _publicKey = '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo';
-const _digest = 'R9Gry-28tmWSAfba02U31lx5TW_6dryeT6qlqXFEpyI';
+const _digest = 'LeHgonGHHgWrin68ThpquH5CojjgT6Xncn_QeAkcosk';
 const _signature =
-    'fXTRgIIcmh4gmVUOv2PSWzaB4SbKXU9THaaQXj5M7LBsAepUIurC0E9DAXzxQziqZqevmpeC0hlI9l_Pby8XDQ';
+    '3EhflwPg3EWk1Lo8wv_HA4mDPuClhVtPlWqdmACzla0EaLC6-gHE0D7kMbFz3vVO0aOIu9vj3B_PzPp8nHKCBg';
 const _fingerprint = '21fe31dfa154a261626bf854046fd2271b7bed4b6abe45aa58877ef47f9721b9';
 const _manifest =
-    '{"manifestVersion":1,"id":"dev.example.minimal","name":"Minimal Source","version":"1.0.0","pluginApiVersion":1,"entry":"index.dart"}';
+    '{"manifestVersion":1,"id":"dev.example.minimal","name":"Minimal Source","version":"1.0.0","pluginApiVersion":">=1.0.0 <2.0.0","entry":"index.dart"}';
 const _entry = 'class SourceProvider extends SourceProviderBase {}';
 
 List<int> _hex(String hex) => [

@@ -1,0 +1,7 @@
+builders:
+  native_graph:
+    import: "package:plugin_native_generator/builder.dart"
+    builder_factories: ["nativeGraphBuilder"]
+    build_extensions: {".dart": [".native_graph.g.dart"]}
+    auto_apply: dependents
+    build_to: source

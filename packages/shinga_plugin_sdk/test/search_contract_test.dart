@@ -1,10 +1,9 @@
 import 'dart:collection';
 import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
-import 'package:shinga_plugin_sdk/source_api_v1_codec.dart';
 import 'package:test/test.dart';
 
 void main() {
-  test('integer domains and unilateral ranges preserve native and raw selection semantics', () {
+  test('integer domains and unilateral ranges preserve native selection semantics', () {
     final integer = RangeField(id: 'r', label: _label, min: 0, max: 10, integerOnly: true);
     final number = NumberField(id: 'n', label: _label, min: 0, max: 10, integerOnly: true);
     for (final selected in [
@@ -13,14 +12,8 @@ void main() {
       RangeValue(min: 0, max: 10),
     ]) {
       SearchSchemaValidator.validateValue(integer, selected);
-      final wire = SourceApiV1Codec.encodeSearchRequest(
-        SourceSearchRequest(values: {'r': selected}),
-      );
-      final decoded = SourceApiV1Codec.decodeSearchRequest(wire).values['r']! as RangeValue;
-      expect([decoded.min, decoded.max], [selected.min, selected.max]);
-      final entry = (wire['values']! as Map)['r']! as Map;
-      expect(entry.containsKey('min'), selected.min != null);
-      expect(entry.containsKey('max'), selected.max != null);
+      final selectedAgain = SourceSearchRequest(values: {'r': selected}).values['r']! as RangeValue;
+      expect([selectedAgain.min, selectedAgain.max], [selected.min, selected.max]);
     }
     expect(integer.read(SourceSearchRequest()), isNull);
     SearchSchemaValidator.validateValue(number, NumberValue(0.0));
@@ -43,70 +36,22 @@ void main() {
         () => NumberField(id: 'n', label: _label, max: bound, integerOnly: true),
         throwsArgumentError,
       );
-      expect(
-        () => SourceApiV1Codec.decodeSearchSchema(
-          _rawSchema([
-            {
-              'id': 'r',
-              'label': {'en': 'R'},
-              'kind': 'range',
-              'integerOnly': true,
-              'min': bound,
-            },
-          ]),
-        ),
-        throwsA(isA<SourceApiV1CodecException>()),
-      );
-    }
-    for (final field in [
-      {
-        'id': 'r',
-        'label': {'en': 'R'},
-        'kind': 'range',
-        'integerOnly': true,
-        'defaultValue': {'kind': 'range', 'max': 0.5},
-      },
-      {
-        'id': 'n',
-        'label': {'en': 'N'},
-        'kind': 'number',
-        'integerOnly': true,
-        'defaultValue': {'kind': 'number', 'value': 0.5},
-      },
-    ]) {
-      expect(
-        () => SourceApiV1Codec.decodeSearchSchema(_rawSchema([field])),
-        throwsA(isA<SourceApiV1CodecException>()),
-      );
     }
     expect(RangeValue.new, throwsArgumentError);
     final fractional = RangeField(id: 'r', label: _label, min: 0, max: 10);
     SearchSchemaValidator.validateValue(fractional, RangeValue(min: 1.5));
     SearchSchemaValidator.validateValue(NumberField(id: 'n', label: _label), NumberValue(1.5));
-    final normalized = SourceApiV1Codec.canonicalizeMethodParams('search', {
-      'values': {
-        'r': {'kind': 'range', 'min': null, 'max': 0.0},
-      },
-    });
-    expect(normalized, {
-      'values': {
-        'r': {'kind': 'range', 'max': 0.0},
-      },
-    });
-    for (final range in [
-      {'kind': 'range'},
-      {'kind': 'range', 'min': null, 'max': null},
-      {'kind': 'range', 'min': 2, 'max': 1},
-      {'kind': 'range', 'min': double.nan},
-      {'kind': 'range', 'max': double.infinity},
-      {'kind': 'range', 'min': 9007199254740992.0},
+    final normalized = RangeValue(max: 0.0);
+    expect(normalized.min, isNull);
+    expect(normalized.max, 0.0);
+    for (final range in <(num?, num?)>[
+      (null, null),
+      (2, 1),
+      (double.nan, null),
+      (null, double.infinity),
+      (9007199254740992.0, null),
     ]) {
-      expect(
-        () => SourceApiV1Codec.decodeSearchRequest({
-          'values': {'r': range},
-        }),
-        throwsA(isA<SourceApiV1CodecException>()),
-      );
+      expect(() => RangeValue(min: range.$1, max: range.$2), throwsArgumentError);
     }
   });
 
@@ -137,29 +82,6 @@ void main() {
       field.read(SourceSearchRequest(values: {'m': selected}))!.positiveMode,
       PositiveMatchMode.any,
     );
-    final conflicting = {
-      'id': 'm',
-      'label': {'en': 'M'},
-      'kind': 'multiChoice',
-      'options': [
-        {
-          'id': 'a',
-          'label': {'en': 'A'},
-        },
-      ],
-      'defaultPositiveMode': 'all',
-      'positiveModes': ['all', 'any'],
-      'defaultValue': {
-        'kind': 'multiChoice',
-        'positiveMode': 'any',
-        'included': ['a'],
-        'excluded': <String>[],
-      },
-    };
-    expect(
-      () => SourceApiV1Codec.decodeSearchSchema(_rawSchema([conflicting])),
-      throwsA(isA<SourceApiV1CodecException>()),
-    );
   });
   test('selection owns explicit matching; declarations only initialize and constrain', () {
     final label = _label;
@@ -178,17 +100,9 @@ void main() {
     expect(field.read(request)!.positiveMode, PositiveMatchMode.any);
     expect(field.read(SourceSearchRequest()), isNull);
     expect(field.positiveModes, [PositiveMatchMode.all, PositiveMatchMode.any]);
-    final wire = SourceApiV1Codec.encodeSearchRequest(request);
-    expect((wire['values']! as Map)['tags'], {
-      'kind': 'multiChoice',
-      'positiveMode': 'any',
-      'included': ['a'],
-      'excluded': <String>[],
-    });
-    expect(
-      (SourceApiV1Codec.decodeSearchRequest(wire).values['tags']! as MultiChoiceValue).positiveMode,
-      PositiveMatchMode.any,
-    );
+    expect((request.values['tags']! as MultiChoiceValue).positiveMode, PositiveMatchMode.any);
+    expect((request.values['tags']! as MultiChoiceValue).included, ['a']);
+    expect((request.values['tags']! as MultiChoiceValue).excluded, isEmpty);
     final fixed = MultiChoiceField(
       id: 'fixed',
       label: label,
@@ -230,42 +144,18 @@ void main() {
         SearchSection(id: 's', label: label, kind: SearchSectionKind.basic, fields: [field]),
       ],
     );
-    final decoded = SourceApiV1Codec.decodeSearchSchema(
-      SourceApiV1Codec.encodeSearchSchema(schema),
-    );
-    final decodedField = decoded.sections.single.fields.single as MultiChoiceField;
-    expect(decodedField.defaultPositiveMode, PositiveMatchMode.all);
-    expect(decodedField.positiveModes, field.positiveModes);
-    expect(
-      () => SourceApiV1Codec.decodeSearchRequest({
-        'values': {
-          'tags': {
-            'kind': 'multiChoice',
-            'positiveMode': 'future',
-            'included': <String>[],
-            'excluded': <String>[],
-          },
-        },
-      }),
-      throwsA(isA<SourceApiV1CodecException>()),
-    );
-    expect(
-      () => SourceApiV1Codec.decodeSearchRequest({
-        'values': {
-          'tags': {'kind': 'multiChoice', 'included': <String>[], 'excluded': <String>[]},
-        },
-      }),
-      throwsA(isA<SourceApiV1CodecException>()),
-    );
+    final capturedField = schema.sections.single.fields.single as MultiChoiceField;
+    expect(capturedField.defaultPositiveMode, PositiveMatchMode.all);
+    expect(capturedField.positiveModes, field.positiveModes);
+    expect(PositiveMatchMode.fromId('future'), isNull);
   });
   test('query-only never inherits valid local defaults or a sort', () {
     final schema = _schema();
     final request = SourceSearchRequest(query: 'title');
     SearchSchemaValidator.validateRequest(schema, request);
-    expect(SourceApiV1Codec.encodeSearchRequest(request), {
-      'query': 'title',
-      'values': <Object, Object>{},
-    });
+    expect(request.query, 'title');
+    expect(request.values, isEmpty);
+    expect(request.sort, isNull);
     final explicit = SourceSearchRequest(
       values: {
         'number': NumberValue(0),
@@ -274,13 +164,7 @@ void main() {
       },
     );
     SearchSchemaValidator.validateRequest(schema, explicit);
-    final decoded = SourceApiV1Codec.decodeSearchRequest({
-      'values': {
-        'number': {'kind': 'number', 'value': 0},
-        'boolean': {'kind': 'boolean', 'value': false},
-        'text': {'kind': 'text', 'value': ''},
-      },
-    });
+    final decoded = explicit;
     expect((decoded.values['number']! as NumberValue).value, 0);
     expect((decoded.values['boolean']! as BooleanValue).value, isFalse);
     expect((decoded.values['text']! as TextValue).value, '');
@@ -429,26 +313,15 @@ void main() {
       defaultValue: MultiChoiceValue(positiveMode: PositiveMatchMode.any, excluded: ['a']),
     );
     expect(field.defaultValue!.excluded, ['a']);
-    for (final defaultValue in [
-      {'kind': 'number', 'value': -1},
-      {'kind': 'boolean', 'value': false},
-      null,
-    ]) {
-      expect(
-        () => SourceApiV1Codec.decodeSearchSchema(
-          _rawSchema([
-            {
-              'id': 'n',
-              'label': {'en': 'N'},
-              'kind': 'number',
-              'min': 0,
-              'defaultValue': defaultValue,
-            },
-          ]),
-        ),
-        throwsA(isA<SourceApiV1CodecException>()),
-      );
-    }
+    expect(
+      () => NumberField(
+        id: 'n',
+        label: _label,
+        min: 0,
+        defaultValue: NumberValue(-1),
+      ),
+      throwsArgumentError,
+    );
   });
 
   test('choice sets reject duplicates, intersections and unsafe closed endpoints', () {
@@ -484,70 +357,24 @@ void main() {
   });
 
   test('options require only local identity and a valid source-owned label', () {
-    for (final option in [
-      {'id': 'a'},
-      {'id': 'a', 'label': null},
-      {'id': 'a', 'label': <String, Object?>{}},
-      {
-        'id': 'a',
-        'label': {'ru': ' '},
-      },
-      {
-        'id': 'a',
-        'label': {'bad_locale!': 'Label'},
-      },
-      {
-        'id': 'a',
-        'label': {'en': 'Label', 'EN': 'Collision'},
-      },
-      {
-        'id': 'a',
-        'canonical': {'family': 'genre', 'id': 'action'},
-      },
-      {
-        'id': 'a',
-        'label': {'ru': 'Экшен'},
-        'canonical': {'family': 'genre', 'id': 'action'},
-      },
-      {
-        'id': 'a',
-        'label': {'ru': 'Экшен'},
-        'unknown': true,
-      },
-    ]) {
-      final raw = _rawSchema([
-        {
-          'id': 's',
-          'label': {'en': 'S'},
-          'kind': 'singleChoice',
-          'options': [option],
-        },
-      ]);
-      for (final read in <Object? Function(Object?)>[
-        SourceApiV1Codec.decodeSearchSchema,
-        (value) => SourceApiV1Codec.canonicalizeMethodResult('getSearchSchema', value),
-      ]) {
-        expect(() => read(raw), throwsA(isA<SourceApiV1CodecException>()));
-      }
-    }
-    final mixed = SourceApiV1Codec.decodeSearchSchema(
-      _rawSchema([
-        {
-          'id': 's',
-          'label': {'en': 'S'},
-          'kind': 'singleChoice',
-          'options': [
-            {
-              'id': 'local-action',
-              'label': {'ru': 'Термин источника'},
-            },
-            {
-              'id': 'staff',
-              'label': {'ru': 'Термин источника'},
-            },
-          ],
-        },
-      ]),
+    expect(
+      () => ChoiceOption(id: '', label: _label),
+      throwsArgumentError,
+    );
+    final russian = LocalizedText({LocaleTag.tryParse('ru')!: 'Термин источника'});
+    final mixed = SourceSearchSchema(
+      sections: [
+        _section('section', [
+          SingleChoiceField(
+            id: 's',
+            label: _label,
+            options: [
+              ChoiceOption(id: 'local-action', label: russian),
+              ChoiceOption(id: 'staff', label: russian),
+            ],
+          ),
+        ]),
+      ],
     );
     final options = (mixed.sections.single.fields.single as SingleChoiceField).options;
     expect(options.map((option) => option.label.resolve(LocaleTag.tryParse('en')!)), [
@@ -614,43 +441,9 @@ void main() {
         ]),
       ],
     );
-    expect(SourceApiV1Codec.encodeSearchSchema(valid)['sections'], [
-      {
-        'id': 'empty',
-        'label': {'en': 'Label'},
-        'kind': 'basic',
-        'fields': <Object>[],
-      },
-      {
-        'id': 'fields',
-        'label': {'en': 'Label'},
-        'kind': 'basic',
-        'fields': [
-          {
-            'id': 'one',
-            'label': {'en': 'Label'},
-            'kind': 'singleChoice',
-            'options': [
-              {
-                'id': 'a',
-                'label': {'en': 'Label'},
-              },
-            ],
-          },
-          {
-            'id': 'two',
-            'label': {'en': 'Label'},
-            'kind': 'singleChoice',
-            'options': [
-              {
-                'id': 'a',
-                'label': {'en': 'Label'},
-              },
-            ],
-          },
-        ],
-      },
-    ]);
+    expect(valid.sections.map((section) => section.id), ['empty', 'fields']);
+    final choiceFields = valid.sections.last.fields.cast<SingleChoiceField>();
+    expect(choiceFields.map((field) => field.options.single.id), ['a', 'a']);
   });
 
   test('exact semantic ceilings are accepted and one-over rejected', () {
@@ -659,28 +452,8 @@ void main() {
       for (var i = 0; i < 64; i++) _section('s$i', [fields[i]]),
     ];
     final schema = SourceSearchSchema(sections: sections);
-    final independentSchema = <String, Object?>{
-      'sections': [
-        for (var i = 0; i < 64; i++)
-          {
-            'id': 's$i',
-            'label': {'en': 'Label'},
-            'kind': 'basic',
-            'fields': [
-              {
-                'id': 'f$i',
-                'label': {'en': 'Label'},
-                'kind': 'text',
-              },
-            ],
-          },
-      ],
-      'sorts': [],
-    };
-    expect(SourceApiV1Codec.encodeSearchSchema(schema), independentSchema);
-    final decoded = SourceApiV1Codec.decodeSearchSchema(independentSchema);
-    expect(decoded.sections.last.id, 's63');
-    expect(decoded.sections.last.fields.single.id, 'f63');
+    expect(schema.sections.last.id, 's63');
+    expect(schema.sections.last.fields.single.id, 'f63');
     expect(
       () => SourceSearchSchema(sections: [...sections, _section('extra', [])]),
       throwsArgumentError,
@@ -714,17 +487,10 @@ void main() {
       excluded: [for (var i = 500; i < 1000; i++) 'o$i'],
     );
     SearchSchemaValidator.validateValue(field, value);
-    expect(
-      SourceApiV1Codec.encodeSearchRequest(SourceSearchRequest(values: {'m': value}))['values'],
-      {
-        'm': {
-          'kind': 'multiChoice',
-          'positiveMode': 'any',
-          'included': value.included,
-          'excluded': value.excluded,
-        },
-      },
-    );
+    final request = SourceSearchRequest(values: {'m': value});
+    final selected = request.values['m']! as MultiChoiceValue;
+    expect(selected.included, value.included);
+    expect(selected.excluded, value.excluded);
     expect(
       () => MultiChoiceValue(
         positiveMode: PositiveMatchMode.any,
@@ -755,11 +521,8 @@ void main() {
         sort: SourceSortSelection(id: 'sort999', direction: SourceSortDirection.ascending),
       ),
     );
-    expect((SourceApiV1Codec.encodeSearchSchema(sorted)['sorts']! as List<Object?>).last, {
-      'id': 'sort999',
-      'label': {'en': 'Label'},
-      'directions': ['ascending'],
-    });
+    expect(sorted.sorts.last.id, 'sort999');
+    expect(sorted.sorts.last.directions, [SourceSortDirection.ascending]);
     expect(
       () => SourceSearchSchema(
         sorts: [
@@ -770,52 +533,6 @@ void main() {
       throwsArgumentError,
     );
   });
-
-  test(
-    'capture pins cardinality before changing collection accessors can evade aggregate limits',
-    () {
-      final fields = _ChangingCardinality(32, 33);
-      final raw = {
-        'sections': [
-          _rawSection('a', [for (var i = 0; i < 32; i++) _rawText('f$i')]),
-          _rawSection('b', fields),
-        ],
-        'sorts': <Object>[],
-      };
-      expect(
-        () => SourceApiV1Codec.canonicalizeMethodResult('getSearchSchema', raw),
-        throwsA(
-          isA<SourceApiV1CodecException>().having(
-            (error) => error.code,
-            'code',
-            'json.json.collection_mutated',
-          ),
-        ),
-      );
-      expect(fields.captureReads, 0);
-      final excluded = _ChangingCardinality(128, 129);
-      expect(
-        () => SourceApiV1Codec.canonicalizeMethodParams('search', {
-          'values': {
-            'm': {
-              'kind': 'multiChoice',
-              'positiveMode': 'any',
-              'included': [for (var i = 0; i < 128; i++) 'o$i'],
-              'excluded': excluded,
-            },
-          },
-        }),
-        throwsA(
-          isA<SourceApiV1CodecException>().having(
-            (error) => error.code,
-            'code',
-            'json.json.collection_mutated',
-          ),
-        ),
-      );
-      expect(excluded.captureReads, 0);
-    },
-  );
 
   test('completed declarations and selections own immutable ordered snapshots', () {
     final options = [
@@ -1011,164 +728,8 @@ void main() {
       'included': [for (var i = 0; i < 300; i++) i],
       'excluded': [for (var i = 0; i < 300; i++) i],
     };
-    final canonical =
-        SourceApiV1Codec.canonicalizeMethodParams('search', {
-              'values': <Object, Object>{},
-              'continuation': continuation,
-            })!
-            as Map<String, Object?>;
-    expect(canonical['continuation'], continuation);
-  });
-
-  test('oversized semantic containers reject before their first item or key read', () {
-    final sections = _UnreadableList(65);
-    final fields = _UnreadableList(65);
-    final options = _UnreadableList(1001);
-    final sorts = _UnreadableList(1001);
-    final included = _UnreadableList(501);
-    final excluded = _UnreadableList(500);
-    final entries = _UnreadableMap();
-    for (final raw in <Map<String, Object?>>[
-      {'sections': sections, 'sorts': []},
-      _rawSchema(fields),
-      _rawSchema([
-        {
-          'id': 's',
-          'label': {'en': 'S'},
-          'kind': 'singleChoice',
-          'options': options,
-        },
-      ]),
-      {'sections': [], 'sorts': sorts},
-    ]) {
-      expect(
-        () => SourceApiV1Codec.canonicalizeMethodResult('getSearchSchema', raw),
-        throwsA(isA<SourceApiV1CodecException>()),
-      );
-    }
-    expect(
-      () => SourceApiV1Codec.canonicalizeMethodParams('search', {'values': entries}),
-      throwsA(isA<SourceApiV1CodecException>()),
-    );
-    expect(
-      () => SourceApiV1Codec.canonicalizeMethodParams('search', {
-        'values': {
-          'm': {
-            'kind': 'multiChoice',
-            'positiveMode': 'any',
-            'included': included,
-            'excluded': excluded,
-          },
-        },
-      }),
-      throwsA(isA<SourceApiV1CodecException>()),
-    );
-    for (final list in [sections, fields, options, sorts, included, excluded]) {
-      expect(list.reads, 0);
-    }
-    expect(entries.keyReads, 0);
-  });
-
-  test('closed declarations reject inapplicable controls and preserve localized bounds', () {
-    for (final extra in [
-      'required',
-      'step',
-      'units',
-      'minChoices',
-      'maxChoices',
-      'options',
-      'min',
-      'max',
-    ]) {
-      expect(
-        () => SourceApiV1Codec.decodeSearchSchema(
-          _rawSchema([
-            {..._rawText('f'), extra: 1},
-          ]),
-        ),
-        throwsA(isA<SourceApiV1CodecException>()),
-      );
-    }
-    for (final label in <Map<String, Object?>>[
-      {'en-US': 'A', 'en-us': 'B'},
-      {for (var i = 0; i < 33; i++) 'en-x-${i.toString().padLeft(2, '0')}': 'Label'},
-      {'en': 'a' * 4097},
-    ]) {
-      expect(
-        () => SourceApiV1Codec.decodeSearchSchema(
-          _rawSchema([
-            {..._rawText('f'), 'label': label},
-          ]),
-        ),
-        throwsA(isA<SourceApiV1CodecException>()),
-      );
-    }
-    final accepted = SourceApiV1Codec.decodeSearchSchema(
-      _rawSchema([
-        {
-          ..._rawText('f'),
-          'label': {'en': 'a' * 4096},
-        },
-      ]),
-    );
-    expect(
-      accepted.sections.single.fields.single.label.resolve(LocaleTag.tryParse('en')!),
-      'a' * 4096,
-    );
-    expect(
-      () => SourceApiV1Codec.decodeSearchRequest({
-        'values': {
-          'a' * 129: {'kind': 'boolean', 'value': false},
-        },
-      }),
-      throwsA(isA<SourceApiV1CodecException>()),
-    );
-  });
-  test('aggregate field and choice cardinality reject before reading otherwise bounded lists', () {
-    for (final materialize in [false, true]) {
-      final fields = _UnreadableList(33);
-      final schema = {
-        'sections': [
-          _rawSection('first', [for (var i = 0; i < 32; i++) _rawText('f$i')]),
-          _rawSection('second', fields),
-        ],
-        'sorts': <Object?>[],
-      };
-      expect(
-        () => materialize
-            ? SourceApiV1Codec.decodeSearchSchema(schema)
-            : SourceApiV1Codec.canonicalizeMethodResult('getSearchSchema', schema),
-        throwsA(
-          isA<SourceApiV1CodecException>().having((error) => error.code, 'code', 'fields.too_many'),
-        ),
-      );
-      expect(fields.reads, 0);
-      final included = _UnreadableList(500);
-      final excluded = _UnreadableList(501);
-      final request = {
-        'values': {
-          'tags': {
-            'kind': 'multiChoice',
-            'positiveMode': 'any',
-            'included': included,
-            'excluded': excluded,
-          },
-        },
-      };
-      expect(
-        () => materialize
-            ? SourceApiV1Codec.decodeSearchRequest(request)
-            : SourceApiV1Codec.canonicalizeMethodParams('search', request),
-        throwsA(
-          isA<SourceApiV1CodecException>().having(
-            (error) => error.code,
-            'code',
-            'choices.too_many',
-          ),
-        ),
-      );
-      expect([included.reads, excluded.reads], everyElement(0));
-    }
+    final request = SourceSearchRequest(continuation: continuation);
+    expect(request.continuation, continuation);
   });
 }
 
@@ -1209,60 +770,6 @@ SourceSearchSchema _schema() => SourceSearchSchema(
     SortDefinition(id: 'local', label: _label, directions: [SourceSortDirection.ascending]),
   ],
 );
-Map<String, Object?> _rawText(String id) => {
-  'id': id,
-  'label': {'en': 'Label'},
-  'kind': 'text',
-};
-Map<String, Object?> _rawSection(String id, List<Object?> fields) => {
-  'id': id,
-  'label': {'en': 'Label'},
-  'kind': 'basic',
-  'fields': fields,
-};
-Map<String, Object?> _rawSchema(List<Object?> fields) => {
-  'sections': [_rawSection('local', fields)],
-  'sorts': [],
-};
-
-final class _ChangingCardinality extends ListBase<Object?> {
-  _ChangingCardinality(this.before, this.after);
-  final int before;
-  final int after;
-  int lengthReads = 0;
-  int captureReads = 0;
-  @override
-  int get length => ++lengthReads == 1 ? before : after;
-  @override
-  set length(int value) => throw UnsupportedError('fixture');
-
-  @override
-  Object? operator [](int index) {
-    captureReads++;
-    throw StateError('Changing cardinality must reject before access.');
-  }
-
-  @override
-  void operator []=(int index, Object? value) => throw UnsupportedError('fixture');
-}
-
-final class _UnreadableList extends ListBase<Object?> {
-  _UnreadableList(this.count);
-  final int count;
-  int reads = 0;
-  @override
-  int get length => count;
-  @override
-  set length(int value) => throw UnsupportedError('fixture');
-  @override
-  Object? operator [](int index) {
-    reads++;
-    throw StateError('Must reject before reading.');
-  }
-
-  @override
-  void operator []=(int index, Object? value) => throw UnsupportedError('fixture');
-}
 
 final class _UnreadableMap extends MapBase<Object?, Object?> {
   int keyReads = 0;

@@ -66,7 +66,7 @@ final class PluginManifest {
   /// The plugin package version.
   final PluginVersion version;
 
-  /// The plugin API version expected by the package.
+  /// The signed SemVer requirement for the public plugin environment.
   final PluginApiVersion pluginApiVersion;
 
   /// The package-relative plugin entry point.

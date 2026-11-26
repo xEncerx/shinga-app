@@ -9,7 +9,13 @@ environment:
 resolution: workspace
 
 dependencies:
+  d4rt:
+    git:
+      url: https://github.com/xEncerx/d4rt.git
+      ref: main
   plugin_protocol: ^0.1.0
 
 dev_dependencies:
+  build_runner: 2.16.1
+  plugin_native_generator: ^0.1.0
   test: ^1.32.0

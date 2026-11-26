@@ -227,7 +227,7 @@ void main() {
         'id': 'dev.shinga.settings',
         'name': 'Settings',
         'version': '1.0.0',
-        'pluginApiVersion': 1,
+        'pluginApiVersion': '>=1.0.0 <2.0.0',
         'entry': 'index.dart',
         'settings': [
           for (final item in source)

@@ -1,8 +1,15 @@
 import 'dart:collection';
+import 'package:d4rt/d4rt.dart';
 import 'package:plugin_protocol/plugin_http.dart';
 import 'package:plugin_protocol/plugin_limits.dart';
+import 'package:plugin_protocol/plugin_protocol.dart' show BoundedNativeGraph;
+import 'package:plugin_protocol/plugin_values.dart' show NativeModelValidationError;
+
+part 'source_http.g.dart';
+part 'source_http.native_graph.g.dart';
 
 /// One ordered field; repeated names remain distinct in query and form bodies.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class SourceHttpField {
   /// Creates a field without conflating repeated names with a map.
   const SourceHttpField(this.name, this.value);
@@ -15,6 +22,7 @@ final class SourceHttpField {
 }
 
 /// Explicit response decoding; server content type never selects the API shape.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 enum SourceHttpResponseKind {
   /// Strict UTF-8 text.
   text,
@@ -27,6 +35,7 @@ enum SourceHttpResponseKind {
 }
 
 /// An explicitly encoded request body.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 sealed class SourceHttpBody {
   /// Allows body variants to share the explicit encoding contract.
   const SourceHttpBody();
@@ -42,6 +51,7 @@ sealed class SourceHttpBody {
 }
 
 /// A UTF-8 text request body.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class SourceHttpTextBody extends SourceHttpBody {
   /// Creates immutable text content.
   const SourceHttpTextBody(this.value);
@@ -51,6 +61,7 @@ final class SourceHttpTextBody extends SourceHttpBody {
 }
 
 /// A deeply owned JSON request body.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class SourceHttpJsonBody extends SourceHttpBody {
   /// Owns the graph under the existing native ingress ceiling.
   SourceHttpJsonBody(Object? value) : value = _captureRequestJson(value);
@@ -71,21 +82,40 @@ Object? _captureRequestJson(Object? value) {
 }
 
 /// An ordered form body whose fields cannot be changed by its caller.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class SourceHttpFormBody extends SourceHttpBody {
   /// Captures fields without losing repeated names.
-  SourceHttpFormBody(List<SourceHttpField> fields) : fields = List.unmodifiable(fields);
+  SourceHttpFormBody(List<SourceHttpField> fields) : fields = _captureFormFields(fields);
 
   /// Immutable fields before form encoding.
   final List<SourceHttpField> fields;
 }
 
+List<SourceHttpField> _captureFormFields(List<SourceHttpField> fields) {
+  validateSourceHttpGraph(fields);
+  return List.unmodifiable(fields);
+}
+
+/// Bounds capability input before creating an owned transport representation.
+void validateSourceHttpGraph(Object? value) {
+  try {
+    const BoundedNativeGraph(
+      maxBytes: PluginProtocolLimits.maxInputBytes,
+    ).measure(value, visitSourceHttpNativeGraph);
+  } on PluginProtocolException {
+    throw SourceHttpException('http.invalid_request');
+  }
+}
+
 /// A typed response body with no hidden content-type inference.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 sealed class SourceHttpResponseBody {
   /// Allows typed body variants without inferring server content type.
   const SourceHttpResponseBody();
 }
 
 /// Strictly decoded UTF-8 response text.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class SourceHttpTextResponse extends SourceHttpResponseBody {
   /// Creates immutable response text.
   const SourceHttpTextResponse(this.value);
@@ -95,6 +125,7 @@ final class SourceHttpTextResponse extends SourceHttpResponseBody {
 }
 
 /// Bounded, deeply immutable response JSON.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class SourceHttpJsonResponse extends SourceHttpResponseBody {
   /// Captures JSON through the HTTP-specific graph defenses.
   SourceHttpJsonResponse._(this.value);
@@ -104,6 +135,7 @@ final class SourceHttpJsonResponse extends SourceHttpResponseBody {
 }
 
 /// Owned response bytes, not storage JSON or base64.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class SourceHttpBytesResponse extends SourceHttpResponseBody {
   /// Exposes an immutable view of the worker-owned bytes.
   SourceHttpBytesResponse._(List<int> value) : value = UnmodifiableListView(value);
@@ -113,6 +145,7 @@ final class SourceHttpBytesResponse extends SourceHttpResponseBody {
 }
 
 /// An ordinary HTTP status, final accepted URL, repeated headers and typed body.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class SourceHttpResponse {
   SourceHttpResponse._(this.status, this.finalUrl, this.headers, this.body);
 
@@ -130,11 +163,12 @@ final class SourceHttpResponse {
 }
 
 /// A closed safe HTTP failure; no native exception or credential is exposed.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class SourceHttpException implements Exception {
   /// Creates an exception only for a host-approved safe code.
   SourceHttpException(this.code) {
     if (!PluginHttpErrorCode.values.any((error) => error.id == code)) {
-      throw ArgumentError('Unknown HTTP failure code');
+      throw NativeModelValidationError('Unknown HTTP failure code');
     }
   }
 
@@ -146,6 +180,7 @@ final class SourceHttpException implements Exception {
 }
 
 /// The host-owned HTTP capability; it has no cookies, cache or automatic retry.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 abstract interface class SourceHttp {
   /// Executes a request under live host-owned installation grants.
   ///
@@ -195,6 +230,16 @@ abstract final class SourceHttpCodec {
     if (!isPluginHttpMethod(method) || (timeout != null && timeout <= Duration.zero)) {
       throw SourceHttpException('http.invalid_request');
     }
+    validateSourceHttpGraph([
+      method,
+      url,
+      responseKind,
+      query,
+      defaults,
+      headers,
+      body,
+      timeout?.inMicroseconds,
+    ]);
     final payload = <String, Object?>{
       'method': method,
       'url': url.toString(),

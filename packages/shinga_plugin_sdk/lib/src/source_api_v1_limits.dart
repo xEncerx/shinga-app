@@ -1,13 +1,7 @@
 import 'package:plugin_protocol/plugin_limits.dart';
 
-/// Hard semantic ceilings owned by the exact Plugin API-v1 DTO contract.
+/// Hard semantic ceilings owned by native source models.
 abstract final class SourceApiV1Limits {
-  /// Maximum canonical request bytes, preserving API-v1 admission independently.
-  static const int maxRequestBytes = PluginProtocolLimits.maxInvocationInputBytes;
-
-  /// Maximum canonical result bytes, preserving API-v1 admission independently.
-  static const int maxResultBytes = PluginProtocolLimits.maxInvocationOutputBytes;
-
   /// Maximum UTF-8 bytes in a provider-local search/section/option identifier.
   static const int maxIdBytes = 128;
 
@@ -66,7 +60,7 @@ abstract final class SourceApiV1Limits {
   static const int maxContinuationBytes = 16 * 1024;
 }
 
-/// Owns exact API-v1 validation shared by DTO construction and its codec.
+/// Shared native source-model validation rules.
 abstract final class SourceApiV1Validation {
   /// Whether [value] is a usable absolute HTTP(S) URI with a host.
   static bool isRemoteUri(Uri value) {

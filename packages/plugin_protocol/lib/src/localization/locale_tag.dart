@@ -1,4 +1,10 @@
+import 'package:d4rt/d4rt.dart';
+
+part 'locale_tag.g.dart';
+part 'locale_tag.native_graph.g.dart';
+
 /// A normalized locale tag containing language, script, and region subtags.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class LocaleTag {
   const LocaleTag._({
     required this.language,

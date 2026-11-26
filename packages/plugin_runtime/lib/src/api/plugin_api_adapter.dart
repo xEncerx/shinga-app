@@ -10,12 +10,12 @@ final class PluginApiValidationException implements Exception {
 final class PluginRuntimeBridgeIdentity {
   /// Creates the coherent identity exposed by an exact API/runtime bridge.
   PluginRuntimeBridgeIdentity({
-    required this.pluginApiVersion,
+    required this.bridgeRevision,
     required this.runtimeAdapterId,
     required this.runtimeProfileId,
   }) {
-    if (pluginApiVersion <= 0) {
-      throw ArgumentError.value(pluginApiVersion, 'pluginApiVersion', 'must be positive');
+    if (bridgeRevision <= 0) {
+      throw ArgumentError.value(bridgeRevision, 'bridgeRevision', 'must be positive');
     }
     if (runtimeAdapterId.trim().isEmpty) {
       throw ArgumentError.value(runtimeAdapterId, 'runtimeAdapterId', 'must not be blank');
@@ -25,8 +25,8 @@ final class PluginRuntimeBridgeIdentity {
     }
   }
 
-  /// The exact Plugin API version implemented by this bridge.
-  final int pluginApiVersion;
+  /// The internal compiled bridge revision, not the public environment version.
+  final int bridgeRevision;
 
   /// The runtime adapter selected for this bridge.
   final String runtimeAdapterId;
@@ -35,10 +35,10 @@ final class PluginRuntimeBridgeIdentity {
   final String runtimeProfileId;
 }
 
-/// Selects one exact public Plugin API and its compiled runtime bridges.
+/// Describes the single public environment and its compiled runtime bridges.
 abstract interface class PluginApiAdapter {
-  /// The exact positive Plugin API version implemented by this adapter.
-  int get pluginApiVersion;
+  /// Internal revision used to link a matching runtime bridge.
+  int get bridgeRevision;
 
   /// The trusted SDK package URI author source must import.
   String get trustedSdkUri;
@@ -61,9 +61,9 @@ abstract interface class PluginApiAdapter {
   /// Selects the exact bridge for [runtimeAdapterId], or `null` when unsupported.
   PluginRuntimeBridgeIdentity? bridgeForRuntime(String runtimeAdapterId);
 
-  /// Validates method parameters and returns canonical boundary JSON.
+  /// Checks a method's native input type and returns the same validated value.
   Object? validateMethodParams(String method, Object? params);
 
-  /// Validates a successful method result and returns canonical boundary JSON.
+  /// Checks a successful native result type and returns the same validated value.
   Object? validateMethodResult(String method, Object? result);
 }

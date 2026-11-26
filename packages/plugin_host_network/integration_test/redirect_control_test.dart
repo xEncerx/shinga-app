@@ -8,6 +8,7 @@ import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
 import 'package:plugin_runtime/src/execution/plugin_host_bridge.dart' show PluginHttpReply;
 import 'package:plugin_runtime_d4rt/plugin_runtime_d4rt.dart';
+import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -122,7 +123,7 @@ Future<Map<String, Object?>> runManualRedirectScenario() async {
   );
   try {
     final catalog = PluginProfileCatalog(
-      apiRegistry: PluginApiRegistry(adapters: const [D4rtPluginApiV1Profile()]),
+      apiAdapter: const D4rtPluginApiV1Profile(),
       runtimeAdapters: PluginRuntimeAdapterRegistry([D4rtPluginAdapter()]),
     );
     final inspector = PluginPackageInspector(
@@ -138,7 +139,7 @@ Future<Map<String, Object?>> runManualRedirectScenario() async {
               'id': 'dev.example.manual-redirect',
               'name': 'Manual Redirect',
               'version': '1.0.0',
-              'pluginApiVersion': 1,
+              'pluginApiVersion': '>=1.0.0 <2.0.0',
               'entry': 'index.dart',
               'permissions': {
                 'network': {
@@ -173,12 +174,12 @@ Future<Map<String, Object?>> runManualRedirectScenario() async {
       artifact: inspected.artifact,
       invocationId: 'manual-redirect',
       method: 'search',
-      params: {'values': <String, Object?>{}},
+      params: SourceSearchRequest(),
       limits: PluginInvocationLimits(),
     );
     if (!response.isSuccess) throw StateError('Invocation failed: ${response.error?.code}');
-    final result = response.result! as Map<String, Object?>;
-    final metadata = result['nextContinuation']! as Map<String, Object?>;
+    final result = response.result! as SourceSearchResult;
+    final metadata = result.nextContinuation! as Map<String, Object?>;
     if (metadata['loginStatus'] != 302 ||
         metadata['cookies'] != 2 ||
         metadata['loginBody'] != 'login-body' ||

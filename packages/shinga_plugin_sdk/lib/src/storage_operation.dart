@@ -1,4 +1,10 @@
+import 'package:d4rt/d4rt.dart';
+
+part 'storage_operation.g.dart';
+part 'storage_operation.native_graph.g.dart';
+
 /// One ordered mutation in an atomic plugin storage batch.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 sealed class StorageOperation {
   /// Creates an operation.
   const StorageOperation();
@@ -11,6 +17,7 @@ sealed class StorageOperation {
 }
 
 /// Replaces one plugin storage value.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class SetStorageOperation extends StorageOperation {
   /// Creates a set operation.
   const SetStorageOperation(this.key, this.value);
@@ -23,6 +30,7 @@ final class SetStorageOperation extends StorageOperation {
 }
 
 /// Removes one plugin storage value.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class RemoveStorageOperation extends StorageOperation {
   /// Creates a remove operation.
   const RemoveStorageOperation(this.key);

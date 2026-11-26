@@ -13,6 +13,7 @@ dependencies:
     git:
       url: https://github.com/xEncerx/d4rt.git
       ref: main
+  html: ^0.15.7
   plugin_protocol: ^0.1.0
   plugin_runtime: ^0.1.0
   shinga_plugin_sdk: ^0.1.0

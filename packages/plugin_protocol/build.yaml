@@ -1,0 +1,7 @@
+targets:
+  $default:
+    builders:
+      plugin_native_generator:native_graph:
+        generate_for:
+          - lib/src/localization/locale_tag.dart
+          - lib/src/localization/localized_text.dart

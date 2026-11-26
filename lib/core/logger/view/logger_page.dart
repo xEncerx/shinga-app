@@ -15,7 +15,8 @@ class LoggerPage extends StatelessWidget {
     final loggerColors = context.loggerColors;
     final colorScheme = Theme.of(context).colorScheme;
 
-    // TODO: Remove the bridge and restore TalkerScreenTheme.fromTheme when talker_flutter migrates to material_ui.
+    // Talker still needs Flutter Material theme and localizations.
+    // ignore: deprecated_member_use
     return MaterialUiCompatibilityBridge(
       child: TalkerScreen(
         talker: context.deps.logger,

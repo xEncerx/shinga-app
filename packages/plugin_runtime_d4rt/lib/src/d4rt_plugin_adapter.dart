@@ -3,10 +3,12 @@ import 'dart:typed_data';
 import 'package:d4rt/d4rt.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
-import 'package:plugin_runtime_d4rt/src/d4rt_bounded_json_bridge.dart';
+import 'package:plugin_runtime_d4rt/src/d4rt_dom_bridge.dart';
+import 'package:plugin_runtime_d4rt/src/d4rt_native_sdk_bridge.dart';
 import 'package:plugin_runtime_d4rt/src/d4rt_plugin_api_v1_profile.dart';
 import 'package:plugin_runtime_d4rt/src/d4rt_plugin_conformance.dart';
-import 'package:plugin_runtime_d4rt/src/generated/sdk_source.dart';
+import 'package:shinga_plugin_sdk/native_runtime.dart';
+import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
 
 /// Validated cooperative controls applied by the D4rt adapter.
 final class D4rtExecutionPolicy {
@@ -66,28 +68,27 @@ final class D4rtPluginAdapter implements PluginRuntimeAdapter {
     );
   }
 
-  D4rtPluginAdapter._({required _D4rtPluginApiV1Bridge apiV1Bridge})
-    : _id = apiV1Bridge.identity.runtimeAdapterId,
-      _bridges = {
-        (apiV1Bridge.identity.pluginApiVersion, apiV1Bridge.identity.runtimeProfileId): apiV1Bridge,
-      };
+  D4rtPluginAdapter._({required _D4rtPluginApiV1Bridge apiV1Bridge}) : _bridge = apiV1Bridge;
 
   /// Maximum exact UTF-8 bytes in the author entry.
   static const int defaultMaxSourceBytes = 256 * 1024;
 
-  final Map<(int, String), PluginRuntimeBridge> _bridges;
-  final String _id;
+  final _D4rtPluginApiV1Bridge _bridge;
 
   @override
-  String get id => _id;
+  String get id => _bridge.identity.runtimeAdapterId;
 
   @override
   Set<String> get entryExtensions => const {'.dart'};
 
   @override
   PluginRuntimeBridge? bridgeFor(PluginRuntimeBridgeIdentity identity) {
-    if (identity.runtimeAdapterId != id) return null;
-    return _bridges[(identity.pluginApiVersion, identity.runtimeProfileId)];
+    final selected = _bridge.identity;
+    return identity.runtimeAdapterId == selected.runtimeAdapterId &&
+            identity.bridgeRevision == selected.bridgeRevision &&
+            identity.runtimeProfileId == selected.runtimeProfileId
+        ? _bridge
+        : null;
   }
 }
 
@@ -153,7 +154,6 @@ final class _D4rtPluginApiV1Bridge implements PluginRuntimeBridge {
       relativePath: manifest.entry.value,
       apiAdapter: apiAdapter,
       runtimeBridgeIdentity: identity,
-      sdkSources: apiV1SdkSources,
     );
     if (diagnostics.hasErrors) return PluginArtifactBuildResult.failure(diagnostics);
     return PluginArtifactBuildResult.success(bytes, diagnostics: diagnostics);
@@ -191,79 +191,57 @@ Future<PluginInvocationResponse> _runD4rtApiV1(
     if (remaining <= 0) return _timeoutFailure('invocation.hard_timeout');
     final configured = adapterPayload['timeoutMicroseconds']! as int;
     final cooperative = configured < remaining ? configured : remaining;
-    final sources = <String, String>{
-      ...apiV1SdkSources,
-      apiV1AuthorUri: authorSource,
-    };
-    final interpreter = D4rt()
-      ..registertopLevelFunction('__shingaHost', (visitor, args, named, types) {
-        if (args.length != 2 || args.first is! String) {
-          context.hostCall('invalid', null);
-          return null;
-        }
-        return context.hostCall(args.first! as String, args.last);
-      });
-    D4rtBoundedJsonBridge.register(interpreter, () => context.hostCall('invalid', null));
-    final result = await Future<Object?>.value(
-      interpreter.execute(
-            library: apiV1DispatcherUri,
-            sources: sources,
-            name: apiV1DispatcherFunction,
-            positionalArgs: [context.request.method, context.request.params],
-            // Keep the security boundary explicit even though D4rt defaults to false.
-            // ignore: avoid_redundant_argument_values
-            allowFileSystemImports: false,
-            maxSteps: adapterPayload['maxSteps']! as int,
-            timeout: Duration(microseconds: cooperative),
-            onPrint: (_) {},
-          )
-          as Object?,
+    const sdkUri = 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
+    const authorUri = 'package:shinga_author/entry.dart';
+    const bootstrapUri = 'package:shinga_runtime/bootstrap.dart';
+    final interpreter = D4rt();
+    registerD4rtNativeSdk(interpreter, createNativeSourceContext(context.hostCall));
+    registerD4rtDomBridge(interpreter);
+    interpreter.execute(
+      library: bootstrapUri,
+      sources: {
+        bootstrapUri: "import '$sdkUri'; import '$authorUri'; main() => SourceProvider();",
+        authorUri: authorSource,
+      },
+      // Keep the security boundary explicit even though D4rt defaults to false.
+      // ignore: avoid_redundant_argument_values
+      allowFileSystemImports: false,
+      maxSteps: adapterPayload['maxSteps']! as int,
+      timeout: Duration(microseconds: cooperative),
+      onPrint: (_) {},
     );
-    return _decodeDispatcherOutcome(result);
+    final params = context.request.params;
+    final result = await Future<Object?>.value(
+      interpreter.invoke(context.request.method, params == null ? const [] : [params]) as Object?,
+    );
+    const D4rtPluginApiV1Profile().validateMethodResult(context.request.method, result);
+    return PluginInvocationResponse.success(result);
+  } on PluginApiValidationException {
+    return _protocolFailure('api.result_invalid');
   } on ExecutionLimitException {
     return _executionFailure();
   } on ExecutionTimeoutException {
     return _timeoutFailure('execution.d4rt_timeout');
+  } on SourceUnsupportedException {
+    return _pluginFailure('source.unsupported');
+  } on SourceNotFoundException {
+    return _pluginFailure('source.not_found');
+  } on SourceInvalidRequestException {
+    return _pluginFailure('source.invalid_request');
+  } on SourceTemporarilyUnavailableException {
+    return _pluginFailure('source.temporarily_unavailable');
+  } on SourceRateLimitedException {
+    return _pluginFailure('source.rate_limited');
   } on SourceCodeException {
     return _engineFailure('engine.source_failure');
   } on FormatException {
     return _engineFailure('engine.source_failure');
   } on RuntimeError {
     return _pluginFailure('plugin.exception');
-  } on Object {
-    return _engineFailure('engine.failure');
-  }
-}
-
-PluginInvocationResponse _decodeDispatcherOutcome(Object? value) {
-  if (value is! Map<Object?, Object?> || value['kind'] is! String) {
-    return _protocolFailure('worker.message_invalid');
-  }
-  switch (value['kind']) {
-    case 'success':
-      if (value.length != 2 || !value.containsKey('value')) {
-        return _protocolFailure('worker.message_invalid');
-      }
-      return PluginInvocationResponse.success(value['value']);
-    case 'failure':
-      if (value.length != 3 || value['category'] is! String || value['code'] is! String) {
-        return _protocolFailure('worker.message_invalid');
-      }
-      final category = PluginErrorCategory.fromId(value['category']! as String);
-      if (category == null ||
-          category != PluginErrorCategory.pluginException &&
-              category != PluginErrorCategory.protocolViolation) {
-        return _protocolFailure('worker.message_invalid');
-      }
-      try {
-        return PluginInvocationResponse.failure(
-          PluginError(category: category, code: value['code']! as String),
-        );
-      } on PluginProtocolException {
-        return _protocolFailure('worker.message_invalid');
-      }
-    default:
-      return _protocolFailure('worker.message_invalid');
+  } on Object catch (error) {
+    return error is NativeModelValidationError
+        ? _pluginFailure('plugin.exception')
+        : _engineFailure('engine.failure');
   }
 }
 

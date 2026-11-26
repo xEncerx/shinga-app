@@ -69,7 +69,7 @@ final class PluginInstallationBindings {
         ) ||
         artifact.pluginId != manifest.id.value ||
         artifact.pluginVersion != manifest.version.value ||
-        artifact.pluginApiVersion != manifest.pluginApiVersion.value ||
+        artifact.environmentRequirement != manifest.pluginApiVersion ||
         !const {'windows', 'android'}.contains(platform)) {
       throw ArgumentError('Invalid host-owned installation binding');
     }

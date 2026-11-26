@@ -9,6 +9,7 @@ import 'package:plugin_protocol/plugin_limits.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
 import 'package:plugin_runtime/src/execution/plugin_host_bridge.dart';
+import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -205,7 +206,7 @@ void main() {
     var spawned = false;
     final executor = PluginRuntimeExecutor(
       catalog: PluginProfileCatalog(
-        apiRegistry: PluginApiRegistry(adapters: const [_FixturePluginApiProfile()]),
+        apiAdapter: const _FixturePluginApiProfile(),
         runtimeAdapters: PluginRuntimeAdapterRegistry([_FixtureRuntimeAdapter()]),
       ),
       scheduler: setup.scheduler,
@@ -213,9 +214,9 @@ void main() {
       hostCapabilities: host,
     );
     final foreignIdentity = executor.catalog
-        .resolve(1, PluginEntryPath.tryParse(setup.artifact.entryPath)!)!
+        .resolve(PluginEntryPath.tryParse(setup.artifact.entryPath)!)!
         .identity;
-    expect(foreignIdentity.pluginApiVersion, setup.artifact.pluginApiVersion);
+    expect(foreignIdentity.bridgeRevision, setup.artifact.profile.identity.bridgeRevision);
     expect(foreignIdentity.runtimeAdapterId, setup.artifact.adapterId);
     expect(foreignIdentity.runtimeProfileId, setup.artifact.runtimeProfileId);
     expect(executor.catalog.owns(setup.artifact.profile), isFalse);
@@ -245,47 +246,19 @@ void main() {
     expect(setup.scheduler.active, 0);
   });
 
-  test('two API profiles preserve independent exact bridge identities', () async {
-    const firstProfile = _FixturePluginApiProfile(
-      runtimeProfileId: 'fixture.profile.one',
+  test('compatible requirements select the same environment implementation', () async {
+    final composition = _fixtureComposition();
+    final first = await composition.inspector.inspect(_fixturePackage());
+    final second = await composition.inspector.inspect(
+      _fixturePackage(pluginApiVersion: '^1.0.0'),
     );
-    const secondProfile = _FixturePluginApiProfile(
-      pluginApiVersion: 2,
-      runtimeProfileId: 'fixture.profile.two',
-    );
-    final api = PluginApiRegistry(
-      adapters: const [firstProfile, secondProfile],
-    );
-    final adapters = PluginRuntimeAdapterRegistry([
-      _FixtureRuntimeAdapter(
-        runtimeProfileId: firstProfile.runtimeProfileId,
-        additionalProfiles: const [(2, 'fixture.profile.two')],
-      ),
-    ]);
-    final catalog = PluginProfileCatalog(apiRegistry: api, runtimeAdapters: adapters);
-    final inspector = PluginPackageInspector(
-      manifestLoader: const PluginManifestLoader(parser: PluginManifestParser()),
-      catalog: catalog,
-    );
-    final first = await inspector.inspect(_fixturePackage());
-    final second = await inspector.inspect(_fixturePackage(pluginApiVersion: 2));
-    final scheduler = PluginInvocationScheduler();
-    final executor = PluginRuntimeExecutor(
-      catalog: catalog,
-      scheduler: scheduler,
-      currentLocale: () => LocaleTag.tryParse('en')!,
-    );
-
     expect(first, isA<ValidPluginPackage>());
     expect(second, isA<ValidPluginPackage>());
     final firstArtifact = (first as ValidPluginPackage).artifact;
     final secondArtifact = (second as ValidPluginPackage).artifact;
-    expect(firstArtifact.runtimeProfileId, firstProfile.runtimeProfileId);
-    expect(secondArtifact.runtimeProfileId, secondProfile.runtimeProfileId);
-    expect((await _invoke(executor, firstArtifact)).isSuccess, isTrue);
-    expect((await _invoke(executor, secondArtifact)).isSuccess, isTrue);
-    await _requirePhysicalRelease(scheduler);
-    expect(scheduler.active, 0);
+    expect(identical(firstArtifact.profile, secondArtifact.profile), isTrue);
+    expect(firstArtifact.environmentRequirement.value, '>=1.0.0 <2.0.0');
+    expect(secondArtifact.environmentRequirement.value, '^1.0.0');
   });
 
   test(
@@ -299,10 +272,9 @@ void main() {
       addTearDown(graphOnlyPort.close);
       bridge.unsendableOwner = graphOnlyPort;
       final catalog = PluginProfileCatalog(
-        apiRegistry: PluginApiRegistry(
-          adapters: [
-            _FixturePluginApiProfile(capabilitySet: capabilities, operationSet: operations),
-          ],
+        apiAdapter: _FixturePluginApiProfile(
+          capabilitySet: capabilities,
+          operationSet: operations,
         ),
         runtimeAdapters: PluginRuntimeAdapterRegistry([adapter]),
       );
@@ -320,7 +292,7 @@ void main() {
         ..add(PluginHostOperation.storageSet);
       bridge
         ..identity = PluginRuntimeBridgeIdentity(
-          pluginApiVersion: 2,
+          bridgeRevision: 2,
           runtimeAdapterId: 'substituted',
           runtimeProfileId: 'substituted',
         )
@@ -330,7 +302,7 @@ void main() {
       final reinspected =
           await inspector.inspect(_fixturePackage(source: 'profile-capture')) as ValidPluginPackage;
       expect(identical(reinspected.artifact.profile, inspected.artifact.profile), isTrue);
-      expect(inspected.artifact.pluginApiVersion, 1);
+      expect(inspected.artifact.profile.identity.bridgeRevision, 1);
       expect(inspected.artifact.adapterId, 'd4rt');
       expect(inspected.artifact.runtimeProfileId, 'dev.shinga.plugin-api.v1.d4rt.v1');
       expect(inspected.artifact.profile.capabilities.clear, throwsUnsupportedError);
@@ -349,7 +321,6 @@ void main() {
       );
       expect(response.isSuccess, isTrue, reason: response.error?.code);
       expect(response.result, {
-        'version': 1,
         'operations': ['runtime.info'],
         'capabilities': ['storage', 'runtime.info'],
       });
@@ -358,16 +329,16 @@ void main() {
   );
 
   test(
-    'real typed worker preserves exact10000 payload nodes and scalar32 without reserves',
+    'real typed worker preserves exact10000 payload nodes and scalar depth ceiling',
     () async {
       final setup = await _setup('transport-echo');
       final nodes = <String, Object?>{
         'nodes': [
           for (var group = 0; group < 9; group++) List<Object?>.filled(1000, 0),
-          List<Object?>.filled(988, 0),
+          List<Object?>.filled(987, 0),
         ],
-      }; // Root + outer list + ten lists +9988 scalars =10000.
-      final depth = <String, Object?>{'nodes': jsonDecode('${'[' * 31}true${']' * 31}')};
+      }; // Root + key + outer list + ten lists +9987 scalars =10000.
+      final depth = <String, Object?>{'nodes': jsonDecode('${'[' * 30}true${']' * 30}')};
       for (final params in [nodes, depth]) {
         final response = await _invoke(
           setup.executor,
@@ -391,10 +362,10 @@ void main() {
       {
         'nodes': [
           for (var group = 0; group < 9; group++) List<Object?>.filled(1000, 0),
-          List<Object?>.filled(989, 0),
+          List<Object?>.filled(988, 0),
         ],
       },
-      {'nodes': jsonDecode('${'[' * 32}true${']' * 32}')},
+      {'nodes': jsonDecode('${'[' * 31}true${']' * 31}')},
       {'nodes': () {}},
     ]) {
       final response = await runZoned(
@@ -419,15 +390,14 @@ void main() {
     final setup = await _setup('transport-echo');
     final held = (await setup.scheduler.schedule('held')).lease!;
     addTearDown(held.releaseConfirmed);
-    final child = <Object?>['admitted'];
-    final params = <String, Object?>{'child': child};
+    final values = <String, SearchValue>{'child': const TextValue('admitted')};
+    final params = SourceSearchRequest(values: values);
     final pending = runZoned(
       () => _invoke(setup.executor, setup.artifact, method: 'getTitle', params: params),
       zoneValues: {
         #pluginRuntimeWorkerSpawner: (PluginWorkerStart start, void Function() launch) {
-          expect(start.request.params, {
-            'child': ['admitted'],
-          });
+          final captured = start.request.params! as SourceSearchRequest;
+          expect((captured.values['child']! as TextValue).value, 'admitted');
           expect(start.allowedOperations, contains(PluginHostOperation.storageGet));
           expect(start.allowedOperations.clear, throwsUnsupportedError);
           launch();
@@ -435,17 +405,12 @@ void main() {
       },
     );
     expect(setup.scheduler.queued, 1);
-    child[0] = 'late';
-    params.clear();
+    values['child'] = const TextValue('late');
     held.releaseConfirmed();
     final response = await pending;
-    expect(response.result, {
-      'child': ['admitted'],
-    });
-    expect(
-      () => ((response.result! as Map<String, Object?>)['child']! as List<Object?>).clear(),
-      throwsUnsupportedError,
-    );
+    final result = response.result! as SourceSearchRequest;
+    expect((result.values['child']! as TextValue).value, 'admitted');
+    expect(result.values.clear, throwsUnsupportedError);
     await _requirePhysicalRelease(setup.scheduler);
   });
 
@@ -455,9 +420,9 @@ void main() {
       final setup = await _setup('never');
       for (final fixture in <(Object, String)>[
         (
-          PluginWorkerTerminal(
+          const PluginWorkerTerminal(
             'foreign',
-            PluginInvocationResponse.success(const {
+            PluginInvocationResponse.success({
               'sections': <Object?>[],
               'sorts': <Object?>[],
             }),
@@ -508,7 +473,7 @@ void main() {
             ..send(
               PluginWorkerTerminal(
                 start.request.invocationId,
-                PluginInvocationResponse.success(const {
+                const PluginInvocationResponse.success({
                   'sections': <Object?>[],
                   'sorts': <Object?>[],
                 }),
@@ -963,7 +928,7 @@ void main() {
             'id': 'dev.example.setting-types',
             'name': 'Setting types',
             'version': '1.0.0',
-            'pluginApiVersion': 1,
+            'pluginApiVersion': '>=1.0.0 <2.0.0',
             'entry': 'index.dart',
             'settings': [
               for (final (id, type) in [
@@ -1488,7 +1453,7 @@ void main() {
     final unsupportedApi = MemoryPluginPackageReader(
       files: {
         pluginManifestPath: utf8.encode(
-          _fixtureManifest().replaceFirst('"pluginApiVersion":1', '"pluginApiVersion":2'),
+          _fixtureManifest().replaceFirst('>=1.0.0 <2.0.0', '>=2.0.0 <3.0.0'),
         ),
         'index.dart': utf8.encode('success'),
       },
@@ -1571,11 +1536,9 @@ _fixtureComposition({bool http = false}) {
           },
         )
       : const _FixturePluginApiProfile();
-  final api = PluginApiRegistry(
-    adapters: [profile],
-  );
+  final api = profile;
   final adapters = PluginRuntimeAdapterRegistry([_FixtureRuntimeAdapter()]);
-  final catalog = PluginProfileCatalog(apiRegistry: api, runtimeAdapters: adapters);
+  final catalog = PluginProfileCatalog(apiAdapter: api, runtimeAdapters: adapters);
   return (
     inspector: PluginPackageInspector(
       manifestLoader: const PluginManifestLoader(parser: PluginManifestParser()),
@@ -1588,7 +1551,7 @@ _fixtureComposition({bool http = false}) {
 MemoryPluginPackageReader _fixturePackage({
   String entry = 'index.dart',
   String source = 'success',
-  int pluginApiVersion = 1,
+  String pluginApiVersion = '>=1.0.0 <2.0.0',
   Map<String, List<int>> extraFiles = const {},
   Set<String> directories = const {},
 }) {
@@ -1604,7 +1567,7 @@ MemoryPluginPackageReader _fixturePackage({
   );
 }
 
-String _fixtureManifest({String entry = 'index.dart', int pluginApiVersion = 1}) {
+String _fixtureManifest({String entry = 'index.dart', String pluginApiVersion = '>=1.0.0 <2.0.0'}) {
   return jsonEncode({
     'manifestVersion': 1,
     'id': 'dev.example.fixture',
@@ -1639,14 +1602,14 @@ final class _FixtureRuntimeAdapter implements PluginRuntimeAdapter {
   @override
   PluginRuntimeBridge? bridgeFor(PluginRuntimeBridgeIdentity identity) {
     if (identity.runtimeAdapterId != id) return null;
-    return _bridges[(identity.pluginApiVersion, identity.runtimeProfileId)];
+    return _bridges[(identity.bridgeRevision, identity.runtimeProfileId)];
   }
 }
 
 final class _FixtureRuntimeBridge implements PluginRuntimeBridge {
   _FixtureRuntimeBridge(int pluginApiVersion, String runtimeProfileId)
     : identity = PluginRuntimeBridgeIdentity(
-        pluginApiVersion: pluginApiVersion,
+        bridgeRevision: pluginApiVersion,
         runtimeAdapterId: 'd4rt',
         runtimeProfileId: runtimeProfileId,
       );
@@ -1684,8 +1647,6 @@ final class _FixtureRuntimeBridge implements PluginRuntimeBridge {
 
 final class _FixturePluginApiProfile implements PluginApiAdapter {
   const _FixturePluginApiProfile({
-    this.pluginApiVersion = 1,
-    this.runtimeProfileId = 'dev.shinga.plugin-api.v1.d4rt.v1',
     this.capabilitySet = const {},
     this.operationSet = const {
       PluginHostOperation.settingsGet,
@@ -1699,7 +1660,7 @@ final class _FixturePluginApiProfile implements PluginApiAdapter {
     },
   });
 
-  final String runtimeProfileId;
+  String get runtimeProfileId => 'dev.shinga.plugin-api.v1.d4rt.v1';
   final Set<String> capabilitySet;
   final Set<PluginHostOperation> operationSet;
 
@@ -1722,7 +1683,7 @@ final class _FixturePluginApiProfile implements PluginApiAdapter {
   Set<String> get optionalMethodNames => const {'getHome', 'getInitialReadUrl'};
 
   @override
-  final int pluginApiVersion;
+  int get bridgeRevision => 1;
 
   @override
   Set<String> get requiredMethodNames => const {'getSearchSchema', 'search', 'getTitle'};
@@ -1734,7 +1695,7 @@ final class _FixturePluginApiProfile implements PluginApiAdapter {
   PluginRuntimeBridgeIdentity? bridgeForRuntime(String runtimeAdapterId) {
     if (runtimeAdapterId != 'd4rt') return null;
     return PluginRuntimeBridgeIdentity(
-      pluginApiVersion: pluginApiVersion,
+      bridgeRevision: bridgeRevision,
       runtimeAdapterId: runtimeAdapterId,
       runtimeProfileId: runtimeProfileId,
     );
@@ -1765,6 +1726,7 @@ final class _FixturePluginApiProfile implements PluginApiAdapter {
 
   @override
   Object? validateMethodResult(String method, Object? result) {
+    if (result is SourceSearchRequest) return result;
     if (result is! Map<Object?, Object?>) throw const PluginApiValidationException();
     if (method == 'search' && !result.containsKey('items')) {
       throw const PluginApiValidationException();
@@ -1811,7 +1773,6 @@ Future<PluginInvocationResponse> _fixtureWorkerEntrypoint(
   if (payload == 'profile-capture') {
     final info = context.hostCall('runtime.info', null)! as Map<String, Object?>;
     return PluginInvocationResponse.success({
-      'version': context.request.pluginApiVersion,
       'operations': context.allowedOperations.map((operation) => operation.id).toList(),
       'capabilities': info['capabilities'],
     });
@@ -1926,14 +1887,14 @@ Future<PluginInvocationResponse> _fixtureWorkerEntrypoint(
         PluginError(category: PluginErrorCategory.engineFailure, code: 'fixture.params_changed'),
       );
     }
-    return PluginInvocationResponse.success(const {'items': <Object?>[]});
+    return const PluginInvocationResponse.success({'items': <Object?>[]});
   }
   return switch (payload) {
-    'malformed-result' => PluginInvocationResponse.success(const {'wrong': true}),
+    'malformed-result' => const PluginInvocationResponse.success({'wrong': true}),
     'plugin-failure' => PluginInvocationResponse.failure(
       PluginError(category: PluginErrorCategory.pluginException, code: 'fixture.failure'),
     ),
-    _ => PluginInvocationResponse.success(const {
+    _ => const PluginInvocationResponse.success({
       'sections': <Object?>[],
       'sorts': <Object?>[],
     }),
@@ -1993,8 +1954,6 @@ final class _DirectRequest implements PluginInvocationRequest {
   String get pluginId => 'dev.example.snapshot-test';
   @override
   String get pluginVersion => '1.0.0';
-  @override
-  int get pluginApiVersion => 1;
   @override
   String get method => 'search';
   @override

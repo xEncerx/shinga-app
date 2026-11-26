@@ -1,14 +1,19 @@
 import 'dart:collection';
+import 'package:d4rt/d4rt.dart';
 import 'package:plugin_protocol/plugin_limits.dart';
 import 'package:plugin_protocol/plugin_values.dart';
 import 'package:shinga_plugin_sdk/src/source_api_v1_limits.dart';
 
+part 'source_models.g.dart';
+part 'source_models.native_graph.g.dart';
+
 /// A provider-local stable title identifier.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class SourceTitleId {
   /// Creates a nonblank title identity within its separate UTF-8 ceiling.
   SourceTitleId(this.value) {
     if (!SourceApiV1Validation.isTitleId(value)) {
-      throw ArgumentError.value(value, 'value', 'must be nonblank and bounded');
+      throw NativeModelValidationError.value(value, 'value', 'must be nonblank and bounded');
     }
   }
 
@@ -20,6 +25,7 @@ final class SourceTitleId {
 }
 
 /// Remote images associated with a source title.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class SourceCover {
   /// Creates a cover from optional absolute HTTP(S) URLs.
   SourceCover({this.originalUrl, this.thumbnailUrl}) {
@@ -35,6 +41,7 @@ final class SourceCover {
 }
 
 /// A compact title returned in search and home collections.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class SourceTitlePreview {
   /// Creates a provider-owned title preview.
   SourceTitlePreview({
@@ -43,6 +50,7 @@ final class SourceTitlePreview {
     required this.cover,
     this.status,
   }) {
+    _validateMetadataLabel(title);
     if (status != null) _validateMetadataLabel(status!);
   }
 
@@ -63,6 +71,7 @@ final class SourceTitlePreview {
 ///
 /// Status and type are absent when the source supplies no label. Genre and
 /// category labels preserve source order and multiplicity without search IDs.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class SourceTitleDetails {
   /// Captures read-only collections, preserving alternative-name order.
   SourceTitleDetails({
@@ -92,15 +101,25 @@ final class SourceTitleDetails {
        genres = _validateMetadataLabels(genres),
        categories = _validateMetadataLabels(categories),
        authors = _validateUnique<String>(authors, 'authors', SourceApiV1Limits.maxAuthors) {
+    _validateMetadataLabel(title);
+    if (description != null) {
+      _validateMetadataLabel(description!, maxBytes: SourceApiV1Limits.maxDescriptionBytes);
+    }
+    _validateNames(this.altNames);
+    _validateNames(this.authors);
     if (status != null) _validateMetadataLabel(status!);
     if (type != null) _validateMetadataLabel(type!);
     for (final value in [chapters, views, volumes, favorites, scoredBy]) {
-      if (value != null && value < 0) {
-        throw ArgumentError.value(value, 'count', 'must not be negative');
+      if (value != null && (value < 0 || value > PluginProtocolLimits.maxJsSafeInteger)) {
+        throw NativeModelValidationError.value(
+          value,
+          'count',
+          'must be a nonnegative safe integer',
+        );
       }
     }
     if (rating != null && !rating!.isFinite) {
-      throw ArgumentError.value(rating, 'rating', 'must be finite');
+      throw NativeModelValidationError.value(rating, 'rating', 'must be finite');
     }
   }
 
@@ -160,6 +179,7 @@ final class SourceTitleDetails {
 }
 
 /// Semantic meaning of a provider home section.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 enum SourceHomeSectionKind {
   /// Personalized or provider-recommended titles.
   recommended('recommended'),
@@ -191,6 +211,7 @@ enum SourceHomeSectionKind {
 }
 
 /// Provider-screen layout for a home section.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 enum SourceHomeSectionLayout {
   /// Horizontal carousel presentation.
   carousel('carousel'),
@@ -213,6 +234,7 @@ enum SourceHomeSectionLayout {
 }
 
 /// One ordered section on a provider home screen.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class SourceHomeSection {
   /// Creates a non-empty section after validating its items.
   SourceHomeSection({
@@ -227,6 +249,7 @@ final class SourceHomeSection {
          SourceApiV1Limits.maxHomeSectionItems,
        ) {
     _searchId(id);
+    _validateMetadataLabel(title);
   }
 
   /// The provider-local stable section identifier.
@@ -246,6 +269,7 @@ final class SourceHomeSection {
 }
 
 /// Ordered provider home content.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class SourceHome {
   /// Creates home content with unique section identifiers.
   SourceHome(List<SourceHomeSection> sections) : sections = _validateHomeSections(sections);
@@ -255,6 +279,7 @@ final class SourceHome {
 }
 
 /// Direction applied to a provider-local sort.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 enum SourceSortDirection {
   /// Lowest or earliest value first.
   ascending('ascending'),
@@ -277,6 +302,7 @@ enum SourceSortDirection {
 }
 
 /// A provider-local ordering and its supported directions, without defaults.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class SortDefinition {
   /// Creates an ordering with at least one unique direction.
   SortDefinition({
@@ -285,7 +311,10 @@ final class SortDefinition {
     required List<SourceSortDirection> directions,
   }) : directions = _captureList<SourceSortDirection>(directions, 2) {
     _searchId(id);
-    if (this.directions.isEmpty) throw ArgumentError('Sort directions must not be empty.');
+    _validateMetadataLabel(label);
+    if (this.directions.isEmpty) {
+      throw NativeModelValidationError('Sort directions must not be empty.');
+    }
     _requireUnique(this.directions, 'directions');
   }
 
@@ -300,6 +329,7 @@ final class SortDefinition {
 }
 
 /// One explicit provider-local ordering selection.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class SourceSortSelection {
   /// Creates an ordering selection without an implicit direction.
   SourceSortSelection({required this.id, required this.direction}) {
@@ -314,12 +344,14 @@ final class SourceSortSelection {
 }
 
 /// A typed selection; absence from the request map means unset.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 sealed class SearchValue {
   /// Creates a typed selection base.
   const SearchValue();
 }
 
 /// A free-form text selection.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class TextValue extends SearchValue {
   /// Creates an explicit text value.
   const TextValue(this.value);
@@ -329,6 +361,7 @@ final class TextValue extends SearchValue {
 }
 
 /// An explicit finite numeric selection.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class NumberValue extends SearchValue {
   /// Creates a finite value with JS-safe integer precision.
   NumberValue(this.value) {
@@ -340,6 +373,7 @@ final class NumberValue extends SearchValue {
 }
 
 /// An explicit boolean selection.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class BooleanValue extends SearchValue {
   /// Creates a boolean selection.
   const BooleanValue(this.value);
@@ -349,6 +383,7 @@ final class BooleanValue extends SearchValue {
 }
 
 /// One selected provider-local option ID.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class SingleChoiceValue extends SearchValue {
   /// Creates a single option selection.
   SingleChoiceValue(this.optionId) {
@@ -360,6 +395,7 @@ final class SingleChoiceValue extends SearchValue {
 }
 
 /// Positive and negative selections in one choice field.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class MultiChoiceValue extends SearchValue {
   /// Creates duplicate-free disjoint selections within the combined ceiling.
   factory MultiChoiceValue({
@@ -390,10 +426,11 @@ final class MultiChoiceValue extends SearchValue {
 }
 
 /// A selected inclusive interval with at least one endpoint.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class RangeValue extends SearchValue {
   /// Preserves unilateral constraints without substituting declaration bounds.
   RangeValue({num? min, num? max}) : min = min, max = max {
-    if (min == null && max == null) throw ArgumentError('An endpoint is required.');
+    if (min == null && max == null) throw NativeModelValidationError('An endpoint is required.');
     _searchBounds(min, max);
   }
 
@@ -405,6 +442,7 @@ final class RangeValue extends SearchValue {
 }
 
 /// A typed provider search request with no synthesized field or sort defaults.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class SourceSearchRequest {
   /// Creates explicit selections and bounded opaque pagination state.
   SourceSearchRequest({
@@ -424,7 +462,7 @@ final class SourceSearchRequest {
           SourceApiV1Limits.maxSearchTextBytes,
           allowEmpty: false,
         )) {
-      throw ArgumentError('Query must be nonblank bounded text.');
+      throw NativeModelValidationError('Query must be nonblank bounded text.');
     }
   }
 
@@ -442,6 +480,7 @@ final class SourceSearchRequest {
 }
 
 /// One page of provider search results.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class SourceSearchResult {
   /// Creates a result after validating page and continuation limits.
   SourceSearchResult({
@@ -462,6 +501,7 @@ final class SourceSearchResult {
 }
 
 /// Explicit positive matching semantics; negatives always forbid matches.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 enum PositiveMatchMode {
   /// At least one included option must match.
   any('any'),
@@ -487,6 +527,7 @@ enum PositiveMatchMode {
 ///
 /// IDs are unique within a field, not across sources. Equal labels may describe
 /// distinct options; selecting an option uses its ID, never its label.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class ChoiceOption {
   /// Creates an option with a nonblank, bounded localized label.
   ChoiceOption({required this.id, required this.label}) {
@@ -502,10 +543,12 @@ final class ChoiceOption {
 }
 
 /// Common identity of a typed search declaration, not a presentation hint.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 sealed class SearchField {
   /// Creates the shared identity of a typed declaration.
   SearchField({required this.id, required this.label}) {
     _searchId(id);
+    _validateMetadataLabel(label);
   }
 
   /// Stable ID unique across the whole schema.
@@ -519,6 +562,7 @@ sealed class SearchField {
 }
 
 /// A text field without numeric or choice parameters.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class TextField extends SearchField {
   /// Creates a text declaration.
   TextField({required super.id, required super.label, this.defaultValue}) {
@@ -532,6 +576,7 @@ final class TextField extends SearchField {
 }
 
 /// A numeric field with independently optional inclusive bounds.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class NumberField extends SearchField {
   /// Creates a finite numeric declaration and validates its optional default.
   NumberField({
@@ -563,6 +608,7 @@ final class NumberField extends SearchField {
 }
 
 /// A boolean field preserving false separately from unset.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class BooleanField extends SearchField {
   /// Creates a boolean declaration.
   BooleanField({required super.id, required super.label, this.defaultValue});
@@ -574,6 +620,7 @@ final class BooleanField extends SearchField {
 }
 
 /// A single-option field; the application chooses its widget.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class SingleChoiceField extends SearchField {
   /// Creates a nonempty choice declaration with a valid optional default.
   SingleChoiceField({
@@ -598,6 +645,7 @@ final class SingleChoiceField extends SearchField {
 }
 
 /// A positive/negative multiple-choice field.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class MultiChoiceField extends SearchField {
   /// Creates explicit positive semantics; exclusion is opt-in.
   ///
@@ -615,11 +663,11 @@ final class MultiChoiceField extends SearchField {
   }) : options = _captureList<ChoiceOption>(options, SourceApiV1Limits.maxChoiceOptions),
        positiveModes = _captureList<PositiveMatchMode>(positiveModes ?? [defaultPositiveMode], 2) {
     if (this.positiveModes.isEmpty || !this.positiveModes.contains(defaultPositiveMode)) {
-      throw ArgumentError('Default matching mode must be supported.');
+      throw NativeModelValidationError('Default matching mode must be supported.');
     }
     _requireUnique(this.positiveModes, 'positiveModes');
     if (defaultValue != null && defaultValue!.positiveMode != defaultPositiveMode) {
-      throw ArgumentError('Declared selection must use the form initialization mode.');
+      throw NativeModelValidationError('Declared selection must use the form initialization mode.');
     }
     _indexOptions(this.options, _optionIds);
     _validateDefault(this);
@@ -646,6 +694,7 @@ final class MultiChoiceField extends SearchField {
 }
 
 /// A selected interval with independently optional inclusive bounds.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class RangeField extends SearchField {
   /// Validates the numeric domain so consumers need not reconstruct its rules.
   RangeField({
@@ -677,6 +726,7 @@ final class RangeField extends SearchField {
 }
 
 /// The simple disclosure classification of a search section.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 enum SearchSectionKind {
   /// Immediately available fields.
   basic('basic'),
@@ -699,6 +749,7 @@ enum SearchSectionKind {
 }
 
 /// One ordered section containing ordered fields.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class SearchSection {
   /// Creates a section; an empty field list is allowed.
   SearchSection({
@@ -708,6 +759,7 @@ final class SearchSection {
     List<SearchField> fields = const [],
   }) : fields = _captureList<SearchField>(fields, SourceApiV1Limits.maxSearchFields) {
     _searchId(id);
+    _validateMetadataLabel(label);
   }
 
   /// Stable schema-local section ID.
@@ -724,6 +776,7 @@ final class SearchSection {
 }
 
 /// Provider-owned immutable local declarations, indexed once at construction.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class SourceSearchSchema {
   /// Captures ordered declarations and rejects duplicate IDs and aggregate limits.
   SourceSearchSchema({
@@ -733,17 +786,17 @@ final class SourceSearchSchema {
        sorts = _captureList<SortDefinition>(sorts, SourceApiV1Limits.maxSearchSorts) {
     final sectionIds = <String>{};
     for (final section in this.sections) {
-      if (!sectionIds.add(section.id)) throw ArgumentError('Duplicate section ID.');
+      if (!sectionIds.add(section.id)) throw NativeModelValidationError('Duplicate section ID.');
       if (_fields.length + section.fields.length > SourceApiV1Limits.maxSearchFields) {
-        throw ArgumentError('Too many aggregate fields.');
+        throw NativeModelValidationError('Too many aggregate fields.');
       }
       for (final field in section.fields) {
-        if (_fields.containsKey(field.id)) throw ArgumentError('Duplicate field ID.');
+        if (_fields.containsKey(field.id)) throw NativeModelValidationError('Duplicate field ID.');
         _fields[field.id] = field;
       }
     }
     for (final sort in this.sorts) {
-      if (_sorts.containsKey(sort.id)) throw ArgumentError('Duplicate sort ID.');
+      if (_sorts.containsKey(sort.id)) throw NativeModelValidationError('Duplicate sort ID.');
       _sorts[sort.id] = sort;
     }
   }
@@ -759,6 +812,7 @@ final class SourceSearchSchema {
 }
 
 /// Stable reasons for unsupported active selections, not author declarations.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 enum SearchSelectionReason {
   /// The selected field is absent from the schema.
   unknownField,
@@ -792,6 +846,7 @@ enum SearchSelectionReason {
 ///
 /// Providers may map this to `SourceInvalidRequestException`; declaration
 /// `ArgumentError`s must remain author failures. Context is not a wire payload.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class SearchSelectionException implements Exception {
   /// Creates a stable selection failure without retaining the rejected value.
   const SearchSelectionException(this.reason, {this.fieldId, this.optionId, this.sortId});
@@ -810,6 +865,7 @@ final class SearchSelectionException implements Exception {
 }
 
 /// Validates active selections against immutable, already-valid declarations.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 abstract final class SearchSchemaValidator {
   /// Rejects every unsupported active entry without fetching or applying defaults.
   static void validateRequest(SourceSearchSchema schema, SourceSearchRequest request) {
@@ -888,22 +944,42 @@ abstract final class SearchSchemaValidator {
 
 void _validateRemoteUri(Uri? value, String name) {
   if (value == null) return;
-  if (!SourceApiV1Validation.isRemoteUri(value)) {
-    throw ArgumentError.value(value, name, 'must be an absolute HTTP(S) URI');
+  if (!SourceApiV1Validation.isRemoteUri(value) ||
+      !SourceApiV1Validation.isBoundedText(
+        value.toString(),
+        SourceApiV1Limits.maxUrlBytes,
+        allowEmpty: false,
+      )) {
+    throw NativeModelValidationError.value(value, name, 'must be a bounded absolute HTTP(S) URI');
   }
 }
 
-void _validateMetadataLabel(LocalizedText value) {
+void _validateMetadataLabel(
+  LocalizedText value, {
+  int maxBytes = SourceApiV1Limits.maxLocalizedValueBytes,
+}) {
   if (value.values.length > SourceApiV1Limits.maxLocales) {
-    throw ArgumentError('Metadata label contains too many locales.');
+    throw NativeModelValidationError('Metadata label contains too many locales.');
   }
   for (final text in value.values.values) {
     if (!SourceApiV1Validation.isBoundedText(
       text,
+      maxBytes,
+      allowEmpty: false,
+    )) {
+      throw NativeModelValidationError('Metadata label must be nonblank and bounded.');
+    }
+  }
+}
+
+void _validateNames(List<String> values) {
+  for (final value in values) {
+    if (!SourceApiV1Validation.isBoundedText(
+      value,
       SourceApiV1Limits.maxLocalizedValueBytes,
       allowEmpty: false,
     )) {
-      throw ArgumentError('Metadata label must be nonblank and bounded.');
+      throw NativeModelValidationError('Names must be nonblank and bounded.');
     }
   }
 }
@@ -921,7 +997,9 @@ List<T> _validateUnique<T>(List<T> values, String name, int maxLength) {
 void _requireUnique<T>(Iterable<T> values, String name) {
   final seen = <T>{};
   for (final value in values) {
-    if (!seen.add(value)) throw ArgumentError.value(value, name, 'contains a duplicate');
+    if (!seen.add(value)) {
+      throw NativeModelValidationError.value(value, name, 'contains a duplicate');
+    }
   }
 }
 
@@ -942,16 +1020,20 @@ List<SourceHomeSection> _validateHomeSections(List<SourceHomeSection> values) {
 }
 
 void _searchId(String id) {
-  if (!SourceApiV1Validation.isSearchId(id)) throw ArgumentError('Invalid bounded search ID.');
+  if (!SourceApiV1Validation.isSearchId(id)) {
+    throw NativeModelValidationError('Invalid bounded search ID.');
+  }
 }
 
 void _searchNumber(num value) {
-  if (!SourceApiV1Validation.isSearchNumber(value)) throw ArgumentError('Invalid search number.');
+  if (!SourceApiV1Validation.isSearchNumber(value)) {
+    throw NativeModelValidationError('Invalid search number.');
+  }
 }
 
 void _searchBounds(num? min, num? max, {bool integerOnly = false}) {
   if (!SourceApiV1Validation.areOrderedBounds(min, max, integerOnly: integerOnly)) {
-    throw ArgumentError('Invalid bounds.');
+    throw NativeModelValidationError('Invalid bounds.');
   }
 }
 
@@ -975,22 +1057,22 @@ void _knownOption(SearchField field, Set<String> ids, String id) {
 }
 
 void _indexOptions(List<ChoiceOption> options, Set<String> ids) {
-  if (options.isEmpty) throw ArgumentError('Empty choice options.');
+  if (options.isEmpty) throw NativeModelValidationError('Empty choice options.');
   for (final option in options) {
-    if (!ids.add(option.id)) throw ArgumentError('Duplicate option ID.');
+    if (!ids.add(option.id)) throw NativeModelValidationError('Duplicate option ID.');
   }
 }
 
 void _validateChoiceSelections(MultiChoiceValue value) {
   if (value.included.length + value.excluded.length > SourceApiV1Limits.maxChoiceSelections) {
-    throw ArgumentError('Too many choice selections.');
+    throw NativeModelValidationError('Too many choice selections.');
   }
   final ids = <String>{};
   for (final collection in [value.included, value.excluded]) {
     for (final id in collection) {
       _searchId(id);
       if (ids.length >= SourceApiV1Limits.maxChoiceSelections || !ids.add(id)) {
-        throw ArgumentError('Duplicate, intersecting or excessive choice selections.');
+        throw NativeModelValidationError('Duplicate, intersecting or excessive choice selections.');
       }
     }
   }
@@ -1002,7 +1084,7 @@ void _validateDefault(SearchField field) {
   try {
     SearchSchemaValidator.validateValue(field, value);
   } on SearchSelectionException {
-    throw ArgumentError('Invalid declaration default for ${field.id}.');
+    throw NativeModelValidationError('Invalid declaration default for ${field.id}.');
   }
 }
 
@@ -1015,25 +1097,31 @@ SearchValue? _readSelection(SearchField field, SourceSearchRequest request) {
 void _validateActiveValue(SearchValue value) {
   if (value is TextValue &&
       !SourceApiV1Validation.isBoundedText(value.value, SourceApiV1Limits.maxSearchTextBytes)) {
-    throw ArgumentError('Selected text exceeds its limit.');
+    throw NativeModelValidationError('Selected text exceeds its limit.');
   }
 }
 
 List<T> _captureList<T>(List<T> values, int maxLength) {
   final length = values.length;
-  if (length > maxLength || length < 0) throw ArgumentError('Collection exceeds its limit.');
+  if (length > maxLength || length < 0) {
+    throw NativeModelValidationError('Collection exceeds its limit.');
+  }
   final captured = <T>[];
   for (var index = 0; index < length; index++) {
-    if (values.length != length) throw ArgumentError('Collection changed during capture.');
+    if (values.length != length) {
+      throw NativeModelValidationError('Collection changed during capture.');
+    }
     captured.add(values[index]);
   }
-  if (values.length != length) throw ArgumentError('Collection changed during capture.');
+  if (values.length != length) {
+    throw NativeModelValidationError('Collection changed during capture.');
+  }
   return UnmodifiableListView<T>(captured);
 }
 
 List<String> _captureIncluded(List<String> included, List<String> excluded) {
   if (included.length + excluded.length > SourceApiV1Limits.maxChoiceSelections) {
-    throw ArgumentError('Too many combined choice selections.');
+    throw NativeModelValidationError('Too many combined choice selections.');
   }
   return _captureList<String>(included, SourceApiV1Limits.maxChoiceSelections - excluded.length);
 }
@@ -1041,21 +1129,23 @@ List<String> _captureIncluded(List<String> included, List<String> excluded) {
 Map<String, SearchValue> _captureValues(Map<String, SearchValue> values) {
   final length = values.length;
   if (length < 0 || length > SourceApiV1Limits.maxSelectedValues) {
-    throw ArgumentError('Too many selected fields.');
+    throw NativeModelValidationError('Too many selected fields.');
   }
   final captured = <String, SearchValue>{};
   var count = 0;
   for (final entry in values.entries) {
     if (values.length != length || count++ >= length) {
-      throw ArgumentError('Selections changed during capture.');
+      throw NativeModelValidationError('Selections changed during capture.');
     }
     _searchId(entry.key);
     _validateActiveValue(entry.value);
-    if (captured.containsKey(entry.key)) throw ArgumentError('Duplicate selected field.');
+    if (captured.containsKey(entry.key)) {
+      throw NativeModelValidationError('Duplicate selected field.');
+    }
     captured[entry.key] = entry.value;
   }
   if (values.length != length || count != length) {
-    throw ArgumentError('Selections changed during capture.');
+    throw NativeModelValidationError('Selections changed during capture.');
   }
   return UnmodifiableMapView<String, SearchValue>(captured);
 }
@@ -1070,6 +1160,6 @@ Object? _captureJson(Object? value, String name, int maxBytes) {
   try {
     return BoundedJsonCodec(maxBytes: maxBytes, hardMaxBytes: maxBytes).validateAndCopy(value);
   } on PluginProtocolException {
-    throw ArgumentError('$name must be bounded JSON-compatible data.');
+    throw NativeModelValidationError('$name must be bounded JSON-compatible data.');
   }
 }

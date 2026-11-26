@@ -123,7 +123,9 @@ Future<void> _generateKeyPair() async {
   _out('');
   _out('Keep the private key secret and never commit it.');
   _out('To trust this key, add the public key to shingaDeveloperPublicKeys or');
-  _out('trustedPublisherPublicKeys in packages/plugin_runtime/lib/src/package/signing/trusted_plugin_keys.dart');
+  _out(
+    'trustedPublisherPublicKeys in packages/plugin_runtime/lib/src/package/signing/trusted_plugin_keys.dart',
+  );
 }
 
 Future<void> _signPlugin() async {
@@ -213,6 +215,12 @@ Future<_LoadedPlugin> _loadPlugin(Directory directory) async {
     throw _ToolError('manifest.json is invalid:\n$details');
   }
   final manifest = loaded.manifest;
+  if (!manifest.pluginApiVersion.accepts()) {
+    throw _ToolError(
+      'Plugin environment requirement ${manifest.pluginApiVersion.value} '
+      'does not accept ${PluginApiVersion.environment}.',
+    );
+  }
 
   final List<int> entryBytes;
   try {

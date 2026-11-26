@@ -1,15 +1,21 @@
+import 'package:d4rt/d4rt.dart';
+import 'package:plugin_protocol/src/common/native_model_validation_error.dart';
 import 'package:plugin_protocol/src/localization/locale_tag.dart';
 
+part 'localized_text.g.dart';
+part 'localized_text.native_graph.g.dart';
+
 /// Text values indexed by normalized locale tags.
+@D4rtBridge(libraryUri: 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart')
 final class LocalizedText {
   /// Creates localized text from non-empty values retained in an immutable copy.
   LocalizedText(Map<LocaleTag, String> values) {
     if (!hasValues(values.entries)) {
-      throw ArgumentError.value(values, 'values', 'must not be empty');
+      throw NativeModelValidationError.value(values, 'values', 'must not be empty');
     }
     for (final entry in values.entries) {
       if (!hasNonBlankValue(entry.value)) {
-        throw ArgumentError.value(
+        throw NativeModelValidationError.value(
           entry.value,
           'values[${entry.key}]',
           'must not be empty',

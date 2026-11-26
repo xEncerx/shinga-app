@@ -130,7 +130,7 @@ void main() {
             'id': entry.pluginId,
             'name': 'Source',
             'version': '1.0.0',
-            'pluginApiVersion': 1,
+            'pluginApiVersion': '>=1.0.0 <2.0.0',
             'entry': 'index.dart',
           }),
         )
@@ -234,7 +234,9 @@ final class _RecoveryIo extends IOOverrides {
   final String target;
   final FileSystemException failure;
   bool failed = false;
-  File wrap(File file) => file.path == target ? _RecoveryFile(file, this) : file;
+  File wrap(File file) => file.path.replaceAll(r'\', '/') == target.replaceAll(r'\', '/')
+      ? _RecoveryFile(file, this)
+      : file;
   @override
   File createFile(String path) => wrap(super.createFile(path));
   @override

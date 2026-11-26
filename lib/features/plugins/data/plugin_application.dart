@@ -4,7 +4,6 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
-
 import 'package:plugin_host_network/plugin_host_network.dart';
 import 'package:plugin_host_persistence/plugin_host_persistence.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
@@ -14,8 +13,8 @@ import 'package:shinga/core/failures/app_failure.dart';
 import 'package:shinga/features/plugins/data/source_error_mapper.dart';
 import 'package:shinga/features/plugins/data/workspace_draft.dart';
 import 'package:shinga/features/plugins/domain/domain.dart';
+import 'package:shinga_plugin_sdk/native_runtime.dart' as native;
 import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart' as sdk;
-import 'package:shinga_plugin_sdk/source_api_v1_codec.dart' as wire;
 
 part 'plugin_authoring.dart';
 part 'plugin_errors.dart';
@@ -33,7 +32,7 @@ final class PluginApplication {
     this._platform,
   ) {
     final profiles = PluginProfileCatalog(
-      apiRegistry: PluginApiRegistry(adapters: const [D4rtPluginApiV1Profile()]),
+      apiAdapter: const D4rtPluginApiV1Profile(),
       runtimeAdapters: PluginRuntimeAdapterRegistry([D4rtPluginAdapter()]),
     );
     _inspector = PluginPackageInspector(
@@ -55,12 +54,14 @@ final class PluginApplication {
   ///
   /// Persistence and network remain owned by the outer DI lifecycle; dispose
   /// this composition before closing either host service.
+  /// [onRestoreFailure] receives safe per-record diagnostics after restoration.
   static Future<PluginApplication> open({
     required PluginHostPersistence persistence,
     required PluginNetworkService network,
     required PluginSigningIdentity signingIdentity,
     required LocaleTag Function() currentLocale,
     required String platform,
+    void Function(PluginRestoreFailure failure)? onRestoreFailure,
   }) async {
     final host = PluginHostComposition(
       bindings: persistence.bindings,
@@ -71,6 +72,9 @@ final class PluginApplication {
     try {
       await persistence.registry.open();
       await app._manager._restore();
+      if (onRestoreFailure != null) {
+        app._manager.restoreFailures.forEach(onRestoreFailure);
+      }
       return app;
     } on Object catch (error, stack) {
       await app.dispose();

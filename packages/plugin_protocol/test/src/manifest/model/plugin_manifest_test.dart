@@ -9,7 +9,7 @@ void main() {
         id: PluginId.tryParse('dev.shinga.source')!,
         name: 'Source',
         version: PluginVersion.tryParse('1.2.3')!,
-        pluginApiVersion: PluginApiVersion.tryParse(1)!,
+        pluginApiVersion: PluginApiVersion.tryParse('>=1.0.0 <2.0.0')!,
         entry: PluginEntryPath.tryParse('dist/index.dart')!,
         icon: 'https://example.com/icon.png',
         permissions: const PluginPermissions(),
@@ -20,7 +20,7 @@ void main() {
       expect(manifest.id.value, 'dev.shinga.source');
       expect(manifest.name, 'Source');
       expect(manifest.version.value, '1.2.3');
-      expect(manifest.pluginApiVersion.value, 1);
+      expect(manifest.pluginApiVersion.value, '>=1.0.0 <2.0.0');
       expect(manifest.entry.value, 'dist/index.dart');
       expect(manifest.icon, 'https://example.com/icon.png');
       expect(manifest.permissions.network, isNull);
@@ -41,7 +41,7 @@ void main() {
         id: PluginId.tryParse('dev.shinga.source')!,
         name: 'Source',
         version: PluginVersion.tryParse('1.0.0')!,
-        pluginApiVersion: PluginApiVersion.tryParse(1)!,
+        pluginApiVersion: PluginApiVersion.tryParse('>=1.0.0 <2.0.0')!,
         entry: PluginEntryPath.tryParse('index.dart')!,
         permissions: const PluginPermissions(),
         settings: settings,
@@ -84,7 +84,7 @@ void main() {
           id: PluginId.tryParse('dev.shinga.source')!,
           name: 'Source',
           version: PluginVersion.tryParse('1.0.0')!,
-          pluginApiVersion: PluginApiVersion.tryParse(1)!,
+          pluginApiVersion: PluginApiVersion.tryParse('>=1.0.0 <2.0.0')!,
           entry: PluginEntryPath.tryParse('index.dart')!,
           permissions: const PluginPermissions(),
           settings: duplicateSettings,
@@ -139,7 +139,7 @@ PluginManifest _manifest({String name = 'Source', String? icon}) {
     id: PluginId.tryParse('dev.shinga.source')!,
     name: name,
     version: PluginVersion.tryParse('1.0.0')!,
-    pluginApiVersion: PluginApiVersion.tryParse(1)!,
+    pluginApiVersion: PluginApiVersion.tryParse('>=1.0.0 <2.0.0')!,
     entry: PluginEntryPath.tryParse('index.dart')!,
     icon: icon,
     permissions: const PluginPermissions(),

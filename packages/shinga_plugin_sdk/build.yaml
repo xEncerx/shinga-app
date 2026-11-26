@@ -1,0 +1,15 @@
+targets:
+  $default:
+    builders:
+      plugin_native_generator:native_graph:
+        generate_for:
+          - lib/src/source_models.dart
+          - lib/src/source_context.dart
+          - lib/src/source_http.dart
+          - lib/src/source_exceptions.dart
+          - lib/src/source_logger.dart
+          - lib/src/source_storage.dart
+          - lib/src/source_runtime_info.dart
+          - lib/src/source_settings_exception.dart
+          - lib/src/source_storage_exception.dart
+          - lib/src/storage_operation.dart

@@ -1,7 +1,6 @@
 import 'dart:collection';
 
 import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
-import 'package:shinga_plugin_sdk/source_api_v1_codec.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -30,6 +29,104 @@ void main() {
       ),
       throwsArgumentError,
     );
+  });
+
+  test('native metadata enforces field-specific byte and integer limits', () {
+    SourceTitleDetails details({
+      LocalizedText? title,
+      LocalizedText? description,
+      List<String> altNames = const [],
+      List<String> authors = const [],
+      int? chapters,
+    }) => SourceTitleDetails(
+      id: SourceTitleId('id'),
+      title: title ?? _text('Title'),
+      cover: null,
+      description: description,
+      altNames: altNames,
+      authors: authors,
+      chapters: chapters,
+    );
+
+    expect(() => details(chapters: 9007199254740991), returnsNormally);
+    expect(() => details(chapters: 9007199254740992), throwsArgumentError);
+    expect(() => details(title: _text('é' * 2049)), throwsArgumentError);
+    expect(() => details(description: _text('x' * 65536)), returnsNormally);
+    expect(() => details(description: _text('x' * 65537)), throwsArgumentError);
+    expect(() => details(altNames: [' ']), throwsArgumentError);
+    expect(() => details(authors: ['é' * 2049]), throwsArgumentError);
+    expect(
+      () => SourceCover(originalUrl: Uri.parse('https://example.test/${'x' * 4096}')),
+      throwsArgumentError,
+    );
+  });
+
+  test('title identifiers and metadata values retain their native boundaries', () {
+    for (final value in ['a' * 1024, 'é' * 512]) {
+      expect(SourceTitleId(value).value, value);
+    }
+    for (final value in ['a' * 1025, '${'é' * 512}a', ' ']) {
+      expect(() => SourceTitleId(value), throwsArgumentError);
+    }
+    SourceTitleDetails details({int? scoredBy, double? rating, DateTime? releasedAt}) =>
+        SourceTitleDetails(
+          id: SourceTitleId('id'),
+          title: _text('Title'),
+          cover: null,
+          scoredBy: scoredBy,
+          rating: rating,
+          releasedAt: releasedAt,
+        );
+    expect(details(scoredBy: 9007199254740991).scoredBy, 9007199254740991);
+    expect(() => details(scoredBy: 9007199254740992), throwsArgumentError);
+    expect(() => details(scoredBy: -1), throwsArgumentError);
+    for (final value in [double.nan, double.infinity, double.negativeInfinity]) {
+      expect(() => details(rating: value), throwsArgumentError);
+    }
+    final released = DateTime.utc(2020, 2, 29);
+    expect(details(rating: 4.5, releasedAt: released).releasedAt, released);
+  });
+
+  test('title identity is unique within a page or home section, not across sections', () {
+    final preview = SourceTitlePreview(
+      id: SourceTitleId('shared'),
+      title: _text('Title'),
+      cover: null,
+    );
+    SourceHomeSection section(String id, List<SourceTitlePreview> items) => SourceHomeSection(
+      id: id,
+      title: _text(id),
+      kind: SourceHomeSectionKind.custom,
+      layout: SourceHomeSectionLayout.carousel,
+      items: items,
+    );
+    expect(() => SourceSearchResult(items: [preview, preview]), throwsArgumentError);
+    expect(() => section('same', [preview, preview]), throwsArgumentError);
+    final home = SourceHome([
+      section('first', [preview]),
+      section('second', [preview]),
+    ]);
+    expect(home.sections.map((value) => value.items.single.id.value), ['shared', 'shared']);
+    expect(() => SourceCover(originalUrl: Uri.parse('https:/cover')), throwsArgumentError);
+  });
+
+  test('continuation JSON owns nested values and enforces its exact byte limit', () {
+    final nested = <Object?>['before'];
+    final continuation = <String, Object?>{'cursor': nested};
+    final request = SourceSearchRequest(continuation: continuation);
+    final result = SourceSearchResult(items: [], nextContinuation: continuation);
+    nested[0] = 'after';
+    continuation['late'] = true;
+    expect(request.continuation, {
+      'cursor': ['before'],
+    });
+    expect(result.nextContinuation, {
+      'cursor': ['before'],
+    });
+    expect(() => (request.continuation! as Map<String, Object?>).clear(), throwsUnsupportedError);
+    expect(SourceSearchRequest(continuation: 'a' * 16382).continuation, 'a' * 16382);
+    expect(() => SourceSearchRequest(continuation: 'a' * 16383), throwsArgumentError);
+    expect(() => SourceSearchResult(items: [], nextContinuation: 'a' * 16383), throwsArgumentError);
   });
 
   test('arbitrary JSON rejects cycles and oversized containers before traversal', () {
@@ -155,12 +252,11 @@ void main() {
     expect(() => _details().altNames.add('new'), throwsUnsupportedError);
   });
 
-  test('one-shot metadata getters are not revisited by encoding or exposed reads', () {
+  test('captured metadata does not revisit caller-owned getters', () {
     final names = _ControlledList<String>(1, first: 'first');
     final details = _details(altNames: names);
     expect(details.altNames, ['first']);
     expect(details.altNames, ['first']);
-    expect(SourceApiV1Codec.encodeTitleDetails(details)['altNames'], ['first']);
     expect(names.reads, 1);
     expect(() => details.altNames[0] = 'replacement', throwsUnsupportedError);
   });

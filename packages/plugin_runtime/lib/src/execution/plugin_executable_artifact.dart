@@ -15,6 +15,7 @@ final class PluginExecutableArtifact {
   PluginExecutableArtifact._({
     required this.pluginId,
     required this.pluginVersion,
+    required this.environmentRequirement,
     required this.profile,
     required this.entryPath,
     required List<int> entryBytes,
@@ -26,8 +27,8 @@ final class PluginExecutableArtifact {
   /// The manifest plugin version bound to these exact bytes.
   final String pluginVersion;
 
-  /// The exact Plugin API version bound to this artifact.
-  int get pluginApiVersion => profile.identity.pluginApiVersion;
+  /// The exact environment requirement from the inspected manifest.
+  final PluginApiVersion environmentRequirement;
 
   /// The manifest entry path bound to this artifact.
   final String entryPath;
@@ -78,6 +79,7 @@ PluginExecutableArtifact _mintPluginExecutableArtifact({
   return PluginExecutableArtifact._(
     pluginId: manifest.id.value,
     pluginVersion: manifest.version.value,
+    environmentRequirement: manifest.pluginApiVersion,
     profile: profile,
     entryPath: manifest.entry.value,
     entryBytes: entryBytes,

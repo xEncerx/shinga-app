@@ -1,21 +1,20 @@
 part of 'plugin_application.dart';
 
-// SDK-specific DTOs and validation stay at this one profile boundary. Neither
-// application source models nor application consumers import interpreted DTOs.
+// Native SDK values are projected into application-owned catalog models here.
 abstract final class _SourceProfileAdapter {
-  static const Map<PluginSourceMethod, wire.SourceProviderMethod> _methodContracts = {
-    PluginSourceMethod.home: wire.SourceProviderMethod.getHome,
-    PluginSourceMethod.searchSchema: wire.SourceProviderMethod.getSearchSchema,
-    PluginSourceMethod.search: wire.SourceProviderMethod.search,
-    PluginSourceMethod.title: wire.SourceProviderMethod.getTitle,
-    PluginSourceMethod.initialReadUrl: wire.SourceProviderMethod.getInitialReadUrl,
+  static const Map<PluginSourceMethod, String> _methodNames = {
+    PluginSourceMethod.home: 'getHome',
+    PluginSourceMethod.searchSchema: 'getSearchSchema',
+    PluginSourceMethod.search: 'search',
+    PluginSourceMethod.title: 'getTitle',
+    PluginSourceMethod.initialReadUrl: 'getInitialReadUrl',
   };
 
   static final Map<String, PluginSourceMethod> _domainMethods = {
-    for (final entry in _methodContracts.entries) entry.value.id: entry.key,
+    for (final entry in _methodNames.entries) entry.value: entry.key,
   };
 
-  static String methodName(PluginSourceMethod method) => _methodContracts[method]!.id;
+  static String methodName(PluginSourceMethod method) => _methodNames[method]!;
 
   static PluginSourceMethod methodForRun(PluginRunRequest request) => switch (request) {
     PluginRunHome() => PluginSourceMethod.home,
@@ -30,18 +29,13 @@ abstract final class _SourceProfileAdapter {
       if (_domainMethods[name] case final method?)
         PluginMethodDescriptor(
           method,
-          _methodContracts[method]!.isRequired,
-          _methodContracts[method]!.returnType,
-          _methodContracts[method]!.parameterTypes,
+          native.sourceProviderMethods[name]!.isRequired,
+          native.sourceProviderMethods[name]!.returnType,
+          native.sourceProviderMethods[name]!.parameterTypes,
         ),
   ];
 
-  static Uri initialReadUrl(Object? value) =>
-      wire.SourceApiV1Codec.decodeMethodResult(
-            methodName(PluginSourceMethod.initialReadUrl),
-            value,
-          )!
-          as Uri;
+  static Uri initialReadUrl(Object? value) => value! as Uri;
 
   static sdk.SearchValue encodeValue(CatalogSearchValue value) => switch (value) {
     CatalogTextValue(:final value) => sdk.TextValue(value),
@@ -92,9 +86,6 @@ abstract final class _SourceProfileAdapter {
         continuation: continuation,
       );
 
-  static Object? encodeSearch(CatalogSearchInput input, Object? continuation) =>
-      wire.SourceApiV1Codec.encodeSearchRequest(request(input, continuation));
-
   static CatalogCover? cover(sdk.SourceCover? value) => value == null
       ? null
       : CatalogCover(originalUrl: value.originalUrl, thumbnailUrl: value.thumbnailUrl);
@@ -108,7 +99,7 @@ abstract final class _SourceProfileAdapter {
       );
 
   static CatalogTitleDetails title(SourceReference source, Object? result) {
-    final value = wire.SourceApiV1Codec.decodeTitleDetails(result);
+    final value = result! as sdk.SourceTitleDetails;
     return CatalogTitleDetails(
       preview: CatalogTitlePreview(
         reference: SourceTitleReference(source, value.id.value),
@@ -134,7 +125,7 @@ abstract final class _SourceProfileAdapter {
   }
 
   static CatalogHome home(SourceReference source, Object? result) => CatalogHome([
-    for (final value in wire.SourceApiV1Codec.decodeHome(result).sections)
+    for (final value in (result! as sdk.SourceHome).sections)
       CatalogHomeSection(
         id: value.id,
         title: value.title,
@@ -145,7 +136,7 @@ abstract final class _SourceProfileAdapter {
   ]);
 
   static _Schema schema(Object? result) {
-    final native = wire.SourceApiV1Codec.decodeSearchSchema(result);
+    final native = result! as sdk.SourceSearchSchema;
     return _Schema(
       native,
       CatalogSearchSchema(
@@ -210,7 +201,7 @@ abstract final class _SourceProfileAdapter {
   }
 
   static _SearchPage page(SourceReference source, Object? result) {
-    final value = wire.SourceApiV1Codec.decodeSearchResult(result);
+    final value = result! as sdk.SourceSearchResult;
     return _SearchPage(
       value.items.map((item) => preview(source, item)).toList(),
       value.nextContinuation,

@@ -1,4 +1,7 @@
+import 'dart:collection';
+
 import 'package:plugin_protocol/plugin_http.dart';
+import 'package:shinga_plugin_sdk/native_runtime.dart';
 import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
 import 'package:test/test.dart';
 
@@ -32,4 +35,44 @@ void main() {
     expect(form.fields.map((field) => field.value), ['one', 'two']);
     expect(form.fields.clear, throwsUnsupportedError);
   });
+
+  test('oversized form and query reject before reading fields or dispatching', () {
+    final fields = _UnreadableFields();
+    expect(() => SourceHttpBody.form(fields), throwsA(isA<SourceHttpException>()));
+    var dispatched = false;
+    final context = createNativeSourceContext((operation, payload) {
+      if (operation == 'runtime.info') {
+        return {'platform': 'windows', 'locale': 'en', 'capabilities': <Object?>[]};
+      }
+      dispatched = true;
+      return null;
+    });
+    expect(
+      () => context.http.request(
+        method: 'GET',
+        url: Uri.parse('https://example.com'),
+        responseKind: SourceHttpResponseKind.text,
+        query: fields,
+      ),
+      throwsA(isA<SourceHttpException>()),
+    );
+    expect(fields.reads, 0);
+    expect(dispatched, isFalse);
+  });
+}
+
+final class _UnreadableFields extends ListBase<SourceHttpField> {
+  int reads = 0;
+  @override
+  int get length => 1001;
+  @override
+  set length(int value) => throw UnsupportedError('fixture');
+  @override
+  SourceHttpField operator [](int index) {
+    reads++;
+    throw StateError('Oversized fields must not be read.');
+  }
+
+  @override
+  void operator []=(int index, SourceHttpField value) => throw UnsupportedError('fixture');
 }

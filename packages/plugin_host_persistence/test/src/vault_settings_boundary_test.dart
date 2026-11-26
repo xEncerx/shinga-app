@@ -602,7 +602,7 @@ PluginManifest _manifest(List<Map<String, Object?>> settings) {
     'id': 'dev.example.vault-settings',
     'name': 'Vault settings',
     'version': '1.0.0',
-    'pluginApiVersion': 1,
+    'pluginApiVersion': '>=1.0.0 <2.0.0',
     'entry': 'index.dart',
     'settings': settings,
   });
@@ -613,7 +613,7 @@ PluginManifest _manifest(List<Map<String, Object?>> settings) {
 
 Future<PluginExecutableArtifact> _artifact(PluginManifest manifest) async {
   final catalog = PluginProfileCatalog(
-    apiRegistry: PluginApiRegistry(adapters: const [D4rtPluginApiV1Profile()]),
+    apiAdapter: const D4rtPluginApiV1Profile(),
     runtimeAdapters: PluginRuntimeAdapterRegistry([D4rtPluginAdapter()]),
   );
   final inspection =

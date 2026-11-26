@@ -8,6 +8,7 @@ import 'package:plugin_runtime/src/api/plugin_api_adapter.dart';
 import 'package:plugin_runtime/src/api/plugin_profile_catalog.dart';
 import 'package:plugin_runtime/src/execution/execution.dart';
 import 'package:plugin_runtime/src/execution/plugin_host_bridge.dart';
+import 'package:shinga_plugin_sdk/native_runtime.dart';
 
 // The optional return observes the actual spawn settlement, never a wrapper
 // future or an alternative source of physical-exit confirmation.
@@ -80,9 +81,9 @@ final class PluginRuntimeExecutor {
         invocationId: invocationId,
         pluginId: artifact.pluginId,
         pluginVersion: artifact.pluginVersion,
-        pluginApiVersion: artifact.pluginApiVersion,
         method: method,
         params: canonicalParams,
+        visitModel: visitSourceNativeGraph,
       );
     } on PluginProtocolException {
       return _protocolFailure('invocation.request_invalid');
@@ -120,9 +121,10 @@ final class PluginRuntimeExecutor {
     if (awaitSettlement) await supervisor.settled;
     if (!response.isSuccess) return response;
     try {
-      return PluginInvocationResponse.success(
-        apiAdapter.validateMethodResult(request.method, response.result),
-      );
+      final result = apiAdapter.validateMethodResult(request.method, response.result);
+      return identical(result, response.result)
+          ? response
+          : PluginInvocationResponse.success(result);
     } on PluginApiValidationException {
       return _protocolFailure('api.result_invalid');
     }
@@ -689,6 +691,11 @@ Future<void> _runPluginRuntimeWorker(PluginWorkerStart start) async {
     response = await Future<PluginInvocationResponse>.sync(
       () => start.workerEntrypoint(context!, start.adapterPayload),
     );
+    if (response.isSuccess) {
+      const BoundedNativeGraph(
+        maxBytes: PluginProtocolLimits.maxInvocationOutputBytes,
+      ).measure(response.result, visitSourceNativeGraph);
+    }
   } on PluginProtocolException {
     response = _protocolFailure('worker.adapter_value_invalid');
   } on Object {

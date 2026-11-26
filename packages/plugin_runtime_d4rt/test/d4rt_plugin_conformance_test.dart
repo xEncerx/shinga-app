@@ -4,7 +4,6 @@ import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
 import 'package:plugin_runtime_d4rt/plugin_runtime_d4rt.dart';
 import 'package:plugin_runtime_d4rt/src/d4rt_plugin_conformance.dart';
-import 'package:plugin_runtime_d4rt/src/generated/sdk_source.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -249,7 +248,6 @@ enum _UntrustedField implements SearchField {
       relativePath: 'index.dart',
       apiAdapter: adapter,
       runtimeBridgeIdentity: adapter.bridgeForRuntime('d4rt')!,
-      sdkSources: apiV1SdkSources,
     );
 
     expect(diagnostics, isEmpty);
@@ -262,7 +260,6 @@ enum _UntrustedField implements SearchField {
       relativePath: 'index.dart',
       apiAdapter: adapter,
       runtimeBridgeIdentity: const D4rtPluginApiV1Profile().bridgeForRuntime('d4rt')!,
-      sdkSources: apiV1SdkSources,
     );
 
     expect(diagnostics.map((diagnostic) => diagnostic.code), [
@@ -501,22 +498,14 @@ extension _Length on String { int get doubled => length * 2; }
     expect(result, isA<ValidPluginPackage>(), reason: _diagnostics(result));
   });
 
-  test('substituted SDK declarations are rejected before interpreter loading', () {
-    const profile = D4rtPluginApiV1Profile();
-    final substituted = Map<String, String>.of(apiV1SdkSources);
-    substituted['package:shinga_plugin_sdk/src/source_provider.dart'] =
-        "final trap = throw StateError('untrusted SDK must not load');";
-    final diagnostics = const D4rtPluginConformanceInspector().inspect(
-      _validSource,
-      relativePath: 'index.dart',
-      apiAdapter: profile,
-      runtimeBridgeIdentity: profile.bridgeForRuntime('d4rt')!,
-      sdkSources: substituted,
+  test('private SDK implementation imports are rejected before execution', () async {
+    const source = "import 'package:shinga_plugin_sdk/src/source_context.dart';\n$_validSource";
+    final result = await _inspect(source);
+    expect(result, isA<InvalidPluginPackage>());
+    expect(
+      result.diagnostics.map((diagnostic) => diagnostic.code),
+      contains('plugin.source.import_forbidden'),
     );
-
-    expect(diagnostics.map((diagnostic) => diagnostic.code), [
-      'plugin.api.contract_unavailable',
-    ]);
   });
 
   test('exact profile rejects a provider bound to the wrong base class', () async {
@@ -801,7 +790,6 @@ List<PackageDiagnostic> _sourceDiagnostics(String source) {
     relativePath: 'entry.dart',
     apiAdapter: profile,
     runtimeBridgeIdentity: profile.bridgeForRuntime('d4rt')!,
-    sdkSources: apiV1SdkSources,
   );
 }
 
@@ -810,11 +798,11 @@ Future<PluginPackageInspection> _inspect(
   PluginApiAdapter apiAdapter = const D4rtPluginApiV1Profile(),
   PluginPackageReader? package,
 }) {
-  final api = PluginApiRegistry(adapters: [apiAdapter]);
+  final api = apiAdapter;
   return PluginPackageInspector(
     manifestLoader: const PluginManifestLoader(parser: PluginManifestParser()),
     catalog: PluginProfileCatalog(
-      apiRegistry: api,
+      apiAdapter: api,
       runtimeAdapters: PluginRuntimeAdapterRegistry([D4rtPluginAdapter()]),
     ),
   ).inspect(
@@ -827,7 +815,7 @@ Future<PluginPackageInspection> _inspect(
                 'id': 'dev.example.conformance-fixture',
                 'name': 'Conformance Fixture',
                 'version': '1.0.0',
-                'pluginApiVersion': 1,
+                'pluginApiVersion': '>=1.0.0 <2.0.0',
                 'entry': 'index.dart',
               }),
             ),
@@ -849,7 +837,7 @@ final class _UnreadableEntryReader implements PluginPackageReader {
   final PluginPackageReader _manifest = MemoryPluginPackageReader(
     files: {
       pluginManifestPath: utf8.encode(
-        '{"manifestVersion":1,"id":"dev.example.conformance-fixture","name":"Conformance Fixture","version":"1.0.0","pluginApiVersion":1,"entry":"index.dart"}',
+        '{"manifestVersion":1,"id":"dev.example.conformance-fixture","name":"Conformance Fixture","version":"1.0.0","pluginApiVersion":">=1.0.0 <2.0.0","entry":"index.dart"}',
       ),
       'index.dart': const [],
     },
@@ -892,7 +880,7 @@ final class _CompatibleApiAdapter implements PluginApiAdapter {
   static const _profile = D4rtPluginApiV1Profile();
 
   @override
-  int get pluginApiVersion => _profile.pluginApiVersion;
+  int get bridgeRevision => _profile.bridgeRevision;
 
   @override
   List<String> get methodNames => advertisedMethodNames ?? _profile.methodNames;
@@ -913,7 +901,7 @@ final class _CompatibleApiAdapter implements PluginApiAdapter {
   PluginRuntimeBridgeIdentity? bridgeForRuntime(String runtimeAdapterId) {
     if (runtimeAdapterId != 'd4rt') return null;
     return PluginRuntimeBridgeIdentity(
-      pluginApiVersion: pluginApiVersion,
+      bridgeRevision: bridgeRevision,
       runtimeAdapterId: runtimeAdapterId,
       runtimeProfileId: runtimeProfileId,
     );

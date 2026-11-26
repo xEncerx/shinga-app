@@ -118,7 +118,7 @@ PluginApiVersion? _decodePluginApiVersion(
   JsonObjectReader reader,
   DiagnosticCollector diagnostics,
 ) {
-  final rawVersion = reader.requiredInt('pluginApiVersion');
+  final rawVersion = reader.requiredString('pluginApiVersion');
   if (rawVersion == null) {
     return null;
   }
@@ -128,7 +128,7 @@ PluginApiVersion? _decodePluginApiVersion(
     diagnostics.error(
       code: 'manifest.plugin_api_version.invalid',
       path: reader.path.field('pluginApiVersion'),
-      message: 'Plugin API version must be a positive integer.',
+      message: 'Plugin API version must be a valid SemVer constraint.',
     );
   }
   return version;

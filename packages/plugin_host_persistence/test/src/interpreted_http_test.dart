@@ -8,6 +8,7 @@ import 'package:plugin_protocol/plugin_http.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
 import 'package:plugin_runtime_d4rt/plugin_runtime_d4rt.dart';
+import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -42,7 +43,7 @@ void main() {
       );
       try {
         final catalog = PluginProfileCatalog(
-          apiRegistry: PluginApiRegistry(adapters: const [D4rtPluginApiV1Profile()]),
+          apiAdapter: const D4rtPluginApiV1Profile(),
           runtimeAdapters: PluginRuntimeAdapterRegistry([D4rtPluginAdapter()]),
         );
         final inspection =
@@ -58,7 +59,7 @@ void main() {
                       'id': 'dev.example.http-storage',
                       'name': 'HTTP Storage',
                       'version': '1.0.0',
-                      'pluginApiVersion': 1,
+                      'pluginApiVersion': '>=1.0.0 <2.0.0',
                       'entry': 'index.dart',
                       'permissions': {
                         'network': {
@@ -96,13 +97,12 @@ void main() {
           artifact: valid.artifact,
           invocationId: 'http-persist-first',
           method: 'search',
-          params: {'values': <String, Object?>{}},
+          params: SourceSearchRequest(),
           limits: PluginInvocationLimits(),
         );
         expect(first.isSuccess, isTrue, reason: first.error?.code);
-        expect(first.result, {
-          'items': <Object?>[],
-          'nextContinuation': {'cookie': 'a=1; b=2'},
+        expect((first.result! as SourceSearchResult).nextContinuation, {
+          'cookie': 'a=1; b=2',
         });
         expect(cookies, [null, null, 'a=1; b=2']);
         final stored =

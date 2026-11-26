@@ -24,23 +24,31 @@ void main() {
     expect(PluginErrorCategory.fromId('PluginErrorCategory.timeout'), isNull);
   });
 
-  test('typed admission preserves exact input and terminal payload ceilings', () {
-    final input = _payloadForBytes(260876);
-    final request = _request(input);
-    expect(utf8.encode(jsonEncode(request.params)).length, 260876);
-    final inputOver = [...input]..[input.length - 1] = '${input.last}a';
-    expect(() => _request(inputOver), throwsA(isA<PluginProtocolException>()));
-    final output = _payloadForBytes(262121);
-    final response = PluginInvocationResponse.success(output);
-    expect(utf8.encode(jsonEncode(response.result)).length, 262121);
-    final outputOver = [...output]..[output.length - 1] = '${output.last}a';
-    expect(
-      () => PluginInvocationResponse.success(outputOver),
-      throwsA(isA<PluginProtocolException>()),
-    );
+  test('native request admission retains its value and rejects unknown objects', () {
+    expect(_request('input').params, 'input');
+    expect(() => _request(Object()), throwsA(isA<PluginProtocolException>()));
   });
 
-  test('request and terminal admit exactly 10000 payload nodes without envelope reserves', () {
+  test('serialized JSON boundaries retain their exact byte ceilings', () {
+    const inputCodec = BoundedJsonCodec(
+      maxBytes: 260876,
+      hardMaxBytes: 262144,
+    );
+    const outputCodec = BoundedJsonCodec(
+      maxBytes: 262121,
+      hardMaxBytes: 262144,
+    );
+    final input = _payloadForBytes(260876);
+    expect(utf8.encode(jsonEncode(inputCodec.validateAndCopy(input))).length, 260876);
+    final inputOver = [...input]..[input.length - 1] = '${input.last}a';
+    expect(() => inputCodec.validateAndCopy(inputOver), throwsA(isA<PluginProtocolException>()));
+    final output = _payloadForBytes(262121);
+    expect(utf8.encode(jsonEncode(outputCodec.validateAndCopy(output))).length, 262121);
+    final outputOver = [...output]..[output.length - 1] = '${output.last}a';
+    expect(() => outputCodec.validateAndCopy(outputOver), throwsA(isA<PluginProtocolException>()));
+  });
+
+  test('bounded JSON admits exactly 10000 payload nodes', () {
     // One root, ten arrays, 9000 + 989 scalar values = 10000 payload nodes.
     final exact = <Object?>[
       for (var group = 0; group < 9; group++) List<Object?>.filled(1000, 0),
@@ -51,8 +59,8 @@ void main() {
       hardMaxBytes: 262144,
     ).validateAndCopy(exact);
     for (final capture in <Object? Function(Object?)>[
-      (value) => _request(value).params,
-      (value) => PluginInvocationResponse.success(value).result,
+      const BoundedJsonCodec(maxBytes: 260876, hardMaxBytes: 262144).validateAndCopy,
+      const BoundedJsonCodec(maxBytes: 262121, hardMaxBytes: 262144).validateAndCopy,
     ]) {
       expect(capture(exact), exact);
       expect(capture(owned), exact);
@@ -88,8 +96,16 @@ void main() {
     final alreadyOwnedOver = general.validateAndCopy(over);
     final alreadyOwnedExact = general.validateAndCopy(exact);
     for (final capture in <Object? Function(Object?)>[
-      (value) => _request(value).params,
-      (value) => PluginInvocationResponse.success(value).result,
+      const BoundedJsonCodec(
+        maxBytes: 260876,
+        hardMaxBytes: 262144,
+        maxContainerDepth: 31,
+      ).validateAndCopy,
+      const BoundedJsonCodec(
+        maxBytes: 262121,
+        hardMaxBytes: 262144,
+        maxContainerDepth: 31,
+      ).validateAndCopy,
     ]) {
       expect(capture(exact), exact);
       expect(capture(alreadyOwnedExact), exact);
@@ -111,8 +127,8 @@ void main() {
     expect(general.validateAndCopy(over), over);
   });
 
-  test('terminal null is success and unsupported or cyclic payloads cannot be sent', () {
-    final success = PluginInvocationResponse.success(null);
+  test('terminal outcomes preserve success and failure while JSON rejects invalid data', () {
+    const success = PluginInvocationResponse.success(null);
     expect(success.isSuccess, isTrue);
     expect(success.result, isNull);
     expect(success.error, isNull);
@@ -125,8 +141,7 @@ void main() {
     final cycle = <Object?>[];
     cycle.add(cycle);
     for (final capture in <Object? Function(Object?)>[
-      _request,
-      PluginInvocationResponse.success,
+      const BoundedJsonCodec(maxBytes: 262144, hardMaxBytes: 262144).validateAndCopy,
     ]) {
       for (final invalid in <Object?>[
         Object(),
@@ -140,14 +155,13 @@ void main() {
     }
   });
 
-  test('typed requests and successes reject changing collection cardinality', () {
+  test('bounded JSON rejects changing collection cardinality', () {
     for (final create in <Object? Function()>[
       _ChangingCardinalityList.new,
       _ChangingCardinalityMap.new,
     ]) {
       for (final capture in <Object? Function(Object?)>[
-        _request,
-        PluginInvocationResponse.success,
+        const BoundedJsonCodec(maxBytes: 262144, hardMaxBytes: 262144).validateAndCopy,
       ]) {
         expect(
           () => capture(create()),
@@ -163,23 +177,23 @@ void main() {
     }
   });
 
-  test('typed transport owns nested input and output aliases', () {
+  test('bounded JSON captures nested input aliases', () {
     final values = <Object?>['before'];
     final input = <String, Object?>{'values': values};
-    final request = _request(input);
-    final response = PluginInvocationResponse.success(input);
+    final captured = const BoundedJsonCodec(
+      maxBytes: 262144,
+      hardMaxBytes: 262144,
+    ).validateAndCopy(input);
     values.add('after');
     input.clear();
-    for (final value in [request.params, response.result]) {
-      expect(value, {
-        'values': ['before'],
-      });
-      expect(() => (value! as Map<String, Object?>).clear(), throwsUnsupportedError);
-      expect(
-        () => ((value! as Map<String, Object?>)['values']! as List<Object?>).clear(),
-        throwsUnsupportedError,
-      );
-    }
+    expect(captured, {
+      'values': ['before'],
+    });
+    expect(() => (captured! as Map<String, Object?>).clear(), throwsUnsupportedError);
+    expect(
+      () => ((captured! as Map<String, Object?>)['values']! as List<Object?>).clear(),
+      throwsUnsupportedError,
+    );
   });
 
   test('captured child metrics remain local after a deeper preceding sibling', () {
@@ -551,7 +565,7 @@ CapturedPluginInvocationRequest _request(Object? params) => CapturedPluginInvoca
   invocationId: 'invoke-1',
   pluginId: 'example.source',
   pluginVersion: '1.0.0',
-  pluginApiVersion: 1,
+  visitModel: (_, _) => false,
   method: 'search',
   params: params,
 );

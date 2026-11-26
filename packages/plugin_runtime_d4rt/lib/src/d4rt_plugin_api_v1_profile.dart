@@ -1,7 +1,6 @@
 import 'package:d4rt/d4rt.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
-import 'package:plugin_runtime_d4rt/src/generated/sdk_source.dart';
-import 'package:shinga_plugin_sdk/source_api_v1_codec.dart';
+import 'package:shinga_plugin_sdk/native_runtime.dart';
 
 /// Composes the exact prerelease Plugin API-v1 contract with its D4rt bridge.
 final class D4rtPluginApiV1Profile implements PluginApiAdapter {
@@ -22,17 +21,27 @@ final class D4rtPluginApiV1Profile implements PluginApiAdapter {
     'dart:collection',
     'dart:convert',
     'dart:math',
+    'package:html/parser.dart',
+    'package:html/dom.dart',
     const D4rtPluginApiV1Profile().trustedSdkUri,
   });
   static final Set<String> _requiredDirectImports = Set.unmodifiable({
     const D4rtPluginApiV1Profile().trustedSdkUri,
   });
-  static final Map<String, SourceProviderMethod> _contractMethods = Map.unmodifiable({
-    for (final method in SourceProviderMethod.values) method.id: method,
-  });
+  static const Map<String, SourceProviderContractMethod> _contractMethods = sourceProviderMethods;
 
-  /// Rejects substituted SDK maps before the interpreter loads any declarations.
-  bool acceptsSdkSources(Map<String, String> sdkSources) => identical(sdkSources, apiV1SdkSources);
+  static final Set<String> _closedSdkTypes = {
+    ...closedSourceModelsTypes,
+    ...closedSourceContextTypes,
+    ...closedSourceHttpTypes,
+    ...closedSourceExceptionsTypes,
+    ...closedSourceRuntimeInfoTypes,
+    ...closedSourceSettingsExceptionTypes,
+    ...closedSourceStorageExceptionTypes,
+    ...closedStorageOperationTypes,
+    ...closedLocaleTagTypes,
+    ...closedLocalizedTextTypes,
+  };
 
   /// Checks provider declarations against the generated parent SDK signatures.
   ///
@@ -43,7 +52,7 @@ final class D4rtPluginApiV1Profile implements PluginApiAdapter {
     required SourceInspection authorUnit,
     required String relativePath,
   }) {
-    final contracts = _contractMethods;
+    const contracts = _contractMethods;
 
     final publicDeclarations = authorUnit.declarations.where((declaration) {
       return switch (declaration.kind) {
@@ -127,19 +136,19 @@ final class D4rtPluginApiV1Profile implements PluginApiAdapter {
   }
 
   static final PluginRuntimeBridgeIdentity _bridge = PluginRuntimeBridgeIdentity(
-    pluginApiVersion: 1,
+    bridgeRevision: 1,
     runtimeAdapterId: 'd4rt',
     runtimeProfileId: bridgeProfileId,
   );
 
   @override
-  int get pluginApiVersion => 1;
+  int get bridgeRevision => 1;
 
   @override
   String get trustedSdkUri => 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
 
   @override
-  List<String> get methodNames => SourceApiV1Codec.methodNames;
+  List<String> get methodNames => _methodNames;
 
   @override
   Set<String> get requiredMethodNames => _requiredMethodNames;
@@ -147,11 +156,17 @@ final class D4rtPluginApiV1Profile implements PluginApiAdapter {
   @override
   Set<String> get optionalMethodNames => _optionalMethodNames;
 
+  static final List<String> _methodNames = List.unmodifiable(sourceProviderMethods.keys);
+
   static final Set<String> _requiredMethodNames = Set.unmodifiable(
-    SourceProviderMethod.values.where((method) => method.isRequired).map((method) => method.id),
+    sourceProviderMethods.entries
+        .where((entry) => entry.value.isRequired)
+        .map((entry) => entry.key),
   );
   static final Set<String> _optionalMethodNames = Set.unmodifiable(
-    SourceProviderMethod.values.where((method) => !method.isRequired).map((method) => method.id),
+    sourceProviderMethods.entries
+        .where((entry) => !entry.value.isRequired)
+        .map((entry) => entry.key),
   );
 
   @override
@@ -183,24 +198,29 @@ final class D4rtPluginApiV1Profile implements PluginApiAdapter {
 
   @override
   Object? validateMethodParams(String method, Object? params) {
-    try {
-      return SourceApiV1Codec.canonicalizeMethodParams(method, params);
-    } on SourceApiV1CodecException {
+    if (!sourceProviderAcceptsParams(method, params)) {
       throw const PluginApiValidationException();
     }
+    return params;
   }
 
   @override
   Object? validateMethodResult(String method, Object? result) {
-    try {
-      return SourceApiV1Codec.canonicalizeMethodResult(method, result);
-    } on SourceApiV1CodecException {
+    if (!sourceProviderAcceptsResult(method, result) ||
+        result is Uri &&
+            (!SourceApiV1Validation.isRemoteUri(result) ||
+                !SourceApiV1Validation.isBoundedText(
+                  result.toString(),
+                  SourceApiV1Limits.maxUrlBytes,
+                ))) {
       throw const PluginApiValidationException();
     }
+    return result;
   }
 }
 
-bool _isClosedSdkType(SourceType type) => apiV1ClosedAbstractSdkTypes.contains(type.name);
+bool _isClosedSdkType(SourceType type) =>
+    D4rtPluginApiV1Profile._closedSdkTypes.contains(type.name);
 
 bool _inheritsClosedSdkType(SourceInspection unit) {
   for (final declaration in unit.declarations.whereType<SourceTypeDeclaration>()) {
@@ -219,7 +239,7 @@ bool _inheritsClosedSdkType(SourceInspection unit) {
   return false;
 }
 
-bool _matchesMethod(SourceCallable author, SourceProviderMethod contract) {
+bool _matchesMethod(SourceCallable author, SourceProviderContractMethod contract) {
   if (author.isStatic ||
       author.isGetter ||
       author.isSetter ||

@@ -211,9 +211,24 @@ final class SourceCatalog implements SourceCatalogApi {
     if (unavailable != null) return SourceFailure(unavailable);
     SourceEnvironment? environment;
     SourceFailureReason? validationFailure;
+    final Object? nativeParams;
+    try {
+      nativeParams = switch (method) {
+        PluginSourceMethod.title ||
+        PluginSourceMethod.initialReadUrl => sdk.SourceTitleId(params! as String),
+        _ => params,
+      };
+    } on Object catch (error) {
+      if (error is! ArgumentError) rethrow;
+      return SourceFailure(
+        SourceErrorMapper.fromTransport(
+          PluginError(category: PluginErrorCategory.protocolViolation, code: 'api.params_invalid'),
+        )!,
+      );
+    }
     final result = await entry.execution!.invoke(
       _SourceProfileAdapter.methodName(method),
-      params,
+      nativeParams,
       cancellation: cancellation,
       validateEnvironment: (snapshot) {
         environment = SourceEnvironment(
@@ -297,7 +312,7 @@ final class SourceCatalog implements SourceCatalogApi {
   ) async {
     Object? params;
     try {
-      params = _SourceProfileAdapter.encodeSearch(input, continuation);
+      params = _SourceProfileAdapter.request(input, continuation);
     } on Object {
       return const SourceFailure(SearchInputInvalid());
     }

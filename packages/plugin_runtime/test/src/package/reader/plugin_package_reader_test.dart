@@ -283,7 +283,7 @@ void main() {
 }
 
 const _manifest =
-    '{"manifestVersion":1,"id":"dev.example.minimal","name":"Minimal Source","version":"1.0.0","pluginApiVersion":1,"entry":"index.dart"}';
+    '{"manifestVersion":1,"id":"dev.example.minimal","name":"Minimal Source","version":"1.0.0","pluginApiVersion":">=1.0.0 <2.0.0","entry":"index.dart"}';
 
 // Only the existing reader boundary is substituted: listing must not be part of
 // manifest loading, and the requested byte limit is observable to this reader.

@@ -23,8 +23,7 @@ final class PluginPackageInspector {
     }
     final manifest = loaded.manifest;
 
-    final apiAdapter = catalog.apiRegistry.adapterForVersion(manifest.pluginApiVersion.value);
-    if (apiAdapter == null) {
+    if (!manifest.pluginApiVersion.accepts()) {
       diagnostics.add(
         PackageDiagnostic.error(
           code: 'plugin.compatibility.api_version_unsupported',
@@ -46,7 +45,7 @@ final class PluginPackageInspector {
       );
       return InvalidPluginPackage(diagnostics: diagnostics);
     }
-    final profile = catalog.resolve(manifest.pluginApiVersion.value, manifest.entry);
+    final profile = catalog.resolve(manifest.entry);
     if (profile == null) {
       diagnostics.add(
         PackageDiagnostic.error(

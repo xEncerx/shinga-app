@@ -8,6 +8,7 @@ import 'package:plugin_host_persistence/plugin_host_persistence.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
 import 'package:plugin_runtime_d4rt/plugin_runtime_d4rt.dart';
+import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -160,7 +161,7 @@ final class SourceProvider extends SourceProviderBase {
           'id': 'dev.example.host-fixture',
           'name': 'Host Fixture',
           'version': '1.0.0',
-          'pluginApiVersion': 1,
+          'pluginApiVersion': '>=1.0.0 <2.0.0',
           'entry': 'index.dart',
           'settings': [
             {
@@ -254,11 +255,9 @@ final class SourceProvider extends SourceProviderBase {
             },
           ],
         });
-        final api = PluginApiRegistry(
-          adapters: const [D4rtPluginApiV1Profile()],
-        );
+        const api = D4rtPluginApiV1Profile();
         final adapters = PluginRuntimeAdapterRegistry([D4rtPluginAdapter()]);
-        final catalog = PluginProfileCatalog(apiRegistry: api, runtimeAdapters: adapters);
+        final catalog = PluginProfileCatalog(apiAdapter: api, runtimeAdapters: adapters);
         final inspector = PluginPackageInspector(
           manifestLoader: const PluginManifestLoader(parser: PluginManifestParser()),
           catalog: catalog,
@@ -292,10 +291,7 @@ final class SourceProvider extends SourceProviderBase {
           artifact: valid.artifact,
           invocationId: id,
           method: 'search',
-          params: {
-            'query': ?query,
-            'values': <String, Object?>{},
-          },
+          params: SourceSearchRequest(query: query),
           limits: PluginInvocationLimits(hardDeadline: const Duration(seconds: 8)),
         );
         final missingConfiguration = await invoke('before-secret');
@@ -311,26 +307,24 @@ final class SourceProvider extends SourceProviderBase {
         effectiveLocale = LocaleTag.tryParse('ru-RU')!;
         final result = await invoke('with-secret');
         expect(result.isSuccess, isTrue, reason: result.error?.code);
-        expect(result.result, {
-          'items': <Object?>[],
-          'nextContinuation': {
-            'name': 'author',
-            'missing': null,
-            'hasMissing': false,
-            'platform': 'windows',
-            'locale': 'ru-RU',
-            'supported': true,
-            'unknown': 'settings.unknown_id',
-            'wrongType': 'settings.invalid_type',
-            'invalidJson': 'storage.invalid_value',
-            'unset': null,
-            'tags': <String>[],
-            'immutable': true,
-          },
+        expect((result.result! as SourceSearchResult).nextContinuation, {
+          'name': 'author',
+          'missing': null,
+          'hasMissing': false,
+          'platform': 'windows',
+          'locale': 'ru-RU',
+          'supported': true,
+          'unknown': 'settings.unknown_id',
+          'wrongType': 'settings.invalid_type',
+          'invalidJson': 'storage.invalid_value',
+          'unset': null,
+          'tags': <String>[],
+          'immutable': true,
         });
-        expect((await invoke('generic-types', query: 'types')).result, {
-          'items': <Object?>[],
-          'nextContinuation': {
+        expect(
+          ((await invoke('generic-types', query: 'types')).result! as SourceSearchResult)
+              .nextContinuation,
+          {
             'text': 'author',
             'secret': 'sensitive-marker',
             'flag': false,
@@ -360,7 +354,7 @@ final class SourceProvider extends SourceProviderBase {
             'unsupportedObject': 'settings.invalid_type',
             'unsupportedList': 'settings.invalid_type',
           },
-        });
+        );
         expect(
           await host.storage(
             installation,
@@ -398,21 +392,19 @@ final class SourceProvider extends SourceProviderBase {
           ],
         );
         snapshotBarrier.release();
-        expect((await oldInvocation).result, {
-          'items': <Object?>[],
-          'nextContinuation': {
-            'before': 'author',
-            'after': 'author',
-            'beforeTags': <String>[],
-            'afterTags': <String>[],
-            'locale': 'ru-RU',
-            'platform': 'windows',
-            'capabilities': ['settings.read', 'storage', 'http', 'logger', 'runtime.info'],
-          },
+        expect(((await oldInvocation).result! as SourceSearchResult).nextContinuation, {
+          'before': 'author',
+          'after': 'author',
+          'beforeTags': <String>[],
+          'afterTags': <String>[],
+          'locale': 'ru-RU',
+          'platform': 'windows',
+          'capabilities': ['settings.read', 'storage', 'http', 'logger', 'runtime.info'],
         });
-        expect((await invoke('snapshot-new', query: 'snapshot')).result, {
-          'items': <Object?>[],
-          'nextContinuation': {
+        expect(
+          ((await invoke('snapshot-new', query: 'snapshot')).result! as SourceSearchResult)
+              .nextContinuation,
+          {
             'before': 'revised',
             'after': 'revised',
             'beforeTags': ['blue'],
@@ -421,7 +413,7 @@ final class SourceProvider extends SourceProviderBase {
             'platform': 'windows',
             'capabilities': ['settings.read', 'storage', 'http', 'logger', 'runtime.info'],
           },
-        });
+        );
         expect(
           await host.storage(
             installation,
@@ -478,23 +470,17 @@ final class SourceProvider extends SourceProviderBase {
           artifact: valid.artifact,
           invocationId: 'reopened',
           method: 'search',
-          params: {
-            'query': 'reopened',
-            'values': <String, Object?>{},
-          },
+          params: SourceSearchRequest(query: 'reopened'),
           limits: PluginInvocationLimits(hardDeadline: const Duration(seconds: 8)),
         );
         expect(reopened.isSuccess, isTrue, reason: reopened.error?.code);
-        expect(reopened.result, {
-          'items': <Object?>[],
-          'nextContinuation': {
-            'name': 'revised',
-            'secretMatches': true,
-            'storedName': 'author',
-            'storedHasNested': true,
-            'storedNested': null,
-            'storedCount': 2,
-          },
+        expect((reopened.result! as SourceSearchResult).nextContinuation, {
+          'name': 'revised',
+          'secretMatches': true,
+          'storedName': 'author',
+          'storedHasNested': true,
+          'storedNested': null,
+          'storedCount': 2,
         });
         // Preparation binds identity and locale before its asynchronous key read.
         final nextInspection = await inspector.inspect(
@@ -557,7 +543,7 @@ final class SourceProvider extends SourceProviderBase {
           artifact: artifact,
           invocationId: id,
           method: 'search',
-          params: {'query': 'snapshot', 'values': <String, Object?>{}},
+          params: SourceSearchRequest(query: 'snapshot'),
           limits: PluginInvocationLimits(hardDeadline: const Duration(seconds: 8)),
         );
         final runningOld = invokeBound(valid.artifact, 'rebind-old');
@@ -567,29 +553,23 @@ final class SourceProvider extends SourceProviderBase {
         host.bindings.bind(next.artifact, next.manifest, nextInstallation, platform: 'android');
         final runningNew = invokeBound(next.artifact, 'rebind-new');
         rebindBarrier.release();
-        expect((await runningOld).result, {
-          'items': <Object?>[],
-          'nextContinuation': {
-            'before': 'revised',
-            'after': 'revised',
-            'beforeTags': ['blue'],
-            'afterTags': ['blue'],
-            'locale': 'es-ES',
-            'platform': 'windows',
-            'capabilities': ['settings.read', 'storage', 'http', 'logger', 'runtime.info'],
-          },
+        expect(((await runningOld).result! as SourceSearchResult).nextContinuation, {
+          'before': 'revised',
+          'after': 'revised',
+          'beforeTags': ['blue'],
+          'afterTags': ['blue'],
+          'locale': 'es-ES',
+          'platform': 'windows',
+          'capabilities': ['settings.read', 'storage', 'http', 'logger', 'runtime.info'],
         });
-        expect((await runningNew).result, {
-          'items': <Object?>[],
-          'nextContinuation': {
-            'before': 'next-owner',
-            'after': 'next-owner',
-            'beforeTags': ['red'],
-            'afterTags': ['red'],
-            'locale': 'ja-JP',
-            'platform': 'android',
-            'capabilities': ['settings.read', 'storage', 'http', 'logger', 'runtime.info'],
-          },
+        expect(((await runningNew).result! as SourceSearchResult).nextContinuation, {
+          'before': 'next-owner',
+          'after': 'next-owner',
+          'beforeTags': ['red'],
+          'afterTags': ['red'],
+          'locale': 'ja-JP',
+          'platform': 'android',
+          'capabilities': ['settings.read', 'storage', 'http', 'logger', 'runtime.info'],
         });
         expect(
           await host.storage(installation, PluginStorageCommand.get('snapshot-value'), null),
@@ -725,11 +705,9 @@ final class SourceProvider extends SourceProviderBase {
       throw const SourceNotFoundException();
 }
 ''';
-      final api = PluginApiRegistry(
-        adapters: const [D4rtPluginApiV1Profile()],
-      );
+      const api = D4rtPluginApiV1Profile();
       final adapters = PluginRuntimeAdapterRegistry([D4rtPluginAdapter()]);
-      final catalog = PluginProfileCatalog(apiRegistry: api, runtimeAdapters: adapters);
+      final catalog = PluginProfileCatalog(apiAdapter: api, runtimeAdapters: adapters);
       final inspector = PluginPackageInspector(
         manifestLoader: const PluginManifestLoader(parser: PluginManifestParser()),
         catalog: catalog,
@@ -745,7 +723,7 @@ final class SourceProvider extends SourceProviderBase {
                   'id': 'dev.example.$name',
                   'name': name,
                   'version': '1.0.0',
-                  'pluginApiVersion': 1,
+                  'pluginApiVersion': '>=1.0.0 <2.0.0',
                   'entry': 'index.dart',
                   'settings': [
                     {
@@ -795,17 +773,15 @@ final class SourceProvider extends SourceProviderBase {
             artifact: installs[name]!.$1.artifact,
             invocationId: 'isolation-$name',
             method: 'search',
-            params: {
-              'values': <String, Object?>{},
-            },
+            params: SourceSearchRequest(),
             limits: PluginInvocationLimits(hardDeadline: const Duration(seconds: 8)),
           ),
       ]);
       for (final (index, name) in ['alpha', 'beta'].indexed) {
         expect(results[index].isSuccess, isTrue, reason: results[index].error?.code);
-        expect(results[index].result, {
-          'items': <Object?>[],
-          'nextContinuation': {'owner': name, 'ownSecret': true},
+        expect((results[index].result! as SourceSearchResult).nextContinuation, {
+          'owner': name,
+          'ownSecret': true,
         });
         final id = installs[name]!.$2;
         expect(host.readLogs(id).entries.single.message, 'secret [REDACTED]');
@@ -827,7 +803,7 @@ final class SourceProvider extends SourceProviderBase {
     }
   }, timeout: const Timeout(Duration(minutes: 2)));
   test(
-    'interpreted native identity spoof cannot dispatch or overwrite installation storage',
+    'interpreted source cannot access raw storage authority or overwrite installation storage',
     () async {
       final dir = await Directory.systemTemp.createTemp('native-host-spoof-');
       final host = PluginHostPersistence(
@@ -852,11 +828,9 @@ final class SourceProvider extends SourceProviderBase {
       throw const SourceNotFoundException();
 }
 ''';
-        final api = PluginApiRegistry(
-          adapters: const [D4rtPluginApiV1Profile()],
-        );
+        const api = D4rtPluginApiV1Profile();
         final adapters = PluginRuntimeAdapterRegistry([D4rtPluginAdapter()]);
-        final catalog = PluginProfileCatalog(apiRegistry: api, runtimeAdapters: adapters);
+        final catalog = PluginProfileCatalog(apiAdapter: api, runtimeAdapters: adapters);
         final inspection =
             await PluginPackageInspector(
               manifestLoader: const PluginManifestLoader(parser: PluginManifestParser()),
@@ -870,7 +844,7 @@ final class SourceProvider extends SourceProviderBase {
                       'id': 'dev.example.native-spoof',
                       'name': 'Native spoof fixture',
                       'version': '1.0.0',
-                      'pluginApiVersion': 1,
+                      'pluginApiVersion': '>=1.0.0 <2.0.0',
                       'entry': 'index.dart',
                     }),
                   ),
@@ -903,14 +877,12 @@ final class SourceProvider extends SourceProviderBase {
               artifact: valid.artifact,
               invocationId: 'native-spoof',
               method: 'search',
-              params: {
-                'values': <String, Object?>{},
-              },
+              params: SourceSearchRequest(),
               limits: PluginInvocationLimits(hardDeadline: const Duration(seconds: 8)),
             );
 
-        expect(response.error?.category, PluginErrorCategory.protocolViolation);
-        expect(response.error?.code, 'host_call.protocol_invalid');
+        expect(response.error?.category, PluginErrorCategory.pluginException);
+        expect(response.error?.code, 'plugin.exception');
         expect(observed.storageCalls, 0);
         expect(
           await host.storage(

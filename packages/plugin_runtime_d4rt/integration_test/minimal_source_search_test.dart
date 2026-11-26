@@ -5,7 +5,6 @@ import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
 import 'package:plugin_runtime_d4rt/plugin_runtime_d4rt.dart';
 import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
-import 'package:shinga_plugin_sdk/source_api_v1_codec.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -17,23 +16,29 @@ void main() {
         {'min': 2020.0},
         {'max': 2026.0},
       ]) {
-        final response = await runtime.invoke('search', {
-          'values': {
-            'years': {'kind': 'range', ...bound},
-          },
-        });
+        final response = await runtime.invoke(
+          'search',
+          SourceSearchRequest(
+            values: {
+              'years': RangeValue(min: bound['min'], max: bound['max']),
+            },
+          ),
+        );
         expect(response.isSuccess, isTrue, reason: response.error?.code);
-        final cursor = (response.result! as Map)['nextContinuation']! as Map;
+        final cursor = (response.result! as SourceSearchResult).nextContinuation! as Map;
         final parameters = Uri.parse(cursor['uri']! as String).queryParameters;
         expect(parameters.keys, [
           if (bound.containsKey('min')) 'year_from' else 'year_to',
         ]);
       }
-      final fractional = await runtime.invoke('search', {
-        'values': {
-          'years': {'kind': 'range', 'min': 2020.5},
-        },
-      });
+      final fractional = await runtime.invoke(
+        'search',
+        SourceSearchRequest(
+          values: {
+            'years': RangeValue(min: 2020.5),
+          },
+        ),
+      );
       expect(fractional.error?.code, 'source.invalid_request');
     },
   );
@@ -43,7 +48,7 @@ void main() {
       final runtime = await _openExample();
       final schemaResponse = await runtime.invoke('getSearchSchema', null);
       expect(schemaResponse.isSuccess, isTrue, reason: schemaResponse.error?.code);
-      final schema = SourceApiV1Codec.decodeSearchSchema(schemaResponse.result);
+      final schema = schemaResponse.result! as SourceSearchSchema;
       expect(schema.sections.map((section) => section.id), ['content', 'publication', 'period']);
       expect(schema.sections.map((section) => section.kind), [
         SearchSectionKind.basic,
@@ -54,29 +59,27 @@ void main() {
       expect(tags.defaultPositiveMode, PositiveMatchMode.any);
       expect(tags.options.first.label.resolve(LocaleTag.tryParse('en')!), 'Action');
       expect(tags.options[1].label.resolve(LocaleTag.tryParse('en')!), 'Staff pick');
-      final params = <String, Object?>{
-        'query': 'minimal',
-        'values': {
-          'author': {'kind': 'text', 'value': 'Example Author'},
-          'chapters': {'kind': 'number', 'value': 10},
-          'completed': {'kind': 'boolean', 'value': false},
-          'edition': {'kind': 'singleChoice', 'optionId': 'standard'},
-          'tags': {
-            'kind': 'multiChoice',
-            'positiveMode': 'any',
-            'included': ['action-local', 'staff'],
-            'excluded': ['experimental'],
-          },
-          'years': {'kind': 'range', 'min': 2020, 'max': 2026},
-        },
-        'sort': {'id': 'chapters', 'direction': 'descending'},
+      final values = <String, SearchValue>{
+        'author': const TextValue('Example Author'),
+        'chapters': NumberValue(10),
+        'completed': const BooleanValue(false),
+        'edition': SingleChoiceValue('standard'),
+        'tags': MultiChoiceValue(
+          positiveMode: PositiveMatchMode.any,
+          included: ['action-local', 'staff'],
+          excluded: ['experimental'],
+        ),
+        'years': RangeValue(min: 2020, max: 2026),
       };
-      SearchSchemaValidator.validateRequest(schema, SourceApiV1Codec.decodeSearchRequest(params));
-      final first = await runtime.invoke('search', params);
+      final sort = SourceSortSelection(id: 'chapters', direction: SourceSortDirection.descending);
+      SourceSearchRequest request({String query = 'minimal', Object? continuation}) =>
+          SourceSearchRequest(query: query, values: values, sort: sort, continuation: continuation);
+      SearchSchemaValidator.validateRequest(schema, request());
+      final first = await runtime.invoke('search', request());
       expect(first.isSuccess, isTrue, reason: first.error?.code);
-      final page = first.result! as Map<String, Object?>;
+      final page = first.result! as SourceSearchResult;
       expect(_ids(page), ['second-title']);
-      final cursor = page['nextContinuation']! as Map<String, Object?>;
+      final cursor = page.nextContinuation! as Map<String, Object?>;
       expect(cursor['offset'], 1);
       expect(Uri.parse(cursor['uri']! as String).queryParameters, {
         'q': 'minimal',
@@ -91,27 +94,21 @@ void main() {
         'order': 'chapter_count',
         'direction': 'desc',
       });
-      final resumed = await runtime.invoke('search', {...params, 'continuation': cursor});
+      final resumed = await runtime.invoke('search', request(continuation: cursor));
       expect(resumed.isSuccess, isTrue, reason: resumed.error?.code);
-      final last = resumed.result! as Map<String, Object?>;
+      final last = resumed.result! as SourceSearchResult;
       expect(_ids(last), ['minimal-title']);
-      expect(last['nextContinuation'], isNull);
-      final withoutExclusion = Map<String, Object?>.of(params);
-      final values = Map<String, Object?>.of(params['values']! as Map<String, Object?>);
-      values['tags'] = {
-        'kind': 'multiChoice',
-        'positiveMode': 'any',
-        'included': ['action-local', 'staff'],
-        'excluded': <Object>[],
-      };
-      withoutExclusion['values'] = values;
-      final all = await runtime.collect(withoutExclusion);
+      expect(last.nextContinuation, isNull);
+      values['tags'] = MultiChoiceValue(
+        positiveMode: PositiveMatchMode.any,
+        included: ['action-local', 'staff'],
+      );
+      final all = await runtime.collect(request());
       expect(all, ['second-title', 'experimental-title', 'minimal-title']);
-      final changedFlow = await runtime.invoke('search', {
-        ...params,
-        'query': 'second',
-        'continuation': cursor,
-      });
+      final changedFlow = await runtime.invoke(
+        'search',
+        request(query: 'second', continuation: cursor),
+      );
       expect(changedFlow.error?.code, 'source.invalid_request');
       await runtime.waitForPhysicalExit();
       expect(runtime.scheduler.active, 0);
@@ -123,16 +120,13 @@ void main() {
 
   test('query-only visits the catalog without local defaults, selection or sorting', () async {
     final runtime = await _openExample();
-    final first = await runtime.invoke('search', {
-      'query': 'minimal',
-      'values': <String, Object?>{},
-    });
+    final first = await runtime.invoke('search', SourceSearchRequest(query: 'minimal'));
     expect(first.isSuccess, isTrue, reason: first.error?.code);
-    final firstPage = first.result! as Map<String, Object?>;
+    final firstPage = first.result! as SourceSearchResult;
     expect(_ids(firstPage), ['minimal-title']);
-    final cursor = firstPage['nextContinuation']! as Map<String, Object?>;
+    final cursor = firstPage.nextContinuation! as Map<String, Object?>;
     expect(Uri.parse(cursor['uri']! as String).queryParameters, {'q': 'minimal'});
-    final ids = await runtime.collect({'query': 'minimal', 'values': {}}, first: firstPage);
+    final ids = await runtime.collect(SourceSearchRequest(query: 'minimal'), first: firstPage);
     expect(ids, [
       'minimal-title',
       'second-title',
@@ -150,22 +144,20 @@ void main() {
     'ANY positives include partial matches and empty sets retain untagged results',
     () async {
       final runtime = await _openExample();
-      final params = <String, Object?>{
-        'query': 'minimal',
-        'values': {
-          'tags': {
-            'kind': 'multiChoice',
-            'positiveMode': 'any',
-            'included': ['action-local', 'experimental'],
-            'excluded': <Object>[],
-          },
+      final params = SourceSearchRequest(
+        query: 'minimal',
+        values: {
+          'tags': MultiChoiceValue(
+            positiveMode: PositiveMatchMode.any,
+            included: ['action-local', 'experimental'],
+          ),
         },
-      };
+      );
       final response = await runtime.invoke('search', params);
       expect(response.isSuccess, isTrue, reason: response.error?.code);
-      final page = response.result! as Map<String, Object?>;
+      final page = response.result! as SourceSearchResult;
       expect(_ids(page), ['minimal-title']);
-      final cursor = page['nextContinuation']! as Map<String, Object?>;
+      final cursor = page.nextContinuation! as Map<String, Object?>;
       expect(Uri.parse(cursor['uri']! as String).queryParameters, {
         'q': 'minimal',
         'tags_any': '17,113',
@@ -180,22 +172,18 @@ void main() {
         'collector-title',
         'old-title',
       ]);
-      final empty = await runtime.invoke('search', {
-        'query': 'minimal',
-        'values': {
-          'tags': {
-            'kind': 'multiChoice',
-            'positiveMode': 'any',
-            'included': <Object>[],
-            'excluded': <Object>[],
-          },
-        },
-        'sort': {'id': 'chapters', 'direction': 'descending'},
-      });
+      final empty = await runtime.invoke(
+        'search',
+        SourceSearchRequest(
+          query: 'minimal',
+          values: {'tags': MultiChoiceValue(positiveMode: PositiveMatchMode.any)},
+          sort: SourceSortSelection(id: 'chapters', direction: SourceSortDirection.descending),
+        ),
+      );
       expect(empty.isSuccess, isTrue, reason: empty.error?.code);
-      final emptyPage = empty.result! as Map<String, Object?>;
+      final emptyPage = empty.result! as SourceSearchResult;
       expect(_ids(emptyPage), ['untagged-title']);
-      final emptyCursor = emptyPage['nextContinuation']! as Map<String, Object?>;
+      final emptyCursor = emptyPage.nextContinuation! as Map<String, Object?>;
       expect(Uri.parse(emptyCursor['uri']! as String).queryParameters, {
         'q': 'minimal',
         'order': 'chapter_count',
@@ -207,31 +195,30 @@ void main() {
 
   test('ALL positives differ from ANY and exclusion takes precedence in both modes', () async {
     final runtime = await _openExample();
-    Map<String, Object?> params(String field, List<String> excluded) => {
-      'query': 'minimal',
-      'values': {
-        field: {
-          'kind': 'multiChoice',
-          'positiveMode': field == 'tagsAll' ? 'all' : 'any',
-          'included': ['action-local', 'experimental'],
-          'excluded': excluded,
-        },
+    SourceSearchRequest params(String field, List<String> excluded) => SourceSearchRequest(
+      query: 'minimal',
+      values: {
+        field: MultiChoiceValue(
+          positiveMode: field == 'tagsAll' ? PositiveMatchMode.all : PositiveMatchMode.any,
+          included: ['action-local', 'experimental'],
+          excluded: excluded,
+        ),
       },
-    };
+    );
     expect(await runtime.collect(params('tagsAll', [])), ['experimental-title']);
     expect(await runtime.collect(params('tagsAll', ['staff'])), isEmpty);
     expect(await runtime.collect(params('tags', ['staff'])), isEmpty);
     expect(
-      await runtime.collect({
-        'values': {
-          'tagsAll': {
-            'kind': 'multiChoice',
-            'positiveMode': 'all',
-            'included': <String>[],
-            'excluded': ['action-local'],
+      await runtime.collect(
+        SourceSearchRequest(
+          values: {
+            'tagsAll': MultiChoiceValue(
+              positiveMode: PositiveMatchMode.all,
+              excluded: ['action-local'],
+            ),
           },
-        },
-      }),
+        ),
+      ),
       ['untagged-title'],
     );
     await runtime.waitForPhysicalExit();
@@ -253,23 +240,20 @@ void main() {
           );
           final discovered = await runtime.invoke('getSearchSchema', null);
           expect(discovered.isSuccess, isTrue, reason: '$id/$kind: ${discovered.error?.code}');
-          final schema = SourceApiV1Codec.decodeSearchSchema(discovered.result);
+          final schema = discovered.result! as SourceSearchSchema;
           final selected = kind == 'range'
-              ? {'kind': 'range', 'min': 2020, 'max': 2026}
-              : {
-                  'kind': 'multiChoice',
-                  'positiveMode': 'any',
-                  'included': ['experimental'],
-                  'excluded': ['staff'],
-                };
-          final params = <String, Object?>{
-            'values': {id: selected},
-            'sort': {'id': 'chapters', 'direction': 'descending'},
-          };
-          SearchSchemaValidator.validateRequest(
-            schema,
-            SourceApiV1Codec.decodeSearchRequest(params),
+              ? RangeValue(min: 2020, max: 2026)
+              : MultiChoiceValue(
+                  positiveMode: PositiveMatchMode.any,
+                  included: ['experimental'],
+                  excluded: ['staff'],
+                );
+          final sort = SourceSortSelection(
+            id: 'chapters',
+            direction: SourceSortDirection.descending,
           );
+          final params = SourceSearchRequest(values: {id: selected}, sort: sort);
+          SearchSchemaValidator.validateRequest(schema, params);
           expect(
             await runtime.collect(params),
             kind == 'range'
@@ -287,15 +271,16 @@ void main() {
           );
           // Nonempty positive match checks the same colliding multichoice ID too.
           if (kind == 'multiChoice') {
-            params['values'] = {
-              id: {
-                'kind': 'multiChoice',
-                'positiveMode': 'any',
-                'included': ['experimental'],
-                'excluded': <String>[],
+            final positive = SourceSearchRequest(
+              values: {
+                id: MultiChoiceValue(
+                  positiveMode: PositiveMatchMode.any,
+                  included: ['experimental'],
+                ),
               },
-            };
-            expect(await runtime.collect(params), ['experimental-title']);
+              sort: sort,
+            );
+            expect(await runtime.collect(positive), ['experimental-title']);
           }
         }
       }
@@ -306,22 +291,21 @@ void main() {
   test('overlapping local and query-only workers cannot share selections or defaults', () async {
     final runtime = await _openExample();
     final responses = await Future.wait([
-      runtime.invoke('search', {
-        'values': {
-          'completed': {'kind': 'boolean', 'value': true},
-        },
-      }),
-      runtime.invoke('search', {'query': 'minimal', 'values': <String, Object?>{}}),
+      runtime.invoke(
+        'search',
+        SourceSearchRequest(values: {'completed': const BooleanValue(true)}),
+      ),
+      runtime.invoke('search', SourceSearchRequest(query: 'minimal')),
     ]);
     for (final response in responses) {
       expect(response.isSuccess, isTrue, reason: response.error?.code);
     }
-    expect(_ids(responses[0].result! as Map<String, Object?>), ['finished-title']);
-    final queryPage = responses[1].result! as Map<String, Object?>;
+    expect(_ids(responses[0].result! as SourceSearchResult), ['finished-title']);
+    final queryPage = responses[1].result! as SourceSearchResult;
     expect(_ids(queryPage), ['minimal-title']);
     expect(
       Uri.parse(
-        (queryPage['nextContinuation']! as Map<String, Object?>)['uri']! as String,
+        (queryPage.nextContinuation! as Map<String, Object?>)['uri']! as String,
       ).queryParameters,
       {'q': 'minimal'},
     );
@@ -347,63 +331,40 @@ void main() {
     'interpreted example rejects unsupported active selections instead of ignoring them',
     () async {
       final runtime = await _openExample();
-      for (final params in <Map<String, Object?>>[
-        {
-          'values': {
-            'missing': {'kind': 'boolean', 'value': false},
-          },
-        },
-        {
-          'values': {
-            'edition': {'kind': 'singleChoice', 'optionId': 'missing'},
-          },
-        },
-        {
-          'values': {
-            'chapters': {'kind': 'text', 'value': '10'},
-          },
-        },
-        {
-          'values': {
-            'chapters': {'kind': 'number', 'value': -1},
-          },
-        },
-        {
-          'values': {},
-          'sort': {'id': 'name', 'direction': 'descending'},
-        },
+      for (final params in <SourceSearchRequest>[
+        SourceSearchRequest(values: {'missing': const BooleanValue(false)}),
+        SourceSearchRequest(values: {'edition': SingleChoiceValue('missing')}),
+        SourceSearchRequest(values: {'chapters': const TextValue('10')}),
+        SourceSearchRequest(values: {'chapters': NumberValue(-1)}),
+        SourceSearchRequest(
+          sort: SourceSortSelection(id: 'name', direction: SourceSortDirection.descending),
+        ),
       ]) {
         final response = await runtime.invoke('search', params);
         expect(response.error?.code, 'source.invalid_request');
         expect(response.error?.category, PluginErrorCategory.pluginException);
       }
-      final intersection = await runtime.invoke('search', {
-        'values': {
-          'tags': {
-            'kind': 'multiChoice',
-            'positiveMode': 'any',
-            'included': ['staff'],
-            'excluded': ['staff'],
-          },
-        },
-      });
-      expect(intersection.error?.code, 'api.params_invalid');
-      expect(intersection.error?.category, PluginErrorCategory.protocolViolation);
+      expect(
+        () => MultiChoiceValue(
+          positiveMode: PositiveMatchMode.any,
+          included: ['staff'],
+          excluded: ['staff'],
+        ),
+        throwsArgumentError,
+      );
     },
     timeout: const Timeout(Duration(minutes: 4)),
   );
 }
 
-List<Object?> _ids(Map<String, Object?> page) => [
-  for (final item in page['items']! as List<Object?>) (item! as Map<String, Object?>)['id'],
+List<String> _ids(SourceSearchResult page) => [
+  for (final item in page.items) item.id.value,
 ];
 
 Future<_ExampleRuntime> _openExample({String? source}) async {
-  final api = PluginApiRegistry(
-    adapters: const [D4rtPluginApiV1Profile()],
-  );
+  const api = D4rtPluginApiV1Profile();
   final adapters = PluginRuntimeAdapterRegistry([D4rtPluginAdapter()]);
-  final catalog = PluginProfileCatalog(apiRegistry: api, runtimeAdapters: adapters);
+  final catalog = PluginProfileCatalog(apiAdapter: api, runtimeAdapters: adapters);
   final inspection =
       await PluginPackageInspector(
         manifestLoader: const PluginManifestLoader(parser: PluginManifestParser()),
@@ -470,20 +431,25 @@ final class _ExampleRuntime {
     params: params,
     limits: PluginInvocationLimits(hardDeadline: const Duration(seconds: 10)),
   );
-  Future<List<Object?>> collect(Map<String, Object?> params, {Map<String, Object?>? first}) async {
-    final result = <Object?>[];
+  Future<List<String>> collect(SourceSearchRequest params, {SourceSearchResult? first}) async {
+    final result = <String>[];
     var nextParams = params;
     var page = first;
     for (var i = 0; i < 10; i++) {
       if (page == null) {
         final response = await invoke('search', nextParams);
         expect(response.isSuccess, isTrue, reason: response.error?.code);
-        page = response.result! as Map<String, Object?>;
+        page = response.result! as SourceSearchResult;
       }
       result.addAll(_ids(page));
-      final continuation = page['nextContinuation'];
+      final continuation = page.nextContinuation;
       if (continuation == null) return result;
-      nextParams = {...nextParams, 'continuation': continuation};
+      nextParams = SourceSearchRequest(
+        query: params.query,
+        values: params.values,
+        sort: params.sort,
+        continuation: continuation,
+      );
       page = null;
     }
     fail('Catalog flow did not terminate.');

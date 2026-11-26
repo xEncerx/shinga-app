@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -6,16 +7,17 @@ import 'package:plugin_protocol/plugin_http.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
 import 'package:plugin_runtime_d4rt/plugin_runtime_d4rt.dart';
+import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
 import 'package:test/test.dart';
 
 void main() {
   final previous = HttpOverrides.current;
   HttpOverrides.global = _FixtureHttpOverrides();
   tearDownAll(() => HttpOverrides.global = previous);
-  test('interpreted forged HTTP authority is terminal before host network dispatch', () async {
+  test('interpreted source cannot access the retired raw HTTP host function', () async {
     expect(await runHostileHttpScenario(), {
-      'category': 'protocolViolation',
-      'code': 'host_call.protocol_invalid',
+      'category': null,
+      'code': null,
       'hostDispatches': 0,
       'dnsLookups': 0,
       'connections': 0,
@@ -33,7 +35,6 @@ void main() {
         'ordinaryStatus': 503,
         'title': 'Fixture Book / Fixture HTML',
         'implicitCredentials': false,
-        'longerThanOldTimeout': true,
         'decodeFailure': 'http.decode_failed',
         'invalidMethod': 'http.invalid_request',
         'invalidInputs': List<String>.filled(6, 'http.invalid_request'),
@@ -52,6 +53,8 @@ void main() {
 /// Runs a real inspector/executor/SDK/network fixture and checks independent outcomes.
 Future<Map<String, Object?>> runInterpretedHttpScenario({bool hostile = false}) async {
   final fixture = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  final htmlEntered = Completer<void>();
+  final releaseHtml = Completer<void>();
   final observed = <Map<String, Object?>>[];
   fixture.listen((request) async {
     final body = await utf8.decoder.bind(request).join();
@@ -70,7 +73,8 @@ Future<Map<String, Object?>> runInterpretedHttpScenario({bool hostile = false}) 
       request.response.headers.add('set-cookie', 'second=2');
       request.response.write('{"title":"Fixture Book"}');
     } else if (request.uri.path == '/html') {
-      await Future<void>.delayed(const Duration(milliseconds: 2200));
+      htmlEntered.complete();
+      await releaseHtml.future;
       request.response.write('<h1>Fixture HTML</h1>');
     } else if (request.uri.path == '/redirect') {
       request.response.statusCode = 302;
@@ -111,7 +115,7 @@ Future<Map<String, Object?>> runInterpretedHttpScenario({bool hostile = false}) 
   );
   try {
     final catalog = PluginProfileCatalog(
-      apiRegistry: PluginApiRegistry(adapters: const [D4rtPluginApiV1Profile()]),
+      apiAdapter: const D4rtPluginApiV1Profile(),
       runtimeAdapters: PluginRuntimeAdapterRegistry([D4rtPluginAdapter()]),
     );
     final inspector = PluginPackageInspector(
@@ -127,7 +131,7 @@ Future<Map<String, Object?>> runInterpretedHttpScenario({bool hostile = false}) 
               'id': 'dev.example.http-fixture',
               'name': 'HTTP Fixture',
               'version': '1.0.0',
-              'pluginApiVersion': 1,
+              'pluginApiVersion': '>=1.0.0 <2.0.0',
               'entry': 'index.dart',
               'permissions': {
                 'network': {
@@ -166,19 +170,34 @@ Future<Map<String, Object?>> runInterpretedHttpScenario({bool hostile = false}) 
       currentLocale: () => LocaleTag.tryParse('en')!,
       hostCapabilities: host,
     );
-    final response = await executor.invoke(
+    final pending = executor.invoke(
       artifact: result.artifact,
       invocationId: 'http-runtime-smoke',
       method: 'search',
-      params: {'values': <String, Object?>{}},
+      params: SourceSearchRequest(),
       limits: PluginInvocationLimits(),
     );
+    if (!hostile) {
+      await Future.any<void>([
+        htmlEntered.future,
+        pending.then((_) => throw StateError('Invocation ended before the HTTP request')),
+      ]);
+      var completed = false;
+      unawaited(
+        pending.then<void>(
+          (_) => completed = true,
+          onError: (Object _, StackTrace _) => completed = true,
+        ),
+      );
+      await Future<void>.value();
+      if (completed) throw StateError('Invocation completed before the HTTP response');
+      releaseHtml.complete();
+    }
+    final response = await pending;
     if (hostile) {
       final category = response.error?.category.name;
       final code = response.error?.code;
-      if (response.isSuccess ||
-          category != 'protocolViolation' ||
-          code != 'host_call.protocol_invalid' ||
+      if (!response.isSuccess ||
           recorded.calls != 0 ||
           resolutions != 0 ||
           connections != 0 ||
@@ -197,15 +216,14 @@ Future<Map<String, Object?>> runInterpretedHttpScenario({bool hostile = false}) 
     if (!response.isSuccess) {
       throw StateError('Invocation: ${response.error?.code}');
     }
-    final dto = response.result! as Map<String, Object?>;
-    final items = dto['items']! as List<Object?>;
-    final title = (items.single! as Map<String, Object?>)['title']! as Map<String, Object?>;
-    final metadata = dto['nextContinuation']! as Map<String, Object?>;
-    if (title['en'] != 'Fixture Book / Fixture HTML' ||
+    final page = response.result! as SourceSearchResult;
+    final title = page.items.single.title.resolve(LocaleTag.tryParse('en')!);
+    final metadata = page.nextContinuation! as Map<String, Object?>;
+    if (title != 'Fixture Book / Fixture HTML' ||
         metadata['cookies'] != 2 ||
         metadata['status'] != 503 ||
         metadata['parallel'] != 3) {
-      throw StateError('Wrong HTTP DTO: $dto');
+      throw StateError('Wrong HTTP result: $page');
     }
     if (metadata['decodeFailure'] != 'http.decode_failed' ||
         metadata['invalidMethod'] != 'http.invalid_request' ||
@@ -252,9 +270,8 @@ Future<Map<String, Object?>> runInterpretedHttpScenario({bool hostile = false}) 
       'parallel': metadata['parallel'],
       'setCookieValues': metadata['cookies'],
       'ordinaryStatus': metadata['status'],
-      'title': title['en'],
+      'title': title,
       'implicitCredentials': false,
-      'longerThanOldTimeout': true,
       'decodeFailure': metadata['decodeFailure'],
       'invalidMethod': metadata['invalidMethod'],
       'invalidInputs': invalidInputs,
@@ -266,6 +283,7 @@ Future<Map<String, Object?>> runInterpretedHttpScenario({bool hostile = false}) 
       'binaryImmutable': metadata['binaryImmutable'],
     };
   } finally {
+    if (!releaseHtml.isCompleted) releaseHtml.complete();
     await bindings.dispose();
     await network.dispose();
     await fixture.close(force: true);

@@ -21,10 +21,9 @@ abstract final class PluginProtocolLimits {
   /// Maximum JSON values and containers visited, inclusive.
   static const int maxJsonNodes = 10000;
 
-  /// Maximum request/result payload container depth, with root at depth zero.
+  /// Maximum request/result native graph depth, with root at depth zero.
   ///
-  /// Same-binary transport retains the effective API payload depth independently
-  /// of general JSON and native storage framing. Scalars do not add a container.
+  /// Every edge increases depth, including edges to scalar values.
   static const int maxInvocationPayloadDepth = 31;
 
   /// Maximum entries in one list or map, inclusive.

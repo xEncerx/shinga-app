@@ -39,7 +39,7 @@ void main() {
             'id': 'dev.example.form',
             'name': 'Form fixture',
             'version': '1.0.0',
-            'pluginApiVersion': 1,
+            'pluginApiVersion': '>=1.0.0 <2.0.0',
             'entry': 'index.dart',
             'settings': [
               {

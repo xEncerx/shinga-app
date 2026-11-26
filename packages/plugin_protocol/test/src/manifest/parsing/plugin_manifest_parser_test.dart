@@ -193,12 +193,21 @@ void main() {
     });
 
     test('does not perform API compatibility checks', () {
-      final manifest = _minimalManifest()..['pluginApiVersion'] = 999;
+      final manifest = _minimalManifest()..['pluginApiVersion'] = '>=2.0.0 <3.0.0';
 
       final result = const PluginManifestParser().parse(jsonEncode(manifest));
 
       expect(result.isSuccess, isTrue);
-      expect(result.manifest?.pluginApiVersion.value, 999);
+      expect(result.manifest?.pluginApiVersion.value, '>=2.0.0 <3.0.0');
+    });
+
+    test('rejects legacy integers and malformed requirements', () {
+      for (final requirement in [1, '>=', '']) {
+        final manifest = _minimalManifest()..['pluginApiVersion'] = requirement;
+        final result = const PluginManifestParser().parse(jsonEncode(manifest));
+        expect(result.isSuccess, isFalse, reason: '$requirement');
+        expect(result.manifest, isNull);
+      }
     });
 
     test('exposes immutable diagnostics', () {
@@ -469,7 +478,7 @@ Map<String, Object?> _minimalManifest() {
     'id': 'dev.shinga.source',
     'name': 'Source',
     'version': '1.0.0',
-    'pluginApiVersion': 1,
+    'pluginApiVersion': '>=1.0.0 <2.0.0',
     'entry': 'index.dart',
   };
 }

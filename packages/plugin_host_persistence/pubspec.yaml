@@ -26,3 +26,4 @@ dev_dependencies:
     sdk: flutter
   plugin_host_network: ^0.1.0
   plugin_runtime_d4rt: ^0.1.0
+  shinga_plugin_sdk: 0.1.0

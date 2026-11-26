@@ -1,22 +1,21 @@
-import 'package:plugin_protocol/src/runtime/bounded_json_codec.dart';
+import 'package:plugin_protocol/src/runtime/bounded_native_graph.dart';
 import 'package:plugin_protocol/src/runtime/internal/protocol_validation.dart';
 import 'package:plugin_protocol/src/runtime/plugin_invocation_contracts.dart';
 import 'package:plugin_protocol/src/runtime/plugin_protocol_exception.dart';
 import 'package:plugin_protocol/src/runtime/plugin_protocol_limits.dart';
 
-/// An immutable, bounded invocation sent only between same-binary isolates.
+/// A bounded invocation sent only between same-binary isolates.
 ///
-/// The payload has 10000 nodes and container depth 31 (root depth zero), with
-/// no virtual envelope node reserve; the input byte ceiling remains 260876.
+/// Callers must supply immutable model values validated for the selected method.
 final class CapturedPluginInvocationRequest implements PluginInvocationRequest {
   /// Captures admission data before scheduling or asynchronous preparation.
   factory CapturedPluginInvocationRequest({
     required String invocationId,
     required String pluginId,
     required String pluginVersion,
-    required int pluginApiVersion,
     required String method,
     required Object? params,
+    required NativeGraphModelVisitor visitModel,
   }) {
     validateIdentifier(invocationId, 'invocation.id.invalid');
     validateIdentifier(pluginId, 'invocation.plugin_id.invalid', maxBytes: 253);
@@ -25,21 +24,15 @@ final class CapturedPluginInvocationRequest implements PluginInvocationRequest {
     if (!RegExp(r'^[A-Za-z_$][A-Za-z0-9_$]*$').hasMatch(method)) {
       throw const PluginProtocolException('invocation.method.invalid');
     }
-    if (pluginApiVersion <= 0 || pluginApiVersion > PluginProtocolLimits.maxJsSafeInteger) {
-      throw const PluginProtocolException('invocation.api_version.invalid');
-    }
-    final captured = const BoundedJsonCodec(
+    const BoundedNativeGraph(
       maxBytes: PluginProtocolLimits.maxInvocationInputBytes,
-      hardMaxBytes: PluginProtocolLimits.maxInputBytes,
-      maxContainerDepth: PluginProtocolLimits.maxInvocationPayloadDepth,
-    ).capture(params);
+    ).measure(params, visitModel);
     return CapturedPluginInvocationRequest._(
       invocationId,
       pluginId,
       pluginVersion,
-      pluginApiVersion,
       method,
-      captured.value,
+      params,
     );
   }
 
@@ -47,7 +40,6 @@ final class CapturedPluginInvocationRequest implements PluginInvocationRequest {
     this.invocationId,
     this.pluginId,
     this.pluginVersion,
-    this.pluginApiVersion,
     this.method,
     this.params,
   );
@@ -58,8 +50,6 @@ final class CapturedPluginInvocationRequest implements PluginInvocationRequest {
   final String pluginId;
   @override
   final String pluginVersion;
-  @override
-  final int pluginApiVersion;
   @override
   final String method;
   @override
