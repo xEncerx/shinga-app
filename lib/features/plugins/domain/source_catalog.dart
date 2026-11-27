@@ -21,7 +21,9 @@ abstract interface class SourceCatalogApi {
     PluginCancellationToken? cancellation,
   });
 
-  /// Loads the optional initial reader URL.
+  /// Loads the optional initial reader URL through the current plugin installation.
+  ///
+  /// Resolves by plugin ID and title ID.
   Future<SourceResult<Uri>> getInitialReadUrl(
     SourceTitleReference title, {
     PluginCancellationToken? cancellation,

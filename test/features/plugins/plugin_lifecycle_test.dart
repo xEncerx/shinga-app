@@ -173,6 +173,61 @@ void main() {
     },
   );
 
+  test('reader resolves a snapshot reference through the current installation', () async {
+    await app.dispose();
+    final manifest = utf8.encode(_fixtureManifest);
+    final source = utf8.encode(r'''
+import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
+final class SourceProvider extends SourceProviderBase {
+  Future<SourceSearchSchema> getSearchSchema() async => SourceSearchSchema();
+  Future<SourceSearchResult> search(SourceSearchRequest request) async => SourceSearchResult(items: []);
+  Future<SourceTitleDetails> getTitle(SourceTitleId id) async => throw const SourceNotFoundException();
+  Future<Uri> getInitialReadUrl(SourceTitleId id) async =>
+      Uri.parse('https://reader.example/current/${id.value}');
+}
+''');
+    final signature = await SignatureFormatV1().sign(
+      List<int>.generate(32, (index) => index),
+      manifest,
+      'index.dart',
+      source,
+    );
+    String base64(List<int> value) => base64Url.encode(value).replaceAll('=', '');
+    final record = PluginRegistryEntry(
+      pluginId: 'dev.example.minimal',
+      installationId: 'b' * 32,
+      snapshotId: 'c' * 32,
+      digest: base64(signature.digest),
+      enabled: true,
+      origin: 'imported',
+      signerKey: base64(signature.publicKey),
+      projectId: null,
+      grantedHosts: const [],
+    );
+    await persistence.registry.activate(record, {
+      'manifest.json': manifest,
+      'index.dart': source,
+      'signature.json': signature.toBytes(),
+    });
+    app = await PluginApplication.open(
+      persistence: persistence,
+      network: network,
+      signingIdentity: identity,
+      currentLocale: () => LocaleTag.tryParse('en')!,
+      platform: 'windows',
+    );
+    final result = await app.catalog.getInitialReadUrl(
+      SourceTitleReference(
+        SourceReference(pluginId: record.pluginId, installationId: 'a' * 32),
+        'saved-title',
+      ),
+    );
+    expect(result, isA<SourceSuccess<Uri>>());
+    final success = result as SourceSuccess<Uri>;
+    expect(success.value, Uri.parse('https://reader.example/current/saved-title'));
+    expect(success.environment.source.installationId, record.installationId);
+  });
+
   test('closing during replacement prevents a new search session', () async {
     final boundary = app.catalog.createSearchController();
     await boundary.replaceGlobal('first');

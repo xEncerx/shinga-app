@@ -54,18 +54,23 @@ final class SourceCatalog implements SourceCatalogApi {
     cancellation: cancellation,
   );
 
-  /// Resolves the optional initial reader URL without implementing reader UI.
+  /// Resolves the optional initial reader URL through the current installation.
   @override
   Future<SourceResult<Uri>> getInitialReadUrl(
     SourceTitleReference title, {
     PluginCancellationToken? cancellation,
-  }) => _call(
-    title.source,
-    PluginSourceMethod.initialReadUrl,
-    title.titleId,
-    _SourceProfileAdapter.initialReadUrl,
-    cancellation: cancellation,
-  );
+  }) {
+    if (_closed || _app._closed) return Future.value(const SourceFailure(SourceClosed()));
+    final entry = _app._manager._installed[title.source.pluginId];
+    if (entry == null) return Future.value(const SourceFailure(SourceMissing()));
+    return _call(
+      entry.descriptor.reference,
+      PluginSourceMethod.initialReadUrl,
+      title.titleId,
+      _SourceProfileAdapter.initialReadUrl,
+      cancellation: cancellation,
+    );
+  }
 
   /// Loads each enabled ready source once per subscription and emits partial state.
   ///
