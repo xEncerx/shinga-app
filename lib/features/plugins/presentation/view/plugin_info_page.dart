@@ -97,6 +97,12 @@ final class _PluginInfoBodyState extends State<_PluginInfoBody> {
                           )
                         : null,
                   ),
+                  SaIconButton(
+                    tooltip: t.plugins.logs.title,
+                    icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.fileView)),
+                    onPressed: () =>
+                        context.router.push(PluginLogsRoute(reference: widget.reference)),
+                  ),
                   PopupMenuButton<String>(
                     enabled: !busy,
                     tooltip: s.more,

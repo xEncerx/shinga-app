@@ -31,6 +31,24 @@
         "description": "Enter the archive password. A failed decode can mean a wrong password or damaged encrypted data.",
         "prepare": "Prepare"
     },
+    "logs": {
+        "title": "Plugin logs",
+        "export": "Export JSON",
+        "clear": "Clear logs",
+        "copy": "Copy",
+        "copyAll": "Copy all",
+        "copyFiltered": "Copy filtered logs",
+        "reverse": "Reverse logs",
+        "collapseAll": "Collapse all details",
+        "search": "Search logs",
+        "noMatches": "No matching logs.",
+        "actions": "Log actions",
+        "expand": "Show details",
+        "collapse": "Hide details",
+        "empty": "No logs yet.",
+        "failure": "Unable to access plugin logs.",
+        "actionFailure": "The action could not be completed."
+    },
     "settings": {
         "title": "Plugin settings",
         "missing": "This source is not installed.",

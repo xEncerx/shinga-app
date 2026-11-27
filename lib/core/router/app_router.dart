@@ -40,6 +40,7 @@ class AppRouter extends RootStackRouter {
     ),
     AutoRoute(page: SourceHomeRoute.page, path: '/source'),
     AutoRoute(page: PluginInfoRoute.page, path: '/plugin-info'),
+    AutoRoute(page: PluginLogsRoute.page, path: '/plugin-logs'),
     AutoRoute(page: SearchRoute.page, path: '/search'),
     AutoRoute(page: LoggerRoute.page, path: '/logger'),
     AutoRoute(page: TitleDetailRoute.page, path: '/title'),
