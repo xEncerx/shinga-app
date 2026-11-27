@@ -154,7 +154,7 @@ class CatalogTitleButton extends StatelessWidget {
     final url = item.cover?.thumbnailUrl ?? item.cover?.originalUrl;
     final cover = url == null
         ? const SaImageSource.asset('assets/images/404_placeholder.png')
-        : SaImageSource.network(url);
+        : SaImageSource.network(url, useCache: false);
     Future<void> open() async {
       final route = ModalRoute.of(context);
       await beforeNavigate?.call();

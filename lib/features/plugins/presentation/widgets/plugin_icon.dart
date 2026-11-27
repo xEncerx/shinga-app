@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// Displays a plugin icon with a fallback for missing icons.
+/// Displays a plugin icon with a fallback for missing or failed images.
 class PluginIcon extends StatelessWidget {
   /// Creates a [PluginIcon] widget.
   const new({
@@ -10,7 +10,7 @@ class PluginIcon extends StatelessWidget {
     super.key,
   });
 
-  /// The URL of the plugin icon. If null, a fallback icon will be displayed.
+  /// The remote image URL; absent, unavailable, or unsupported images use a fallback.
   final String? icon;
 
   /// The dimension of the icon square.
@@ -18,25 +18,31 @@ class PluginIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox.square(
-      dimension: dimension,
-      child: icon != null
-          ? SaImage(
-              image: SaImageSource.network(Uri.parse(icon!)),
-              aspectRatio: 1,
-            )
-          : DecoratedBox(
-              decoration: BoxDecoration(
-                color: context.colors.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(AppRadius.card),
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(AppRadius.card),
+      child: SizedBox.square(
+        dimension: dimension,
+        child: icon == null
+            ? _buildFallbackIcon(context)
+            : SaImage(
+                image: SaImageSource.network(Uri.parse(icon!)),
+                cacheWidth: (dimension * MediaQuery.devicePixelRatioOf(context)).ceil(),
+                aspectRatio: 1,
+                errorWidget: (_, _, _) => _buildFallbackIcon(context),
               ),
-              child: Center(
-                child: SaIcon(
-                  icon: const SaIconSource.huge(HugeIconsStrokeRounded.puzzle),
-                  color: context.colors.onSurfaceVariant,
-                ),
-              ),
-            ),
+      ),
     );
   }
+
+  Widget _buildFallbackIcon(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: context.colors.surfaceContainerHigh,
+    ),
+    child: Center(
+      child: SaIcon(
+        icon: const SaIconSource.huge(HugeIconsStrokeRounded.puzzle),
+        color: context.colors.onSurfaceVariant,
+      ),
+    ),
+  );
 }

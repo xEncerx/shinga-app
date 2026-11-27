@@ -12,11 +12,13 @@ class LibraryCoverImage extends StatefulWidget {
     required this.cover,
     this.width,
     this.height,
+    this.decodeWidth,
     this.aspectRatio = 2 / 3,
     this.borderRadius,
     this.opacity,
     this.fit = BoxFit.cover,
     this.thumbnailFirst = false,
+    this.useCache = true,
     super.key,
   });
 
@@ -28,6 +30,9 @@ class LibraryCoverImage extends StatefulWidget {
 
   /// The maximum cover height.
   final double? height;
+
+  /// Stable logical decode width; null uses TitleCover's preview resolution.
+  final int? decodeWidth;
 
   /// The width-to-height ratio; null fills the available constraints.
   final double? aspectRatio;
@@ -43,6 +48,9 @@ class LibraryCoverImage extends StatefulWidget {
 
   /// Previews prefer thumbnails; detail callers retain original-first rendering.
   final bool thumbnailFirst;
+
+  /// Caches remote bytes on disk for saved titles; source-only callers disable it.
+  final bool useCache;
 
   @override
   State<LibraryCoverImage> createState() => _LibraryCoverImageState();
@@ -102,6 +110,7 @@ class _LibraryCoverImageState extends State<LibraryCoverImage> {
     }
     return TitleCover(
       cover: image,
+      decodeWidth: widget.decodeWidth,
       width: widget.width,
       height: widget.height,
       aspectRatio: widget.aspectRatio,
@@ -121,7 +130,9 @@ class _LibraryCoverImageState extends State<LibraryCoverImage> {
       UrlLibraryCover(:final url) => url,
       AssetLibraryCover() || null => null,
     };
-    if (remote != null) return _cover(image: SaImageSource.network(remote));
+    if (remote != null) {
+      return _cover(image: SaImageSource.network(remote, useCache: widget.useCache));
+    }
     if (widget.cover is! AssetLibraryCover) return _cover();
     return FutureBuilder<SaImageSource>(
       key: ValueKey(_assetId),

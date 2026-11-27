@@ -54,7 +54,10 @@ class TitleDetailWideLayout extends StatelessWidget {
       ),
       body: Stack(
         children: [
-          SizedBox(height: 300, child: TitleDetailImmersiveCover(cover: cover)),
+          SizedBox(
+            height: 300,
+            child: TitleDetailImmersiveCover(cover: cover, useCache: data.isSaved),
+          ),
           SafeArea(
             child: SingleChildScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
@@ -68,7 +71,7 @@ class TitleDetailWideLayout extends StatelessWidget {
                     child: Column(
                       spacing: AppSpacing.m,
                       children: [
-                        LibraryCoverImage(cover: cover),
+                        LibraryCoverImage(cover: cover, decodeWidth: 256, useCache: data.isSaved),
                         TitleDetailReadingSection(
                           title: title.resolveLocale(t),
                         ),

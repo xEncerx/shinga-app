@@ -42,7 +42,10 @@ class TitleDetailNarrowLayout extends StatelessWidget {
             physics: const AlwaysScrollableScrollPhysics(),
             child: Stack(
               children: [
-                SizedBox(height: 200, child: TitleDetailImmersiveCover(cover: cover)),
+                SizedBox(
+                  height: 200,
+                  child: TitleDetailImmersiveCover(cover: cover, useCache: data.isSaved),
+                ),
                 const Positioned(top: AppSpacing.s, left: AppSpacing.s, child: SaBackButton()),
                 Padding(
                   padding: const EdgeInsets.all(AppSpacing.m)
@@ -76,7 +79,12 @@ class TitleDetailNarrowLayout extends StatelessWidget {
                         spacing: AppSpacing.m,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          LibraryCoverImage(cover: cover, height: 220),
+                          LibraryCoverImage(
+                            cover: cover,
+                            height: 220,
+                            decodeWidth: 256,
+                            useCache: data.isSaved,
+                          ),
                           Expanded(
                             child: TitleDetailNarrowInfoSection(
                               type: data.value(LibraryField.type),

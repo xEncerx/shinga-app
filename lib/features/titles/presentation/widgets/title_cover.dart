@@ -9,6 +9,7 @@ class TitleCover extends StatelessWidget {
     super.key,
     this.width,
     this.height,
+    this.decodeWidth,
     this.aspectRatio = 2 / 3,
     this.borderRadius,
     this.opacity,
@@ -20,6 +21,7 @@ class TitleCover extends StatelessWidget {
     super.key,
     this.width,
     this.height,
+    this.decodeWidth,
     this.aspectRatio = 2 / 3,
     this.borderRadius,
     this.opacity,
@@ -32,6 +34,7 @@ class TitleCover extends StatelessWidget {
     super.key,
     this.width,
     this.height,
+    this.decodeWidth,
     this.aspectRatio = 2 / 3,
     this.borderRadius,
     this.opacity,
@@ -45,6 +48,7 @@ class TitleCover extends StatelessWidget {
     super.key,
     this.width,
     this.height,
+    this.decodeWidth,
     this.aspectRatio = 2 / 3,
     this.borderRadius,
     this.opacity,
@@ -61,6 +65,11 @@ class TitleCover extends StatelessWidget {
 
   /// The maximum cover height.
   final double? height;
+
+  /// Stable decode width in logical pixels; null uses the 192-pixel preview size.
+  ///
+  /// Detail and background callers supply their own size, independent of resize.
+  final int? decodeWidth;
 
   /// The width-to-height ratio; null fills the available constraints.
   final double? aspectRatio;
@@ -88,6 +97,7 @@ class TitleCover extends StatelessWidget {
       _CoverState.error => _fallback(),
       _CoverState.image => SaImage(
         image: cover!,
+        cacheWidth: ((decodeWidth ?? 192) * MediaQuery.devicePixelRatioOf(context)).ceil(),
         fit: fit,
         placeholder: (_) => const SaShimmer(),
         errorWidget: (_, _, _) => _fallback(),

@@ -8,6 +8,9 @@ final class TitleDetailMetadata {
   final CatalogTitleDetails sourceDetails;
   final LibraryMetadata? _saved;
 
+  /// Whether the effective metadata belongs to a saved library entry.
+  bool get isSaved => _saved != null;
+
   /// Reads a typed effective field.
   T? value<T>(LibraryField<T> field) =>
       _saved == null ? field.sourceValue(sourceDetails) : _saved.value(field);

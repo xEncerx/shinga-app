@@ -10,7 +10,7 @@ sealed class SaImageSource {
   /// Creates an asset image source from [assetName].
   const factory SaImageSource.asset(String assetName) = _SaAssetImage;
 
-  /// Creates a network image source from [url] with optional [useCache] (default = true).
+  /// Creates a network source; [useCache] enables disk caching, not memory caching.
   const factory SaImageSource.network(Uri url, {bool useCache}) = _SaNetworkImage;
 
   /// Uses a caller-owned provider, including MemoryImage and FileImage.
@@ -34,7 +34,7 @@ final class _SaNetworkImage extends SaImageSource {
   /// The network URL.
   final Uri url;
 
-  /// Whether to cache the image.
+  /// Whether to cache downloaded bytes on disk in addition to Flutter's image cache.
   final bool useCache;
 }
 
@@ -49,7 +49,7 @@ final class _SaProviderImage extends SaImageSource {
 
 /// A versatile image widget supporting assets, network images, and providers.
 ///
-/// Provides built-in caching, loading placeholders, and error handling.
+/// Provides caching, loading placeholders, and error handling.
 class SaImage extends StatefulWidget {
   /// Creates a [SaImage] widget.
   const SaImage({
@@ -57,6 +57,7 @@ class SaImage extends StatefulWidget {
     super.key,
     this.width,
     this.height,
+    this.cacheWidth,
     this.borderRadius,
     this.aspectRatio,
     this.scale = 1.0,
@@ -67,7 +68,7 @@ class SaImage extends StatefulWidget {
     this.errorWidget,
     this.semanticLabel,
     this.excludeFromSemantics = false,
-  });
+  }) : assert(cacheWidth == null || cacheWidth > 0, 'cacheWidth must be positive.');
 
   /// The source of the image to display.
   final SaImageSource image;
@@ -77,6 +78,12 @@ class SaImage extends StatefulWidget {
 
   /// The height of the image.
   final double? height;
+
+  /// Decode width in physical pixels; null retains the provider's resolution.
+  ///
+  /// Height follows the original aspect ratio. Existing ResizeImage providers
+  /// retain their own decode policy.
+  final int? cacheWidth;
 
   /// The border radius for rounding the corners of the image.
   final BorderRadius? borderRadius;
@@ -138,7 +145,10 @@ class _SaImageState extends State<SaImage> {
 
   @override
   Widget build(BuildContext context) {
-    final provider = _providerFor(widget.image);
+    final sourceProvider = _providerFor(widget.image);
+    final provider = widget.image is _SaAssetImage || sourceProvider is ResizeImage
+        ? sourceProvider
+        : ResizeImage.resizeIfNeeded(widget.cacheWidth, null, sourceProvider);
     Widget imageWidget = OctoImage(
       key: ValueKey(provider),
       image: ScrollAwareImageProvider(
