@@ -185,6 +185,8 @@ class _SaAdaptiveSurfaceState extends State<SaAdaptiveSurface> with SingleTicker
         bottom: MediaQuery.viewInsetsOf(context).bottom,
       ),
       child: SafeArea(
+        bottom: false,
+        right: false,
         child: LayoutBuilder(
           builder: (context, constraints) {
             final wide = constraints.maxWidth >= AppBreakpoints.tablet;
@@ -224,33 +226,37 @@ class _SaAdaptiveSurfaceState extends State<SaAdaptiveSurface> with SingleTicker
                         wide ? AppRadius.l : 0,
                       ),
                     ),
-                    child: Column(
-                      mainAxisSize: wide ? MainAxisSize.max : MainAxisSize.min,
-                      children: [
-                        _buildHeader(context, wide),
-                        Flexible(
-                          fit: wide ? FlexFit.tight : FlexFit.loose,
-                          child: widget.contentIsScrollable
-                              ? widget.content
-                              : SingleChildScrollView(
-                                  padding: const EdgeInsets.all(
-                                    AppSpacing.m,
+                    child: SafeArea(
+                      left: false,
+                      top: false,
+                      child: Column(
+                        mainAxisSize: wide ? MainAxisSize.max : MainAxisSize.min,
+                        children: [
+                          _buildHeader(context, wide),
+                          Flexible(
+                            fit: wide ? FlexFit.tight : FlexFit.loose,
+                            child: widget.contentIsScrollable
+                                ? widget.content
+                                : SingleChildScrollView(
+                                    padding: const EdgeInsets.all(
+                                      AppSpacing.m,
+                                    ),
+                                    child: widget.content,
                                   ),
-                                  child: widget.content,
-                                ),
-                        ),
-                        if (widget.actions.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.all(
-                              AppSpacing.m,
-                            ),
-                            child: Row(
-                              spacing: AppSpacing.s,
-                              mainAxisAlignment: MainAxisAlignment.end,
-                              children: widget.actions,
-                            ),
                           ),
-                      ],
+                          if (widget.actions.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.all(
+                                AppSpacing.m,
+                              ),
+                              child: Row(
+                                spacing: AppSpacing.s,
+                                mainAxisAlignment: MainAxisAlignment.end,
+                                children: widget.actions,
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
