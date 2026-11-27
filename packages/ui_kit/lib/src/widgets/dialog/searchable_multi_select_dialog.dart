@@ -126,6 +126,7 @@ class _SaSearchableMultiSelectDialogState<T> extends State<SaSearchableMultiSele
     return SaAppDialog(
       title: Row(
         spacing: AppSpacing.s,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Flexible(child: SaText(widget.title, style: AppTextStyle.title)),
           SaIconButton(
