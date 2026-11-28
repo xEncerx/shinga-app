@@ -1,36 +1,17 @@
-import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:shinga/features/library/data/library_cover_override_json.dart';
 import 'package:shinga/features/library/domain/library_models.dart';
 
 /// Converts editable values at the persistence boundary.
 abstract final class LibraryFieldCodec {
-  static Map<String, Object?> _textJson(LocalizedText value) => {
-    for (final entry in value.values.entries) entry.key.value: entry.value,
-  };
-
-  static LocalizedText _text(Object? value) {
-    final values = {
-      for (final entry in (value! as Map).entries)
-        LocaleTag.tryParse(entry.key as String) ?? (throw const FormatException('Invalid locale')):
-            entry.value as String,
-    };
-    if (!LocalizedText.hasValues(values.entries) ||
-        values.values.any((text) => !LocalizedText.hasNonBlankValue(text))) {
-      throw const FormatException('Invalid localized text');
-    }
-    return LocalizedText(values);
-  }
-
   /// Encodes a replacement according to its field identity.
   static Object encode<T>(LibraryField<T> field, T value) {
     if (field == LibraryField.title ||
         field == LibraryField.description ||
         field == LibraryField.type ||
-        field == LibraryField.publicationStatus) {
-      return _textJson(value as LocalizedText);
-    }
-    if (field == LibraryField.genres || field == LibraryField.categories) {
-      return (value as List<LocalizedText>).map(_textJson).toList();
+        field == LibraryField.publicationStatus ||
+        field == LibraryField.genres ||
+        field == LibraryField.categories) {
+      return value as Object;
     }
     if (field == LibraryField.cover) {
       return switch (value as LibraryCover) {
@@ -76,9 +57,7 @@ abstract final class LibraryFieldCodec {
         field == LibraryField.description ||
         field == LibraryField.type ||
         field == LibraryField.publicationStatus) {
-      result = _text(value);
-    } else if (field == LibraryField.genres || field == LibraryField.categories) {
-      result = List<LocalizedText>.unmodifiable((value! as List).map(_text));
+      result = value! as String;
     } else if (field == LibraryField.cover) {
       final cover = LibraryCoverOverrideJson.fromJson((value! as Map).cast<String, Object?>());
       result = switch (cover.kind) {
@@ -90,7 +69,10 @@ abstract final class LibraryFieldCodec {
       };
     } else if (field == LibraryField.publicationStart || field == LibraryField.publicationEnd) {
       result = DateTime.parse(value! as String).toUtc();
-    } else if (field == LibraryField.alternativeTitles || field == LibraryField.authors) {
+    } else if (field == LibraryField.alternativeTitles ||
+        field == LibraryField.authors ||
+        field == LibraryField.genres ||
+        field == LibraryField.categories) {
       result = List<String>.unmodifiable(value! as List);
     } else if (field == LibraryField.chapterCount || field == LibraryField.volumeCount) {
       result = value! as int;

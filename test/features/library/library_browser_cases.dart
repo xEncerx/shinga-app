@@ -190,21 +190,11 @@ void _libraryBrowserTests(LibraryFixture Function() fixture) {
 
   test('literal Unicode all-locale names respect replacement clear and inheritance', () async {
     final id = await f.add();
-    await f.library.edits.metadata(
-      id,
-      LibraryField.title,
-      LibraryOverride.replace(
-        LocalizedText({
-          LocaleTag.tryParse('en')!: 'Displayed',
-          LocaleTag.tryParse('ru')!: 'ЁЖ РУССКОЕ имя',
-        }),
-      ),
-    );
-    await f.library.edits.metadata(
-      id,
-      LibraryField.alternativeTitles,
-      const LibraryOverride.replace(['Quoted %_\'"', 'ÄÖÜ alias']),
-    );
+    await f.library.edits.metadataPatch(id, {
+      LibraryField.title: const LibraryOverride.replace('ЁЖ РУССКОЕ имя'),
+      LibraryField.alternativeTitles: const LibraryOverride.replace(['Quoted %_\'"', 'ÄÖÜ alias']),
+    });
+    expect((await f.library.readQuery(const LibraryQuery(text: 'source title'))).entries, isEmpty);
     for (final text in ['ёж русское', 'РУССКОЕ', '%_\'"', 'äöü']) {
       expect((await f.library.readQuery(LibraryQuery(text: text), limit: 1)).entries.single.id, id);
     }
@@ -212,69 +202,82 @@ void _libraryBrowserTests(LibraryFixture Function() fixture) {
       (await f.library.readQuery(const LibraryQuery(text: '%not-wildcard%'))).entries,
       isEmpty,
     );
-    await f.library.edits.metadata(
-      id,
-      LibraryField.alternativeTitles,
-      const LibraryOverride.replace(<String>[]),
-    );
+    await f.library.edits.metadataPatch(id, {
+      LibraryField.alternativeTitles: const LibraryOverride.replace(<String>[]),
+    });
     expect((await f.library.readQuery(const LibraryQuery(text: 'äöü'))).entries, isEmpty);
-    await f.library.edits.metadata(
-      id,
-      LibraryField.alternativeTitles,
-      const LibraryOverride<List<String>>.clear(),
-    );
+    await f.library.edits.metadataPatch(id, {
+      LibraryField.alternativeTitles: const LibraryOverride<List<String>>.clear(),
+    });
     expect((await f.library.readQuery(const LibraryQuery(text: 'другое'))).entries, isEmpty);
-    await f.library.edits.metadata(
-      id,
-      LibraryField.alternativeTitles,
-      const LibraryOverride<List<String>>.inherit(),
-    );
+    await f.library.edits.metadataPatch(id, {
+      LibraryField.alternativeTitles: const LibraryOverride<List<String>>.inherit(),
+    });
     expect(
       (await f.library.readQuery(const LibraryQuery(text: 'ДРУГОЕ ИМЯ'))).entries.single.id,
       id,
     );
-    await f.library.edits.metadata(
-      id,
-      LibraryField.title,
-      const LibraryOverride<LocalizedText>.inherit(),
-    );
+    await f.library.edits.metadataPatch(id, {
+      LibraryField.title: const LibraryOverride<String>.inherit(),
+    });
     expect((await f.library.readQuery(const LibraryQuery(text: 'русское'))).entries, isEmpty);
   });
+  test(
+    'inherited localized names sort by requested fallback and search all source locales',
+    () async {
+      final ids = await _seed(f, 2);
+      final titles = [
+        {'en': 'Zebra', 'ru': 'Альфа'},
+        {'en': 'Apple', 'ru': 'Яблоко'},
+      ];
+      for (var i = 0; i < ids.length; i++) {
+        final entry = (await f.library.get(ids[i]))!;
+        final payload = jsonDecode(SnapshotCodec.encode(entry.snapshot)) as Map<String, dynamic>;
+        (payload['fields'] as Map<String, dynamic>)['title'] = titles[i];
+        await f.database.customStatement('UPDATE library_snapshots SET payload = ? WHERE id = ?', [
+          jsonEncode(payload),
+          entry.snapshot.id,
+        ]);
+      }
+      expect(
+        (await f.library.readQuery(const LibraryQuery(sort: LibraryTitleSort()))).entries
+            .map((e) => e.id),
+        [ids[1], ids[0]],
+      );
+      expect(
+        (await f.library.readQuery(const LibraryQuery(locale: 'ru', sort: LibraryTitleSort())))
+            .entries
+            .map((e) => e.id),
+        [ids[0], ids[1]],
+      );
+      expect(
+        (await f.library.readQuery(const LibraryQuery(text: 'альфа'))).entries.single.id,
+        ids[0],
+      );
+      await f.library.edits.metadataPatch(ids[0], {
+        LibraryField.title: const LibraryOverride.replace('Replacement'),
+      });
+      expect((await f.library.readQuery(const LibraryQuery(text: 'альфа'))).entries, isEmpty);
+    },
+  );
 
   test('all sealed sorts use effective values nulls last and stable UUID ties', () async {
     final ids = await _seed(f, 4);
-    final names = [
-      {'en': 'Zulu', 'ru': 'Яблоко'},
-      {'ru': 'берег'},
-      {'zh-Hant': 'Alpha', 'en': 'Beta'},
-      {'de': 'Gamma', 'fr': 'Delta'},
-    ];
+    final names = ['Zulu', 'берег', 'Alpha', 'Gamma'];
     for (var i = 0; i < ids.length; i++) {
-      await f.library.edits.metadata(
-        ids[i],
-        LibraryField.title,
-        LibraryOverride.replace(
-          LocalizedText({
-            for (final e in names[i].entries) LocaleTag.tryParse(e.key)!: e.value,
-          }),
-        ),
-      );
-      await f.library.edits.metadata(
-        ids[i],
-        LibraryField.publicationStart,
-        i == 3
+      await f.library.edits.metadataPatch(ids[i], {
+        LibraryField.title: LibraryOverride.replace(names[i]),
+        LibraryField.publicationStart: i == 3
             ? const LibraryOverride<DateTime>.clear()
             : LibraryOverride.replace(DateTime.utc(i == 0 ? 2010 : 2020)),
-      );
+      });
       await f.library.edits.rating(ids[i], i == 3 ? null : (i == 0 ? 10 : 2));
     }
     for (final locale in ['ru', 'zh-Hant-TW', 'ja']) {
       for (final direction in LibrarySortDirection.values) {
         final expected = ids.toList()
           ..sort((a, b) {
-            String name(String id) => LocalizedText({
-              for (final e in names[ids.indexOf(id)].entries) LocaleTag.tryParse(e.key)!: e.value,
-            }).resolve(LocaleTag.tryParse(locale)!).toLowerCase();
+            String name(String id) => names[ids.indexOf(id)].toLowerCase();
             final order = name(a).compareTo(name(b));
             return order == 0
                 ? a.compareTo(b)
@@ -538,7 +541,7 @@ void _libraryBrowserTests(LibraryFixture Function() fixture) {
                 LibraryOverridesTableCompanion.insert(
                   entryId: id,
                   field: 'title',
-                  value: '{"en":"Phantom rollback"}',
+                  value: '"Phantom rollback"',
                 ),
               );
           throw StateError('rollback');
@@ -568,7 +571,7 @@ void _libraryBrowserTests(LibraryFixture Function() fixture) {
         )) {
           expect(entry.userState.note, isNot('phantom rollback'));
           expect(
-            entry.metadata.value(LibraryField.title)!.resolve(FixtureSources.locale),
+            entry.metadata.value(LibraryField.title, FixtureSources.locale),
             isNot('Phantom rollback'),
           );
         }
@@ -577,8 +580,8 @@ void _libraryBrowserTests(LibraryFixture Function() fixture) {
       expect(persisted.userState.bookmarkId, reading);
       expect(persisted.userState.note, original.userState.note);
       expect(
-        persisted.metadata.value(LibraryField.title)!.resolve(FixtureSources.locale),
-        original.metadata.value(LibraryField.title)!.resolve(FixtureSources.locale),
+        persisted.metadata.value(LibraryField.title, FixtureSources.locale),
+        original.metadata.value(LibraryField.title, FixtureSources.locale),
       );
 
       await f.database.transaction(() async {
@@ -607,8 +610,8 @@ void _libraryBrowserTests(LibraryFixture Function() fixture) {
       final moved = bloc.state.tabs[planning]!.page!.entries.singleWhere((e) => e.id == id);
       expect(moved.userState.note, 'later committed');
       expect(
-        moved.metadata.value(LibraryField.title)!.resolve(FixtureSources.locale),
-        original.metadata.value(LibraryField.title)!.resolve(FixtureSources.locale),
+        moved.metadata.value(LibraryField.title, FixtureSources.locale),
+        original.metadata.value(LibraryField.title, FixtureSources.locale),
       );
       expect(bloc.state.tabs[planning]!.page!.entries.map((e) => e.id).toSet(), {id, hiddenId});
       expect(
@@ -734,7 +737,7 @@ void _libraryBrowserTests(LibraryFixture Function() fixture) {
             LibraryOverridesTableCompanion.insert(
               entryId: first.id,
               field: 'title',
-              value: '{"ru":"Прямое изменение"}',
+              value: '"Прямое изменение"',
             ),
           );
     });
@@ -743,7 +746,7 @@ void _libraryBrowserTests(LibraryFixture Function() fixture) {
     expect(changed.revision, first.revision);
     expect(changed.userState.rating, 10);
     expect(
-      changed.metadata.value(LibraryField.title)!.resolve(LocaleTag.tryParse('ru')!),
+      changed.metadata.value(LibraryField.title, LocaleTag.tryParse('ru')!),
       'Прямое изменение',
     );
     expect(f.trace.titleReads - before, 4);

@@ -22,6 +22,7 @@ part 'package:shinga/features/library/data/storage/library_database_setup.dart';
 
 /// App-owned persistence, independent of plugin-private databases and caches.
 @DriftDatabase(
+  include: {'package:shinga/features/library/data/storage/library_guards.drift'},
   tables: [
     AppSettingsTable,
     AdBlockerFilterSubscriptionsTable,
@@ -65,12 +66,6 @@ final class AppDatabase extends _$AppDatabase {
 
   @override
   int get schemaVersion => 1;
-
-  @override
-  List<DatabaseSchemaEntity> get allSchemaEntities => [
-    ...super.allSchemaEntities,
-    ..._libraryBuiltinGuards,
-  ];
 
   @override
   MigrationStrategy get migration => MigrationStrategy(

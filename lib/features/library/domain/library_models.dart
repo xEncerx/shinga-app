@@ -519,62 +519,74 @@ final class LibraryField<T> {
 
   /// Whether explicit clear is meaningful for this field.
   final bool canClear;
-  final T? Function(CatalogTitleDetails) _source;
+  final T? Function(CatalogTitleDetails, LocaleTag) _source;
 
-  /// Gets the unmodified provider value.
-  T? sourceValue(CatalogTitleDetails details) => _source(details);
+  /// Resolves the unmodified provider value in the requested locale.
+  T? sourceValue(CatalogTitleDetails details, LocaleTag locale) => _source(details, locale);
 
-  /// Localized title, which cannot be explicitly cleared.
-  static final title = LibraryField<LocalizedText>._(
+  /// Title, which cannot be explicitly cleared.
+  static final title = LibraryField<String>._(
     'title',
-    (v) => v.preview.title,
+    (v, locale) => v.preview.title.resolve(locale),
     canClear: false,
   );
 
   /// Ordered alternative names.
   static final alternativeTitles = LibraryField<List<String>>._(
     'alternativeTitles',
-    (v) => v.altNames,
+    (v, _) => v.altNames,
   );
 
   /// Localized description.
-  static final description = LibraryField<LocalizedText>._('description', (v) => v.description);
+  static final description = LibraryField<String>._(
+    'description',
+    (v, l) => v.description?.resolve(l),
+  );
 
   /// Effective cover provenance.
   static final cover = LibraryField<LibraryCover>._(
     'cover',
-    (v) => v.preview.cover == null ? null : SourceLibraryCover(v.preview.cover!),
+    (v, _) => v.preview.cover == null ? null : SourceLibraryCover(v.preview.cover!),
   );
 
   /// Ordered authors.
-  static final authors = LibraryField<List<String>>._('authors', (v) => v.authors);
+  static final authors = LibraryField<List<String>>._('authors', (v, _) => v.authors);
 
   /// Ordered localized genres.
-  static final genres = LibraryField<List<LocalizedText>>._('genres', (v) => v.genres);
+  static final genres = LibraryField<List<String>>._(
+    'genres',
+    (v, l) => List.unmodifiable(v.genres.map((e) => e.resolve(l))),
+  );
 
   /// Ordered localized categories.
-  static final categories = LibraryField<List<LocalizedText>>._('categories', (v) => v.categories);
+  static final categories = LibraryField<List<String>>._(
+    'categories',
+    (v, l) => List.unmodifiable(v.categories.map((e) => e.resolve(l))),
+  );
 
   /// Localized type.
-  static final type = LibraryField<LocalizedText>._('type', (v) => v.type);
+  static final type = LibraryField<String>._('type', (v, l) => v.type?.resolve(l));
 
   /// Localized publication status.
-  static final publicationStatus = LibraryField<LocalizedText>._(
+  static final publicationStatus = LibraryField<String>._(
     'publicationStatus',
-    (v) => v.preview.status,
+    (v, l) => v.preview.status?.resolve(l),
   );
 
   /// Publication start.
-  static final publicationStart = LibraryField<DateTime>._('publicationStart', (v) => v.releasedAt);
+  static final publicationStart = LibraryField<DateTime>._(
+    'publicationStart',
+    (v, _) => v.releasedAt,
+  );
 
   /// Publication end.
-  static final publicationEnd = LibraryField<DateTime>._('publicationEnd', (v) => v.endedAt);
+  static final publicationEnd = LibraryField<DateTime>._('publicationEnd', (v, _) => v.endedAt);
 
   /// Chapter count.
-  static final chapterCount = LibraryField<int>._('chapterCount', (v) => v.chapters);
+  static final chapterCount = LibraryField<int>._('chapterCount', (v, _) => v.chapters);
 
   /// Volume count.
-  static final volumeCount = LibraryField<int>._('volumeCount', (v) => v.volumes);
+  static final volumeCount = LibraryField<int>._('volumeCount', (v, _) => v.volumes);
 
   /// Complete editable whitelist, shared by persistence and projections.
   static final List<LibraryField<Object>> values = List.unmodifiable([
@@ -636,9 +648,9 @@ final class LibraryMetadata {
   }
 
   /// Applies a single field's user intent to the latest snapshot.
-  T? value<T>(LibraryField<T> field) {
+  T? value<T>(LibraryField<T> field, LocaleTag locale) {
     final edit = override(field);
-    return edit.isInherited ? field.sourceValue(snapshot.details) : edit.value;
+    return edit.isInherited ? field.sourceValue(snapshot.details, locale) : edit.value;
   }
 }
 

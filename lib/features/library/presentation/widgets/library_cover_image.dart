@@ -10,6 +10,7 @@ class LibraryCoverImage extends StatefulWidget {
   /// Creates a cover with shared image, loading, and error geometry.
   const LibraryCoverImage({
     required this.cover,
+    this.prepared,
     this.width,
     this.height,
     this.decodeWidth,
@@ -25,13 +26,19 @@ class LibraryCoverImage extends StatefulWidget {
   /// The effective cover; null displays the fallback image.
   final LibraryCover? cover;
 
+  /// An unpublished normalized cover, taking precedence over [cover].
+  final PreparedCover? prepared;
+
   /// The maximum cover width.
   final double? width;
 
   /// The maximum cover height.
   final double? height;
 
-  /// Stable logical decode width; null uses TitleCover's preview resolution.
+  /// Stable logical decode budget; local covers default to a 220×330 frame.
+  ///
+  /// Cover-fit sizing accounts for source proportions, independently of layout.
+  /// Remote covers retain TitleCover's default when this is null.
   final int? decodeWidth;
 
   /// The width-to-height ratio; null fills the available constraints.
@@ -57,7 +64,7 @@ class LibraryCoverImage extends StatefulWidget {
 }
 
 class _LibraryCoverImageState extends State<LibraryCoverImage> {
-  Future<SaImageSource>? _asset;
+  Future<ResolvedCover?>? _asset;
   String? _assetId;
   LibraryAssets? _assets;
 
@@ -74,12 +81,17 @@ class _LibraryCoverImageState extends State<LibraryCoverImage> {
   }
 
   void _resolveAsset() {
-    if (widget.cover case AssetLibraryCover(:final assetId)) {
+    if (widget.cover case AssetLibraryCover(:final assetId) when widget.prepared == null) {
       final assets = context.deps.library.assets;
       if (_assetId == assetId && identical(_assets, assets)) return;
       _assetId = assetId;
       _assets = assets;
-      _asset = assets.resolve(assetId).then((file) => SaImageSource.provider(FileImage(file)));
+      _asset = assets
+          .resolve(assetId)
+          .then<ResolvedCover?>(
+            (resolved) => resolved,
+            onError: (Object _, StackTrace _) => null,
+          );
     } else {
       _assetId = null;
       _assets = null;
@@ -87,7 +99,7 @@ class _LibraryCoverImageState extends State<LibraryCoverImage> {
     }
   }
 
-  TitleCover _cover({SaImageSource? image, bool loading = false}) {
+  Widget _cover({SaImageSource? image, bool loading = false, int? imageWidth, int? imageHeight}) {
     if (loading) {
       return TitleCover.loading(
         width: widget.width,
@@ -100,6 +112,25 @@ class _LibraryCoverImageState extends State<LibraryCoverImage> {
     }
     if (image == null) {
       return TitleCover.error(
+        width: widget.width,
+        height: widget.height,
+        aspectRatio: widget.aspectRatio,
+        borderRadius: widget.borderRadius,
+        opacity: widget.opacity,
+        fit: widget.fit,
+      );
+    }
+    if (imageWidth != null && imageHeight != null) {
+      final frameWidth = (widget.decodeWidth ?? 220).toDouble();
+      final ratio = widget.aspectRatio;
+      final needed = widget.fit == BoxFit.cover && ratio != null
+          ? (frameWidth / ratio * imageWidth / imageHeight).clamp(frameWidth, double.infinity)
+          : frameWidth;
+      final dpr = MediaQuery.devicePixelRatioOf(context);
+      final logicalWidth = (needed * dpr).ceil().clamp(1, imageWidth) / dpr;
+      return TitleCover(
+        cover: image,
+        decodeWidth: logicalWidth.ceil(),
         width: widget.width,
         height: widget.height,
         aspectRatio: widget.aspectRatio,
@@ -122,6 +153,14 @@ class _LibraryCoverImageState extends State<LibraryCoverImage> {
 
   @override
   Widget build(BuildContext context) {
+    final prepared = widget.prepared;
+    if (prepared != null) {
+      return _cover(
+        image: SaImageSource.provider(MemoryImage(prepared.bytes)),
+        imageWidth: prepared.width,
+        imageHeight: prepared.height,
+      );
+    }
     final remote = switch (widget.cover) {
       SourceLibraryCover(:final cover) =>
         widget.thumbnailFirst
@@ -134,12 +173,19 @@ class _LibraryCoverImageState extends State<LibraryCoverImage> {
       return _cover(image: SaImageSource.network(remote, useCache: widget.useCache));
     }
     if (widget.cover is! AssetLibraryCover) return _cover();
-    return FutureBuilder<SaImageSource>(
+    return FutureBuilder<ResolvedCover?>(
       key: ValueKey(_assetId),
       future: _asset,
       builder: (_, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) return _cover(loading: true);
-        return _cover(image: snapshot.hasError ? null : snapshot.data);
+        final resolved = snapshot.data;
+        return resolved == null
+            ? _cover()
+            : _cover(
+                image: SaImageSource.provider(FileImage(resolved.file)),
+                imageWidth: resolved.width,
+                imageHeight: resolved.height,
+              );
       },
     );
   }

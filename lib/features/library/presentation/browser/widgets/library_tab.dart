@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:plugin_protocol/plugin_values.dart' show LocaleTag;
 import 'package:shinga/core/router/app_router.dart';
 import 'package:shinga/features/library/domain/domain.dart';
 import 'package:shinga/features/library/presentation/presentation.dart';
@@ -212,9 +213,10 @@ class LibraryTabResults extends StatelessWidget {
             mainAxisExtent: card ? null : TitleTile.defaultHeight,
           ),
           itemBuilder: (context, entry, _) {
-            final name = entry.metadata.value(LibraryField.title)!.resolveLocale(t);
+            final locale = LocaleTag.tryParse(t.$meta.locale.languageTag)!;
+            final name = entry.metadata.value(LibraryField.title, locale)!;
             final cover = LibraryCoverImage(
-              cover: entry.metadata.value(LibraryField.cover),
+              cover: entry.metadata.value(LibraryField.cover, locale),
               thumbnailFirst: true,
               borderRadius: BorderRadius.circular(card ? AppRadius.card - AppSpacing.s : 0),
             );

@@ -251,6 +251,25 @@ final class LibraryStorageFailure extends LibraryFailure {
   final Exception cause;
 }
 
+/// Preserves an operation failure and a separate failure while releasing resources.
+final class LibraryCleanupFailure extends LibraryFailure {
+  /// Retains both diagnostics without replacing the original cause.
+  const LibraryCleanupFailure(this.original, this.originalStack, this.cleanup, this.cleanupStack)
+    : super(code: 'LibraryStorageFailure');
+
+  /// Original operation failure.
+  final Object original;
+
+  /// Original failure stack.
+  final StackTrace originalStack;
+
+  /// Secondary cleanup failure.
+  final Object cleanup;
+
+  /// Secondary failure stack.
+  final StackTrace cleanupStack;
+}
+
 /// Supported image bytes could not be decoded.
 final class LibraryImageInvalid extends LibraryFailure {
   /// Retains decoder diagnostics without exposing them in localized text.

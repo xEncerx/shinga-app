@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:plugin_protocol/plugin_values.dart' show LocaleTag;
 import 'package:plugin_runtime/plugin_runtime.dart';
 import 'package:shinga/core/failures/app_failure.dart';
 import 'package:shinga/features/library/library.dart';

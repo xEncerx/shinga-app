@@ -90,13 +90,23 @@ class _TitleDetailBody extends StatelessWidget {
         listener: (context, state) => _showError(context, state.bookmarksError),
       ),
     ],
-    child: BlocSelector<TitleDetailCubit, TitleDetailState, TitleDetailMetadata?>(
-      selector: (state) => state.data?.metadata,
-      builder: (context, metadata) {
-        if (metadata == null) return _TitleDetailEmpty(onRetry: () => _retry(context));
+    child: BlocSelector<TitleDetailCubit, TitleDetailState, TitleDetailData?>(
+      selector: (state) => state.data,
+      builder: (context, data) {
+        if (data == null) return _TitleDetailEmpty(onRetry: () => _retry(context));
+        final entry = data.entry;
+        void edit() => context.router.push(MetadataEditorRoute(id: entry!.id));
         return context.isTabletOrLarger
-            ? TitleDetailWideLayout(data: metadata, onBookmarkPressed: () => _bookmark(context))
-            : TitleDetailNarrowLayout(data: metadata, onMenuPressed: () => _menu(context));
+            ? TitleDetailWideLayout(
+                data: data.metadata,
+                onBookmarkPressed: () => _bookmark(context),
+                onEdit: entry == null ? null : edit,
+              )
+            : TitleDetailNarrowLayout(
+                data: data.metadata,
+                onMenuPressed: () => _menu(context),
+                onEdit: entry == null ? null : edit,
+              );
       },
     ),
   );

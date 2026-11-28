@@ -33,12 +33,19 @@ Future<LibraryApplication> openLibrary({
 }) async {
   final publications = _PublicationQueue(database);
   final watches = _NativeWatchLifetime();
+  final assets = _LocalLibraryAssets(
+    database.libraryAssetsDao,
+    database.libraryEntriesDao,
+    publications,
+    files,
+  );
   final entries = _DriftLibraryRepository(
     database.libraryEntriesDao,
     database.libraryBookmarksDao,
     database.libraryChangesDao,
     publications,
     watches,
+    assets,
   );
   final bookmarks = _DriftLibraryBookmarks(
     database.libraryBookmarksDao,
@@ -47,7 +54,6 @@ Future<LibraryApplication> openLibrary({
     publications,
     watches,
   );
-  final assets = _LocalLibraryAssets(database.libraryAssetsDao, entries, publications, files);
   try {
     await assets.recover();
   } on Object {
@@ -63,9 +69,8 @@ Future<LibraryApplication> openLibrary({
     assets: assets,
     disposeLocal: () async {
       try {
-        await assets.collect();
+        await publications.close(cleanup: assets.dispose);
       } finally {
-        await publications.close();
         await watches.close();
       }
     },
@@ -118,9 +123,10 @@ final class _PublicationQueue {
   Future<T> commit<T>(Future<T> Function() work, {PluginCancellationToken? cancellation}) =>
       run(() => transaction(work, cancellation), cancellation: cancellation);
 
-  Future<void> close() async {
+  Future<void> close({Future<void> Function()? cleanup}) async {
     _closed = true;
     await _tail;
+    if (cleanup != null) await cleanup();
   }
 }
 

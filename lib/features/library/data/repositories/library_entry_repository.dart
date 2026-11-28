@@ -7,6 +7,7 @@ final class _DriftLibraryRepository implements LibraryRepository, LibraryEdits {
     this._changes,
     this._publications,
     this._watches,
+    this._assets,
   );
 
   final LibraryEntriesDao _entries;
@@ -14,6 +15,7 @@ final class _DriftLibraryRepository implements LibraryRepository, LibraryEdits {
   final LibraryChangesDao _changes;
   final _PublicationQueue _publications;
   final _NativeWatchLifetime _watches;
+  final _LocalLibraryAssets _assets;
 
   @override
   Future<LibraryEntry?> get(String id) => _publications.run(() async {
@@ -165,8 +167,6 @@ final class _DriftLibraryRepository implements LibraryRepository, LibraryEdits {
     return row.revision;
   }
 
-  Future<void> _collectSnapshots() => _entries.collectSnapshots();
-
   Future<void> _moveBookmarkMemberships(String from, String? to, DateTime now) async {
     final affected = await _entries.inBookmark(from);
     if (affected.isEmpty) return;
@@ -230,28 +230,90 @@ final class _DriftLibraryRepository implements LibraryRepository, LibraryEdits {
       }, cancellation: cancellation);
 
   @override
-  Future<void> metadata<T>(
+  Future<void> metadataPatch(
     String id,
-    LibraryField<T> field,
-    LibraryOverride<T> edit, {
+    Map<LibraryField<Object>, LibraryOverride<Object>> patch, {
+    PreparedCover? cover,
     PluginCancellationToken? cancellation,
-  }) => _publications.commit(() => _writeMetadata(id, field, edit), cancellation: cancellation);
-  Future<void> _writeMetadata<T>(String id, LibraryField<T> field, LibraryOverride<T> edit) async {
-    await _requireEntry(id);
+  }) {
+    final edits = <LibraryField<Object>, LibraryOverride<Object>>{};
+    try {
+      if (cover != null && patch.containsKey(LibraryField.cover)) {
+        throw ArgumentError('Cover cannot be both prepared and patched');
+      }
+      for (final entry in patch.entries) {
+        _validateMetadata(entry.key, entry.value);
+        final value = entry.value.value;
+        edits[entry.key] = value is List<String>
+            ? LibraryOverride.replace(List<String>.unmodifiable(value))
+            : entry.value;
+      }
+    } on Object catch (error, stack) {
+      return Future.error(error, stack);
+    }
+    return _publications.run(() async {
+      await _requireEntry(id);
+      if (edits.isEmpty && cover == null) return;
+      if (cover != null) await _assets._publish(cover);
+      await _publications.transaction(() async {
+        await _requireEntry(id);
+        if (cover != null) {
+          await _assets._commit(cover);
+          await _writeMetadata(
+            id,
+            LibraryField.cover,
+            LibraryOverride.replace(AssetLibraryCover(cover.id)),
+          );
+        }
+        for (final entry in edits.entries) {
+          await _writeMetadata(id, entry.key, entry.value);
+        }
+        await _touch(id);
+      }, cancellation);
+      if (cover != null) _assets._committed(cover);
+    }, cancellation: cancellation);
+  }
+
+  void _validateMetadata(LibraryField<Object> field, LibraryOverride<Object> edit) {
     if (!LibraryField.values.contains(field)) throw ArgumentError.value(field, 'field');
-    if (!edit.isInherited && edit.value == null && !field.canClear) {
+    if (edit.isInherited) return;
+    final value = edit.value;
+    if (value == null) {
+      if (!field.canClear) throw LibraryFieldRequired(field);
+      return;
+    }
+    final valid =
+        field == LibraryField.title ||
+            field == LibraryField.description ||
+            field == LibraryField.type ||
+            field == LibraryField.publicationStatus
+        ? value is String
+        : field == LibraryField.alternativeTitles ||
+              field == LibraryField.authors ||
+              field == LibraryField.genres ||
+              field == LibraryField.categories
+        ? value is List<String>
+        : field == LibraryField.publicationStart || field == LibraryField.publicationEnd
+        ? value is DateTime
+        : field == LibraryField.chapterCount || field == LibraryField.volumeCount
+        ? value is int
+        : field == LibraryField.cover && value is LibraryCover;
+    if (!valid) throw ArgumentError.value(value, field.key, 'Invalid field value type');
+    if (field == LibraryField.title && (value as String).trim().isEmpty) {
       throw LibraryFieldRequired(field);
     }
+    if (value is SourceLibraryCover) throw const LibraryCoverMustInherit();
+    if ((field == LibraryField.chapterCount || field == LibraryField.volumeCount) &&
+        (value as int) < 0) {
+      throw LibraryCountInvalid(field, value);
+    }
+  }
+
+  Future<void> _writeMetadata<T>(String id, LibraryField<T> field, LibraryOverride<T> edit) async {
     if (edit.isInherited) {
       await _entries.removeOverride(id, field.key);
     } else {
       final value = edit.value;
-      if (value is SourceLibraryCover) throw const LibraryCoverMustInherit();
-      if ((field == LibraryField.chapterCount || field == LibraryField.volumeCount) &&
-          value != null &&
-          (value as int) < 0) {
-        throw LibraryCountInvalid(field, value as int);
-      }
       await _entries.putOverride(
         LibraryOverridesTableCompanion.insert(
           entryId: id,
@@ -261,7 +323,6 @@ final class _DriftLibraryRepository implements LibraryRepository, LibraryEdits {
         ),
       );
     }
-    await _touch(id);
   }
 
   Future<int> _personal(

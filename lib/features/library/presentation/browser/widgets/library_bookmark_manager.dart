@@ -6,7 +6,7 @@ import 'package:shinga/core/failures/app_failure.dart';
 import 'package:shinga/features/library/application/library_application.dart';
 import 'package:shinga/features/library/domain/domain.dart';
 import 'package:shinga/features/library/extensions/extensions.dart';
-import 'package:shinga/features/library/presentation/widgets/widgets.dart';
+import 'package:shinga/features/library/presentation/presentation.dart';
 import 'package:shinga/i18n/i18n.dart';
 import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';

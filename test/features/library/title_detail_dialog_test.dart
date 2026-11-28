@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/features/library/domain/library_models.dart';
-import 'package:shinga/features/library/presentation/widgets/library_bookmark_icon_dialog.dart';
+import 'package:shinga/features/library/presentation/browser/widgets/library_bookmark_icon_dialog.dart';
 import 'package:shinga/features/title_detail/presentation/widgets/title_detail_bookmark_dialog.dart';
 import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';

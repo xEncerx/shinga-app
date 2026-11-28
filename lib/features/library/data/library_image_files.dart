@@ -1,8 +1,10 @@
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 
+import 'package:plugin_runtime/plugin_runtime.dart';
 import 'package:shinga/features/library/application/library_assets.dart';
+import 'package:shinga/features/library/data/library_image_processing.dart';
 import 'package:shinga/features/library/domain/domain.dart';
 
 /// Validated immutable image metadata; it contains no device-local path.
@@ -44,7 +46,11 @@ class LibraryImageFiles {
   }
 
   /// Copies bounded validated bytes into an unpublished preparation file.
-  Future<PreparedLibraryImage> prepare(String id, File input) async {
+  Future<(PreparedLibraryImage, Uint8List)> prepare(
+    String id,
+    File input, {
+    PluginCancellationToken? cancellation,
+  }) async {
     final handle = await input.open();
     late Uint8List bytes;
     try {
@@ -59,10 +65,10 @@ class LibraryImageFiles {
     if (bytes.isEmpty || bytes.length > LibraryAssets.maxBytes) {
       throw LibraryImageByteLengthInvalid(bytes.length, LibraryAssets.maxBytes);
     }
-    final format = _format(bytes);
-    final size = await _validate(bytes);
-    await File('${_file(id).path}.preparing').writeAsBytes(bytes, flush: true);
-    return PreparedLibraryImage(bytes.length, size.$1, size.$2, format);
+    final (normalized, width, height) = await Isolate.run(() => normalizeLibraryImage(bytes));
+    requireLibraryNotCancelled(cancellation);
+    await File('${_file(id).path}.preparing').writeAsBytes(normalized, flush: true);
+    return (PreparedLibraryImage(normalized.length, width, height, 'webp'), normalized);
   }
 
   /// Renames a flushed preparation into a fresh immutable final file.
@@ -93,54 +99,6 @@ class LibraryImageFiles {
           !protectedIds.contains(name.split('.').first)) {
         await entity.delete();
       }
-    }
-  }
-
-  String _format(Uint8List bytes) {
-    bool prefix(List<int> signature) =>
-        bytes.length >= signature.length &&
-        Iterable<int>.generate(signature.length).every((i) => bytes[i] == signature[i]);
-    if (prefix(const [137, 80, 78, 71, 13, 10, 26, 10])) return 'png';
-    if (prefix(const [255, 216, 255])) return 'jpeg';
-    if (bytes.length >= 12 &&
-        prefix(const [82, 73, 70, 70]) &&
-        bytes[8] == 87 &&
-        bytes[9] == 69 &&
-        bytes[10] == 66 &&
-        bytes[11] == 80) {
-      return 'webp';
-    }
-    throw const LibraryImageFormatUnsupported();
-  }
-
-  Future<(int, int)> _validate(Uint8List bytes) async {
-    final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
-    ui.ImageDescriptor? descriptor;
-    ui.Codec? codec;
-    try {
-      descriptor = await ui.ImageDescriptor.encoded(buffer);
-      final width = descriptor.width;
-      final height = descriptor.height;
-      if (width <= 0 ||
-          height <= 0 ||
-          width > LibraryAssets.maxDimension ||
-          height > LibraryAssets.maxDimension ||
-          width * height > LibraryAssets.maxPixels) {
-        throw LibraryImageDimensionsInvalid(width, height);
-      }
-      codec = await descriptor.instantiateCodec();
-      if (codec.frameCount != 1) throw LibraryImageAnimated(codec.frameCount);
-      final frame = await codec.getNextFrame();
-      frame.image.dispose();
-      return (width, height);
-    } on LibraryFailure {
-      rethrow;
-    } on Exception catch (error, stackTrace) {
-      Error.throwWithStackTrace(LibraryImageInvalid(error), stackTrace);
-    } finally {
-      codec?.dispose();
-      descriptor?.dispose();
-      buffer.dispose();
     }
   }
 }

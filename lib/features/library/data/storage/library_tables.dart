@@ -213,7 +213,7 @@ class LibraryOverridesTable extends Table {
   List<String> get customConstraints => [
     "CHECK (field IN ('title','alternativeTitles','description','cover','authors','genres','categories','type','publicationStatus','publicationStart','publicationEnd','chapterCount','volumeCount'))",
     'CHECK (json_valid(value))',
-    "CHECK (field != 'title' OR json_type(value) = 'object')",
+    r"CHECK (field != 'title' OR (json_type(value) = 'text' AND length(trim(json_extract(value, '$'))) > 0))",
     r"CHECK (((field != 'cover' AND asset_id IS NULL) OR (field = 'cover' AND ((json_type(value) = 'null' AND asset_id IS NULL) OR (json_extract(value,'$.kind') = 'url' AND json_type(value,'$.url') = 'text' AND asset_id IS NULL) OR (json_extract(value,'$.kind') = 'asset' AND asset_id IS NOT NULL AND json_extract(value,'$.assetId') = asset_id)))) IS TRUE)",
   ];
 }

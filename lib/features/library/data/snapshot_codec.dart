@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:plugin_protocol/plugin_protocol.dart';
-import 'package:shinga/features/library/data/library_field_codec.dart';
 import 'package:shinga/features/library/data/library_snapshot_json.dart';
 import 'package:shinga/features/library/domain/library_models.dart';
 import 'package:shinga/features/plugins/domain/source_models.dart';
@@ -21,8 +20,20 @@ abstract final class SnapshotCodec {
         settingsRevision: environment.settingsRevision,
         locale: environment.locale.value,
         fields: {
-          for (final field in LibraryField.values)
-            if (field != LibraryField.cover) field.key: _source(field, details),
+          'title': _textJson(details.preview.title),
+          'alternativeTitles': details.altNames,
+          'description': details.description == null ? null : _textJson(details.description!),
+          'authors': details.authors,
+          'genres': details.genres.map(_textJson).toList(),
+          'categories': details.categories.map(_textJson).toList(),
+          'type': details.type == null ? null : _textJson(details.type!),
+          'publicationStatus': details.preview.status == null
+              ? null
+              : _textJson(details.preview.status!),
+          'publicationStart': details.releasedAt?.toUtc().toIso8601String(),
+          'publicationEnd': details.endedAt?.toUtc().toIso8601String(),
+          'chapterCount': details.chapters,
+          'volumeCount': details.volumes,
         },
         coverOriginal: details.preview.cover?.originalUrl?.toString(),
         coverThumbnail: details.preview.cover?.thumbnailUrl?.toString(),
@@ -35,9 +46,21 @@ abstract final class SnapshotCodec {
     );
   }
 
-  static Object? _source(LibraryField<Object> field, CatalogTitleDetails details) {
-    final value = field.sourceValue(details);
-    return value == null ? null : LibraryFieldCodec.encode(field, value);
+  static Map<String, Object?> _textJson(LocalizedText value) => {
+    for (final entry in value.values.entries) entry.key.value: entry.value,
+  };
+
+  static LocalizedText _text(Object? value) {
+    final values = {
+      for (final entry in (value! as Map).entries)
+        LocaleTag.tryParse(entry.key as String) ?? (throw const FormatException('Invalid locale')):
+            entry.value as String,
+    };
+    if (!LocalizedText.hasValues(values.entries) ||
+        values.values.any((text) => !LocalizedText.hasNonBlankValue(text))) {
+      throw const FormatException('Invalid localized text');
+    }
+    return LocalizedText(values);
   }
 
   /// Restores a source-only snapshot, including all localized collections.
@@ -55,17 +78,35 @@ abstract final class SnapshotCodec {
       throw FormatException('Invalid snapshot fields: $error');
     }
     final fields = data.fields;
-    T? read<T>(LibraryField<T> field) {
-      final value = fields[field.key];
-      if (value == null) {
-        if (!field.canClear) throw FormatException('Missing snapshot field: ${field.key}');
-        return null;
+    T requiredField<T>(String key, T Function(Object) decode) {
+      final value = fields[key];
+      if (value == null) throw FormatException('Missing snapshot field: $key');
+      try {
+        return decode(value);
+        // Persisted JSON casts can throw TypeError.
+        // ignore: avoid_catching_errors
+      } on TypeError catch (error) {
+        throw FormatException('Invalid snapshot field $key: $error');
       }
-      return LibraryFieldCodec.decode(field, value);
     }
 
-    T requiredField<T>(LibraryField<T> field) =>
-        read(field) ?? (throw FormatException('Missing snapshot field: ${field.key}'));
+    T? optionalField<T>(String key, T Function(Object) decode) {
+      final value = fields[key];
+      if (value == null) return null;
+      try {
+        return decode(value);
+        // Persisted JSON casts can throw TypeError.
+        // ignore: avoid_catching_errors
+      } on TypeError catch (error) {
+        throw FormatException('Invalid snapshot field $key: $error');
+      }
+    }
+
+    List<String> strings(Object value) => List<String>.unmodifiable(value as List);
+    List<LocalizedText> texts(Object value) =>
+        List<LocalizedText>.unmodifiable((value as List).map(_text));
+    DateTime date(Object value) => DateTime.parse(value as String).toUtc();
+    int count(Object value) => value as int;
 
     final source = SourceReference(
       pluginId: data.pluginId,
@@ -84,8 +125,8 @@ abstract final class SnapshotCodec {
       details: CatalogTitleDetails(
         preview: CatalogTitlePreview(
           reference: SourceTitleReference(source, data.titleId),
-          title: requiredField(LibraryField.title),
-          status: read(LibraryField.publicationStatus),
+          title: requiredField('title', _text),
+          status: optionalField('publicationStatus', _text),
           cover: data.hasCover
               ? CatalogCover(
                   originalUrl: uri(data.coverOriginal),
@@ -93,16 +134,16 @@ abstract final class SnapshotCodec {
                 )
               : null,
         ),
-        altNames: requiredField(LibraryField.alternativeTitles),
-        description: read(LibraryField.description),
-        authors: requiredField(LibraryField.authors),
-        genres: requiredField(LibraryField.genres),
-        categories: requiredField(LibraryField.categories),
-        type: read(LibraryField.type),
-        chapters: read(LibraryField.chapterCount),
-        volumes: read(LibraryField.volumeCount),
-        releasedAt: read(LibraryField.publicationStart),
-        endedAt: read(LibraryField.publicationEnd),
+        altNames: requiredField('alternativeTitles', strings),
+        description: optionalField('description', _text),
+        authors: requiredField('authors', strings),
+        genres: requiredField('genres', texts),
+        categories: requiredField('categories', texts),
+        type: optionalField('type', _text),
+        chapters: optionalField('chapterCount', count),
+        volumes: optionalField('volumeCount', count),
+        releasedAt: optionalField('publicationStart', date),
+        endedAt: optionalField('publicationEnd', date),
         views: data.views,
         favorites: data.favorites,
         rating: data.rating,

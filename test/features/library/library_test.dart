@@ -13,6 +13,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' as material;
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
+import 'package:shinga/core/initialization/model/dependencies.dart';
+import 'package:shinga/core/initialization/model/inherited_dependencies.dart';
 import 'package:shinga/core/router/app_router.dart' show WebviewReaderRoute;
 import 'package:shinga/core/storage/app_database.dart';
 import 'package:shinga/features/library/application/library_application.dart';
@@ -24,7 +26,9 @@ import 'package:shinga/features/library/data/snapshot_codec.dart';
 import 'package:shinga/features/library/domain/library_models.dart';
 import 'package:shinga/features/library/domain/library_repository.dart';
 import 'package:shinga/features/library/domain/library_sources.dart';
-import 'package:shinga/features/library/presentation/state/library_controller.dart';
+import 'package:shinga/features/library/presentation/browser/state/library_controller.dart';
+import 'package:shinga/features/library/presentation/metadata_editor/state/metadata_editor_controller.dart';
+import 'package:shinga/features/library/presentation/metadata_editor/view/metadata_editor_page.dart';
 import 'package:shinga/features/plugins/domain/source_catalog.dart';
 import 'package:shinga/features/plugins/domain/source_models.dart';
 import 'package:shinga/features/settings/data/repositories/app_settings_repository_impl.dart';
@@ -346,6 +350,21 @@ final class LibraryFixture {
   Future<String> add([LibraryKey key = const LibraryKey('source.a', 'title')]) =>
       library.add(key, bookmarkId: BuiltinBookmark.reading.id);
 
+  /// Exercises staged preparation and aggregate publication with fixture-owned cleanup.
+  Future<String> publishCover(
+    String id,
+    File input, {
+    PluginCancellationToken? cancellation,
+  }) async {
+    final prepared = await library.assets.prepareCover(input.path, cancellation: cancellation);
+    try {
+      await library.edits.metadataPatch(id, const {}, cover: prepared, cancellation: cancellation);
+      return prepared.id;
+    } finally {
+      await library.assets.discardCover(prepared);
+    }
+  }
+
   /// Reads an actual SQL count for durability assertions.
   Future<int> count(String table) async =>
       (await database.customSelect('SELECT COUNT(*) AS n FROM $table').getSingle()).read<int>('n');
@@ -361,6 +380,17 @@ final class _FailingPublishedFiles extends LibraryImageFiles {
       _fail = false;
       throw const FileSystemException('Injected filesystem publication failure');
     }
+  }
+}
+
+final class _BlockingDiscardFiles extends LibraryImageFiles {
+  _BlockingDiscardFiles(super.directory, this.barrier);
+  final Barrier barrier;
+
+  @override
+  Future<void> discard(String id) async {
+    await barrier.hold();
+    await super.discard(id);
   }
 }
 
@@ -397,6 +427,406 @@ void main() {
     }
   });
   group('title detail contracts', () => _titleDetailTests(() => f));
+
+  test('source snapshots retain every localized value through a round trip', () async {
+    final id = await f.add();
+    final snapshot = (await f.library.get(id))!.snapshot;
+    final encoded = jsonDecode(SnapshotCodec.encode(snapshot)) as Map<String, dynamic>;
+    final fields = encoded['fields'] as Map<String, dynamic>;
+    fields['title'] = {'en': 'Name', 'ru': 'Название'};
+    fields['genres'] = [
+      {'en': 'Adventure', 'ru': 'Приключения'},
+    ];
+    final decoded = SnapshotCodec.decode(snapshot.id, jsonEncode(encoded), snapshot.fetchedAt);
+    final roundTrip = jsonDecode(SnapshotCodec.encode(decoded)) as Map<String, dynamic>;
+    final result = roundTrip['fields'] as Map<String, dynamic>;
+    expect(result['title'], fields['title']);
+    expect(result['genres'], fields['genres']);
+  });
+
+  testWidgets('editor draft survives resizing and dirty back does not publish', (tester) async {
+    final id = (await tester.runAsync(f.add))!;
+    final deps = $MutableDependencies()..library = f.library;
+    final previousLocale = translations.LocaleSettings.currentLocale;
+    await translations.LocaleSettings.setLocale(translations.AppLocale.en);
+    addTearDown(() async {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      await translations.LocaleSettings.setLocale(previousLocale);
+    });
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const ui.Size(450, 800);
+    await tester.pumpWidget(
+      translations.TranslationProvider(
+        child: InheritedDependencies(
+          dependencies: deps,
+          child: material.MaterialApp(
+            theme: kit.AppTheme.lightTheme(),
+            home: MetadataEditorPage(id: id),
+          ),
+        ),
+      ),
+    );
+    final owner = bloc.BlocProvider.of<MetadataEditorCubit>(
+      tester.element(find.byType(material.Scaffold).first),
+    );
+    await tester.runAsync(() async {
+      if (owner.state.entry == null) await owner.stream.firstWhere((state) => state.entry != null);
+    });
+    await tester.pumpAndSettle();
+    final t = translations.Translations.of(
+      tester.element(find.byType(material.Scaffold).first),
+    );
+    await tester.enterText(find.byType(kit.SaTextField).first, 'Draft across resize');
+    await tester.pump();
+    await tester.ensureVisible(find.byTooltip(t.library.metadataEditor.reset).first);
+    await tester.tap(find.byTooltip(t.library.metadataEditor.reset).first);
+    await tester.pumpAndSettle();
+    expect(find.text(t.library.metadataEditor.resetDialog.sourceValue), findsOneWidget);
+    expect(find.text('Source title'), findsOneWidget);
+    await tester.tap(find.text(t.common.cancel).last);
+    await tester.pumpAndSettle();
+    tester.view.physicalSize = const ui.Size(1100, 800);
+    await tester.pumpAndSettle();
+    expect(find.text('Draft across resize'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text(t.library.metadataEditor.discardDialog.title), findsOneWidget);
+    await tester.tap(find.text(t.common.cancel).last);
+    await tester.pumpAndSettle();
+    expect(find.text('Draft across resize'), findsOneWidget);
+    expect(
+      (await tester.runAsync(() => f.library.get(id)))!.metadata
+          .override(LibraryField.title)
+          .isInherited,
+      isTrue,
+    );
+    await tester.pumpWidget(const material.SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  test('language-labelled names never fall back across languages', () async {
+    final en = LocaleTag.tryParse('en')!;
+    final ru = LocaleTag.tryParse('ru')!;
+    for (final locale in [en, ru]) {
+      f.sources.request = (key) async {
+        final original = f.sources.success(key);
+        return SourceSuccess(
+          CatalogTitleDetails(
+            preview: CatalogTitlePreview(
+              reference: original.value.preview.reference,
+              title: LocalizedText({locale: 'Only ${locale.language}'}),
+            ),
+          ),
+          original.environment,
+        );
+      };
+      final id = await f.add(LibraryKey('source.a', locale.language));
+      var entry = (await f.library.get(id))!;
+      for (final metadata in [
+        TitleDetailData.source(entry.snapshot.details).metadata,
+        TitleDetailData.saved(entry).metadata,
+      ]) {
+        expect(metadata.titleForLanguage(locale), 'Only ${locale.language}');
+        expect(metadata.titleForLanguage(locale == en ? ru : en), isNull);
+        expect(
+          metadata.value(LibraryField.title, locale == en ? ru : en),
+          'Only ${locale.language}',
+        );
+      }
+      await f.library.edits.metadataPatch(id, {
+        LibraryField.title: const LibraryOverride.replace('Personal title'),
+      });
+      entry = (await f.library.get(id))!;
+      expect(TitleDetailData.saved(entry).metadata.titleForLanguage(en), 'Personal title');
+      expect(TitleDetailData.saved(entry).metadata.titleForLanguage(ru), 'Personal title');
+      await f.library.edits.metadataPatch(id, {
+        LibraryField.title: const LibraryOverride.inherit(),
+      });
+      entry = (await f.library.get(id))!;
+      expect(
+        TitleDetailData.saved(entry).metadata.titleForLanguage(locale == en ? ru : en),
+        isNull,
+      );
+    }
+  });
+
+  test('invalid mixed metadata batches preserve entry and prepared cover ownership', () async {
+    final id = await f.add();
+    final before = (await f.library.get(id))!;
+    final prepared = await f.library.assets.prepareCover('assets/images/404_placeholder.png');
+    for (final invalid in [
+      <LibraryField<Object>, LibraryOverride<Object>>{
+        LibraryField.description: const LibraryOverride.replace(42),
+      },
+      <LibraryField<Object>, LibraryOverride<Object>>{
+        LibraryField.genres: const LibraryOverride.replace(<int>[1, 2]),
+      },
+    ]) {
+      await expectLater(
+        f.library.edits.metadataPatch(id, {
+          LibraryField.title: const LibraryOverride.replace('Should not commit'),
+          ...invalid,
+        }, cover: prepared),
+        throwsArgumentError,
+      );
+      final after = (await f.library.get(id))!;
+      expect(after.revision, before.revision);
+      expect(after.metadata.override(LibraryField.title).isInherited, isTrue);
+      expect(await f.count('library_assets'), 0);
+      expect(await f.count('library_asset_operations'), 1);
+    }
+    await f.library.edits.metadataPatch(id, const {}, cover: prepared);
+    expect((await f.library.get(id))!.revision, before.revision + 1);
+    final values = <String>['Original'];
+    final patch = <LibraryField<Object>, LibraryOverride<Object>>{
+      LibraryField.genres: LibraryOverride.replace(values),
+    };
+    final saving = f.library.edits.metadataPatch(id, patch);
+    values[0] = 'Mutated';
+    patch.clear();
+    await saving;
+    expect((await f.library.get(id))!.metadata.value(LibraryField.genres, FixtureSources.locale), [
+      'Original',
+    ]);
+  });
+
+  test('reverted edits retain inheritance while another field is saved', () async {
+    final id = await f.add();
+    final editor = MetadataEditorCubit(f.library, id, FixtureSources.locale);
+    addTearDown(editor.close);
+    await editor.stream.firstWhere((state) => state.entry != null);
+    editor
+      ..change(LibraryField.title, 'Temporary')
+      ..change(LibraryField.title, 'Source title')
+      ..change(LibraryField.description, 'Temporary')
+      ..change(LibraryField.description, 'Description')
+      ..change(LibraryField.authors, 'Temporary')
+      ..change(LibraryField.authors, 'Author');
+    expect(editor.state.dirty, isFalse);
+    editor.change(LibraryField.type, 'Edited type');
+    expect(await editor.save(), isTrue);
+    f.sources.label = 'Updated';
+    await f.library.refresh(id);
+    final entry = (await f.library.get(id))!;
+    for (final field in [LibraryField.title, LibraryField.description, LibraryField.authors]) {
+      expect(entry.metadata.override(field).isInherited, isTrue);
+    }
+    expect(entry.metadata.value(LibraryField.title, FixtureSources.locale), 'Updated title');
+    expect(entry.metadata.value(LibraryField.type, FixtureSources.locale), 'Edited type');
+  });
+
+  test('restoring blank inputs preserves clear, empty replacement and inheritance', () async {
+    f.sources.request = (key) async {
+      final original = f.sources.success(key);
+      return SourceSuccess(
+        CatalogTitleDetails(preview: original.value.preview),
+        original.environment,
+      );
+    };
+    final id = await f.add();
+    await f.library.edits.metadataPatch(id, {
+      LibraryField.genres: const LibraryOverride<List<String>>.clear(),
+      LibraryField.authors: const LibraryOverride.replace(<String>[]),
+      LibraryField.description: const LibraryOverride.replace(''),
+      LibraryField.categories: const LibraryOverride.replace(<String>['Personal']),
+      LibraryField.type: const LibraryOverride.replace('Personal'),
+    });
+    final editor = MetadataEditorCubit(f.library, id, FixtureSources.locale);
+    addTearDown(editor.close);
+    await editor.stream.firstWhere((state) => state.entry != null);
+    for (final field in [
+      LibraryField.genres,
+      LibraryField.authors,
+      LibraryField.alternativeTitles,
+    ]) {
+      editor
+        ..change(field, 'Temporary')
+        ..change(field, '');
+    }
+    editor
+      ..change(LibraryField.description, 'Temporary')
+      ..change(LibraryField.description, null);
+    expect(editor.state.dirty, isFalse);
+    editor
+      ..reset(LibraryField.categories)
+      ..change(LibraryField.categories, 'Temporary')
+      ..change(LibraryField.categories, '')
+      ..reset(LibraryField.type)
+      ..change(LibraryField.type, 'Temporary')
+      ..change(LibraryField.type, null);
+    expect(editor.state.resets, containsAll([LibraryField.categories, LibraryField.type]));
+    expect(editor.state.draft, isEmpty);
+    editor.change(LibraryField.title, 'Another edit');
+    expect(await editor.save(), isTrue);
+    final metadata = (await f.library.get(id))!.metadata;
+    expect(metadata.override(LibraryField.genres).isInherited, isFalse);
+    expect(metadata.override(LibraryField.genres).value, isNull);
+    expect(metadata.override(LibraryField.authors).isInherited, isFalse);
+    expect(metadata.override(LibraryField.authors).value, isEmpty);
+    expect(metadata.override(LibraryField.alternativeTitles).isInherited, isTrue);
+    expect(metadata.override(LibraryField.description).isInherited, isFalse);
+    expect(metadata.override(LibraryField.description).value, '');
+    expect(metadata.override(LibraryField.categories).isInherited, isTrue);
+    expect(metadata.override(LibraryField.type).isInherited, isTrue);
+    expect(metadata.value(LibraryField.title, FixtureSources.locale), 'Another edit');
+  });
+
+  test('editing back to an explicit reset retains the reset intent', () async {
+    final id = await f.add();
+    await f.library.edits.metadataPatch(id, {
+      LibraryField.title: const LibraryOverride.replace('Personal title'),
+    });
+    final editor = MetadataEditorCubit(f.library, id, FixtureSources.locale);
+    addTearDown(editor.close);
+    await editor.stream.firstWhere((state) => state.entry != null);
+    editor
+      ..reset(LibraryField.title)
+      ..change(LibraryField.title, 'Temporary')
+      ..change(LibraryField.title, 'Source title');
+    expect(editor.state.resets, contains(LibraryField.title));
+    expect(editor.state.draft, isNot(contains(LibraryField.title)));
+    expect(await editor.save(), isTrue);
+    expect((await f.library.get(id))!.metadata.override(LibraryField.title).isInherited, isTrue);
+  });
+
+  test('date-only draft uses UTC calendar dates and rejects invalid leap days', () async {
+    final id = await f.add();
+    final editor = MetadataEditorCubit(f.library, id, FixtureSources.locale);
+    addTearDown(() async {
+      if (!editor.isClosed) await editor.close();
+    });
+    await editor.stream.firstWhere((state) => state.entry != null);
+    editor.change(LibraryField.publicationStart, '2023-02-29');
+    expect(await editor.save(), isFalse);
+    editor
+      ..change(LibraryField.publicationStart, '2024-01-01')
+      ..change(LibraryField.publicationEnd, '2024-02-29');
+    expect(await editor.save(), isTrue);
+    final older = await f.add(const LibraryKey('source.a', 'older'));
+    await f.library.edits.metadataPatch(older, {
+      LibraryField.publicationStart: LibraryOverride.replace(DateTime.utc(2023, 12, 31)),
+    });
+    await editor.close();
+    await f.close();
+    await f.reopen();
+    final entry = (await f.library.get(id))!;
+    expect(
+      entry.metadata.value(LibraryField.publicationStart, FixtureSources.locale),
+      DateTime.utc(2024),
+    );
+    expect(
+      entry.metadata.value(LibraryField.publicationEnd, FixtureSources.locale),
+      DateTime.utc(2024, 2, 29),
+    );
+    final ordered = await f.library.readQuery(const LibraryQuery(sort: LibraryYearSort()));
+    expect(ordered.entries.map((entry) => entry.id), [id, older]);
+  });
+
+  test('shutdown rejects new publication while draining and cleaning preparations', () async {
+    final id = await f.add();
+    await f.library.dispose();
+    final barrier = Barrier();
+    f.library = await openLibrary(
+      database: f.database,
+      sources: f.sources,
+      files: _BlockingDiscardFiles(f.assetDirectory, barrier),
+    );
+    final preparing = Barrier();
+    f.trace.holdOn = SqlBoundary.beginAsset;
+    f.trace.statementBarrier = preparing;
+    final pending = f.library.assets.prepareCover('assets/images/404_placeholder.png');
+    await preparing.reached.future;
+    final closing = f.library.dispose();
+    preparing.release.complete();
+    final prepared = await pending;
+    await barrier.reached.future;
+    await expectLater(
+      f.library.assets.prepareCover('assets/images/404_placeholder.png'),
+      throwsStateError,
+    );
+    await expectLater(f.library.edits.metadataPatch(id, const {}), throwsStateError);
+    barrier.release.complete();
+    await closing;
+    expect(await f.count('library_asset_operations'), 0);
+    expect(await f.count('library_assets'), 0);
+    expect(await f.assetDirectory.list().toList(), isEmpty);
+    expect(prepared.bytes, isNotEmpty);
+  });
+
+  test('editor keeps a failed draft and resets against the latest local snapshot', () async {
+    final id = await f.add();
+    final editor = MetadataEditorCubit(f.library, id, FixtureSources.locale);
+    addTearDown(editor.close);
+    await editor.stream.firstWhere((state) => state.entry != null);
+    editor
+      ..change(LibraryField.title, 'Draft title')
+      ..change(LibraryField.authors, '');
+    f.trace.failOn = SqlBoundary.advanceRevision;
+    expect(await editor.save(), isFalse);
+    expect(editor.state.draft[LibraryField.title], 'Draft title');
+    expect((await f.library.get(id))!.metadata.override(LibraryField.title).isInherited, isTrue);
+    f.sources.label = 'Updated';
+    final updated = editor.stream.firstWhere(
+      (state) =>
+          state.entry?.snapshot.details.preview.title.resolve(FixtureSources.locale) ==
+          'Updated title',
+    );
+    await f.library.refresh(id);
+    await updated;
+    final calls = f.sources.calls;
+    editor.reset(LibraryField.title);
+    expect(await editor.save(), isTrue);
+    final entry = (await f.library.get(id))!;
+    expect(entry.metadata.value(LibraryField.title, FixtureSources.locale), 'Updated title');
+    expect(entry.metadata.override(LibraryField.title).isInherited, isTrue);
+    expect(entry.metadata.value(LibraryField.authors, FixtureSources.locale), isEmpty);
+    expect(f.sources.calls, calls);
+  });
+
+  test(
+    'metadata batch and prepared cover roll back together and retry after publication',
+    () async {
+      final id = await f.add();
+      final initial = (await f.library.get(id))!;
+      await f.library.edits.metadataPatch(id, const {});
+      expect((await f.library.get(id))!.revision, initial.revision);
+      await expectLater(
+        f.library.edits.metadataPatch('missing', const {}),
+        throwsA(isA<LibraryEntryMissing>()),
+      );
+      final input = await File('assets/images/404_placeholder.png')
+          .copy('${f.directory.path}/draft.png');
+      final prepared = await f.library.assets.prepareCover(input.path);
+      await input.delete();
+      final bytes = prepared.bytes;
+      expect(String.fromCharCodes(bytes.sublist(0, 4)), 'RIFF');
+      expect(String.fromCharCodes(bytes.sublist(8, 12)), 'WEBP');
+      expect((await f.library.get(id))!.revision, initial.revision);
+      final patch = <LibraryField<Object>, LibraryOverride<Object>>{
+        LibraryField.title: const LibraryOverride.replace('Edited title'),
+        LibraryField.genres: const LibraryOverride.replace(<String>[]),
+      };
+      f.trace.failOn = SqlBoundary.advanceRevision;
+      await expectLater(
+        f.library.edits.metadataPatch(id, patch, cover: prepared),
+        throwsStateError,
+      );
+      var entry = (await f.library.get(id))!;
+      expect(entry.revision, initial.revision);
+      expect(entry.metadata.override(LibraryField.title).isInherited, isTrue);
+      expect(await f.count('library_assets'), 0);
+      expect(await f.count('library_asset_operations'), 1);
+      await f.library.assets.collect();
+      await f.library.edits.metadataPatch(id, patch, cover: prepared);
+      entry = (await f.library.get(id))!;
+      expect(entry.revision, initial.revision + 1);
+      expect(entry.metadata.value(LibraryField.title, LocaleTag.tryParse('ru')!), 'Edited title');
+      expect(entry.metadata.value(LibraryField.genres, FixtureSources.locale), isEmpty);
+      expect(await (await f.library.assets.resolve(prepared.id)).file.readAsBytes(), bytes);
+      expect(await f.count('library_asset_operations'), 0);
+    },
+  );
 
   test('malformed stored snapshot is reported as a storage failure', () async {
     final id = await f.add();
@@ -439,11 +869,18 @@ void main() {
     await expectLater(f.library.get(id), throwsA(isA<LibraryStorageFailure>()));
   });
 
-  test('invalid localized and cover overrides report storage failures', () async {
+  test('invalid title storage is rejected and invalid cover reports storage failure', () async {
     final id = await f.add();
+    for (final value in ['{}', '"  "']) {
+      await expectLater(
+        f.database.customStatement(
+          'INSERT INTO library_overrides(entry_id, field, value) VALUES (?, ?, ?)',
+          [id, 'title', value],
+        ),
+        throwsA(anything),
+      );
+    }
     for (final (field, value) in [
-      ('title', '{}'),
-      ('title', '{"en":"  "}'),
       ('cover', '{"kind":"url","url":"file:///tmp/cover"}'),
     ]) {
       await f.database.customStatement(
@@ -478,21 +915,10 @@ void main() {
     expect(expanded.entries.map((e) => e.id), ids.reversed.take(6));
     expect(expanded.entries.map((e) => e.id).toSet(), hasLength(6));
     expect(f.trace.selects.last.toLowerCase(), contains('limit'));
-    await f.library.edits.metadata(
-      ids.last,
-      LibraryField.title,
-      LibraryOverride.replace(
-        LocalizedText({
-          LocaleTag.tryParse('ru')!: 'Русское имя',
-          LocaleTag.tryParse('en')!: 'Other name',
-        }),
-      ),
-    );
-    await f.library.edits.metadata(
-      ids.last,
-      LibraryField.alternativeTitles,
-      const LibraryOverride.replace(['私の別名', 'literal %_']),
-    );
+    await f.library.edits.metadataPatch(ids.last, {
+      LibraryField.title: const LibraryOverride.replace('Other name'),
+      LibraryField.alternativeTitles: const LibraryOverride.replace(['私の別名', 'literal %_']),
+    });
     expect(
       (await f.library.watchQuery(const LibraryQuery(text: '私の別名'), limit: 2).first).entries.map(
         (e) => e.id,
@@ -510,11 +936,9 @@ void main() {
       ),
       [ids.last],
     );
-    await f.library.edits.metadata(
-      ids.last,
-      LibraryField.alternativeTitles,
-      const LibraryOverride.replace(<String>[]),
-    );
+    await f.library.edits.metadataPatch(ids.last, {
+      LibraryField.alternativeTitles: const LibraryOverride.replace(<String>[]),
+    });
     expect(
       (await f.library.watchQuery(const LibraryQuery(text: '私の別名'), limit: 2).first).entries,
       isEmpty,
@@ -535,22 +959,18 @@ void main() {
     try {
       expect(await states.moveNext(), isTrue);
       expect(states.current.entries, isEmpty);
-      await f.library.edits.metadata(
-        second,
-        LibraryField.alternativeTitles,
-        const LibraryOverride.replace(['needle']),
-      );
+      await f.library.edits.metadataPatch(second, {
+        LibraryField.alternativeTitles: const LibraryOverride.replace(['needle']),
+      });
       await f.library.edits.favorite(second, true);
       await f.library.edits.bookmark(second, BuiltinBookmark.reading.id);
       do {
         expect(await states.moveNext(), isTrue);
       } while (states.current.entries.isEmpty);
       expect(states.current.entries.single.id, second);
-      await f.library.edits.metadata(
-        first,
-        LibraryField.alternativeTitles,
-        const LibraryOverride.replace(['needle']),
-      );
+      await f.library.edits.metadataPatch(first, {
+        LibraryField.alternativeTitles: const LibraryOverride.replace(['needle']),
+      });
       await f.library.edits.favorite(first, true);
       await (f.database.update(f.database.libraryEntriesTable)
             ..where((row) => row.id.equals(first)))
@@ -572,11 +992,9 @@ void main() {
   test('typed source failures preserve causes and never publish failed library changes', () async {
     final id = await f.add();
     await f.library.edits.note(id, 'kept personal note');
-    await f.library.edits.metadata(
-      id,
-      LibraryField.authors,
-      const LibraryOverride.replace(<String>[]),
-    );
+    await f.library.edits.metadataPatch(id, {
+      LibraryField.authors: const LibraryOverride.replace(<String>[]),
+    });
     final before = (await f.library.get(id))!;
     const other = LibraryKey('source.b', 'failed');
     const causes = <SourceFailureReason>[
@@ -605,7 +1023,7 @@ void main() {
       expect(after.snapshot.id, before.snapshot.id);
       expect(after.revision, before.revision);
       expect(after.userState.note, 'kept personal note');
-      expect(after.metadata.value(LibraryField.authors), isEmpty);
+      expect(after.metadata.value(LibraryField.authors, FixtureSources.locale), isEmpty);
       expect(await f.count('library_entries'), 1);
       expect(await f.count('library_snapshots'), 1);
       final dirty = await f.database
@@ -651,13 +1069,16 @@ void main() {
       initial.snapshot.details.preview.cover!.thumbnailUrl.toString(),
       'https://example.com/thumb',
     );
-    expect(initial.metadata.value(LibraryField.cover), isA<SourceLibraryCover>());
+    expect(
+      initial.metadata.value(LibraryField.cover, FixtureSources.locale),
+      isA<SourceLibraryCover>(),
+    );
     await expectLater(
-      f.library.edits.metadata(
-        id,
-        LibraryField.cover,
-        LibraryOverride.replace(initial.metadata.value(LibraryField.cover)!),
-      ),
+      f.library.edits.metadataPatch(id, {
+        LibraryField.cover: LibraryOverride.replace(
+          initial.metadata.value(LibraryField.cover, FixtureSources.locale)!,
+        ),
+      }),
       throwsA(failure),
     );
     expect(initial.snapshot.details.views, 500);
@@ -714,15 +1135,15 @@ void main() {
   test('all thirteen typed overrides inherit replace clear and latest reset', () async {
     final id = await f.add();
     final replacements = <LibraryField<Object>, Object>{
-      LibraryField.title: FixtureSources.text('Personal title'),
+      LibraryField.title: 'Personal title',
       LibraryField.alternativeTitles: ['Personal alias', '私の別名', 'Личное имя'],
-      LibraryField.description: FixtureSources.text('Personal description'),
+      LibraryField.description: 'Personal description',
       LibraryField.cover: UrlLibraryCover(Uri.parse('https://custom.example/cover')),
       LibraryField.authors: <String>[],
-      LibraryField.genres: <LocalizedText>[],
-      LibraryField.categories: [FixtureSources.text('Personal category')],
-      LibraryField.type: FixtureSources.text('Novel'),
-      LibraryField.publicationStatus: FixtureSources.text('Finished'),
+      LibraryField.genres: <String>[],
+      LibraryField.categories: ['Personal category'],
+      LibraryField.type: 'Novel',
+      LibraryField.publicationStatus: 'Finished',
       LibraryField.publicationStart: DateTime.utc(2010),
       LibraryField.publicationEnd: DateTime.utc(2011),
       LibraryField.chapterCount: 123,
@@ -730,12 +1151,19 @@ void main() {
     };
     for (final field in LibraryField.values) {
       expect((await f.library.get(id))!.metadata.override(field).isInherited, isTrue);
-      await f.library.edits.metadata(id, field, LibraryOverride.replace(replacements[field]!));
+      await f.library.edits.metadataPatch(id, {
+        field: LibraryOverride.replace(replacements[field]!),
+      });
       final metadata = (await f.library.get(id))!.metadata;
-      expect(_metadataValue(metadata.value(field)), _metadataValue(replacements[field]));
+      expect(
+        _metadataValue(metadata.value(field, FixtureSources.locale)),
+        _metadataValue(replacements[field]),
+      );
       if (field == LibraryField.alternativeTitles) {
         expect(
-          () => metadata.value(LibraryField.alternativeTitles)!.add('mutation'),
+          () => metadata
+              .value(LibraryField.alternativeTitles, FixtureSources.locale)!
+              .add('mutation'),
           throwsUnsupportedError,
         );
       }
@@ -747,48 +1175,43 @@ void main() {
     expect(refreshed.snapshot.id, isNot(original.id));
     expect(refreshed.snapshot.details.preview.title.resolve(FixtureSources.locale), 'Newest title');
     expect(
-      refreshed.metadata.value(LibraryField.title)!.resolve(FixtureSources.locale),
+      refreshed.metadata.value(LibraryField.title, FixtureSources.locale),
       'Personal title',
     );
     for (final field in LibraryField.values.where((field) => field.canClear)) {
-      await f.library.edits.metadata(id, field, const LibraryOverride<Object>.clear());
+      await f.library.edits.metadataPatch(id, {field: const LibraryOverride<Object>.clear()});
       final metadata = (await f.library.get(id))!.metadata;
       expect(metadata.override(field).isInherited, isFalse);
-      expect(metadata.value(field), isNull);
+      expect(metadata.value(field, FixtureSources.locale), isNull);
     }
     await expectLater(
-      f.library.edits.metadata(
-        id,
-        LibraryField.title,
-        const LibraryOverride<LocalizedText>.clear(),
-      ),
+      f.library.edits.metadataPatch(id, {
+        LibraryField.title: const LibraryOverride<String>.clear(),
+      }),
       throwsA(failure),
     );
-    await f.library.edits.metadata(
-      id,
-      LibraryField.title,
-      const LibraryOverride<LocalizedText>.inherit(),
-    );
-    await f.library.edits.metadata(
-      id,
-      LibraryField.alternativeTitles,
-      const LibraryOverride<List<String>>.inherit(),
-    );
+    await f.library.edits.metadataPatch(id, {
+      LibraryField.title: const LibraryOverride<String>.inherit(),
+      LibraryField.alternativeTitles: const LibraryOverride<List<String>>.inherit(),
+    });
     final reset = (await f.library.get(id))!;
     expect(
-      reset.metadata.value(LibraryField.title)!.resolve(FixtureSources.locale),
+      reset.metadata.value(LibraryField.title, FixtureSources.locale),
       'Newest title',
     );
     expect(reset.metadata.override(LibraryField.description).isInherited, isFalse);
-    expect(reset.metadata.value(LibraryField.description), isNull);
+    expect(reset.metadata.value(LibraryField.description, FixtureSources.locale), isNull);
     expect(reset.snapshot.details.description, isNotNull);
     expect(
-      reset.metadata.value(LibraryField.alternativeTitles),
+      reset.metadata.value(LibraryField.alternativeTitles, FixtureSources.locale),
       ['Newest alternative', '星の別名', 'Другое имя'],
     );
     await f.close();
     await f.reopen();
-    expect((await f.library.get(id))!.metadata.value(LibraryField.authors), isNull);
+    expect(
+      (await f.library.get(id))!.metadata.value(LibraryField.authors, FixtureSources.locale),
+      isNull,
+    );
   });
 
   test('bookmarks persist presentation, builtin protection and atomic reassignment', () async {
@@ -950,14 +1373,17 @@ void main() {
       await f.library.edits.rating(id, 4);
       for (final field in LibraryField.values) {
         if (field == LibraryField.cover) {
-          await f.library.edits.metadata(
-            id,
-            LibraryField.cover,
-            LibraryOverride.replace(UrlLibraryCover(Uri.parse('https://personal/cover'))),
-          );
+          await f.library.edits.metadataPatch(id, {
+            LibraryField.cover: LibraryOverride.replace(
+              UrlLibraryCover(Uri.parse('https://personal/cover')),
+            ),
+          });
         } else {
-          final value = field.sourceValue((await f.library.get(id))!.snapshot.details)!;
-          await f.library.edits.metadata(id, field, LibraryOverride.replace(value));
+          final value = field.sourceValue(
+            (await f.library.get(id))!.snapshot.details,
+            FixtureSources.locale,
+          )!;
+          await f.library.edits.metadataPatch(id, {field: LibraryOverride.replace(value)});
         }
       }
       final before = (await f.library.get(id))!;
@@ -988,8 +1414,8 @@ void main() {
       expect(after.userState.rating, 4);
       for (final field in LibraryField.values) {
         expect(
-          _metadataValue(after.metadata.value(field)),
-          _metadataValue(before.metadata.value(field)),
+          _metadataValue(after.metadata.value(field, FixtureSources.locale)),
+          _metadataValue(before.metadata.value(field, FixtureSources.locale)),
         );
       }
       expect(await f.count('library_snapshots'), 1);
@@ -1110,18 +1536,20 @@ void main() {
     expect((await f.library.get(id))!.snapshot.id, initial.snapshot.id);
     expect(await f.count('library_snapshots'), 1);
     final input = File('assets/images/404_placeholder.png');
-    final oldAsset = await f.library.assets.importCover(id, input);
+    final oldAsset = await f.publishCover(id, input);
     final assetBarrier = Barrier();
     final assetCancellation = PluginCancellationController();
     f.trace.holdOn = SqlBoundary.publishAsset;
     f.trace.statementBarrier = assetBarrier;
-    final imported = f.library.assets.importCover(id, input, cancellation: assetCancellation.token);
+    final imported = f.publishCover(id, input, cancellation: assetCancellation.token);
     await assetBarrier.reached.future;
     assetCancellation.cancel();
     assetBarrier.release.complete();
     await expectLater(imported, throwsA(failure));
     expect(
-      ((await f.library.get(id))!.metadata.value(LibraryField.cover)! as AssetLibraryCover).assetId,
+      ((await f.library.get(id))!.metadata.value(LibraryField.cover, FixtureSources.locale)!
+              as AssetLibraryCover)
+          .assetId,
       oldAsset,
     );
     expect(await f.count('library_assets'), 1);
@@ -1142,16 +1570,16 @@ void main() {
       final id = await f.add();
       final input = await File('assets/images/404_placeholder.png')
           .copy('${f.directory.path}/picked');
-      final originalBytes = await input.readAsBytes();
-      final first = await f.library.assets.importCover(id, input);
-      final firstFile = await f.library.assets.resolve(first);
+      final first = await f.publishCover(id, input);
+      final firstFile = (await f.library.assets.resolve(first)).file;
+      final normalizedBytes = await firstFile.readAsBytes();
       await input.delete();
-      expect(await firstFile.readAsBytes(), originalBytes);
+      expect(String.fromCharCodes(normalizedBytes.sublist(8, 12)), 'WEBP');
       final secondInput = await File('assets/images/404_placeholder.png')
           .copy('${f.directory.path}/picked-again');
-      final second = await f.library.assets.importCover(id, secondInput);
+      final second = await f.publishCover(id, secondInput);
       expect(second, isNot(first));
-      expect(await firstFile.readAsBytes(), originalBytes);
+      expect(await firstFile.readAsBytes(), normalizedBytes);
       await f.database.customStatement(
         'INSERT INTO library_asset_retentions(owner,asset_id) VALUES(?,?)',
         ['pending-sync', first],
@@ -1164,29 +1592,30 @@ void main() {
       await f.library.assets.collect();
       expect(firstFile.existsSync(), isFalse);
       f.trace.failOn = SqlBoundary.publishAsset;
-      await expectLater(f.library.assets.importCover(id, secondInput), throwsStateError);
+      await expectLater(f.publishCover(id, secondInput), throwsStateError);
       expect(
-        ((await f.library.get(id))!.metadata.value(LibraryField.cover)! as AssetLibraryCover)
+        ((await f.library.get(id))!.metadata.value(LibraryField.cover, FixtureSources.locale)!
+                as AssetLibraryCover)
             .assetId,
         second,
       );
       expect(await f.count('library_asset_operations'), 0);
       final invalid = File('${f.directory.path}/invalid');
       await invalid.writeAsString('not an image');
-      await expectLater(f.library.assets.importCover(id, invalid), throwsA(failure));
+      await expectLater(f.publishCover(id, invalid), throwsA(failure));
       final oversized = File('${f.directory.path}/large');
       final handle = await oversized.open(mode: FileMode.write);
       await handle.truncate(LibraryAssets.maxBytes + 1);
       await handle.close();
-      await expectLater(f.library.assets.importCover(id, oversized), throwsA(failure));
+      await expectLater(f.publishCover(id, oversized), throwsA(failure));
       final malformed = File('${f.directory.path}/malformed.png');
       await malformed.writeAsBytes(const [137, 80, 78, 71, 13, 10, 26, 10]);
       await expectLater(
-        f.library.assets.importCover(id, malformed),
+        f.publishCover(id, malformed),
         throwsA(isA<LibraryImageInvalid>()),
       );
       await expectLater(
-        f.library.assets.importCover(id, File('${f.directory.path}/missing-input')),
+        f.publishCover(id, File('${f.directory.path}/missing-input')),
         throwsA(
           isA<LibraryStorageFailure>().having(
             (error) => error.cause,
@@ -1197,7 +1626,8 @@ void main() {
       );
       expect(await f.count('library_asset_operations'), 0);
       expect(
-        ((await f.library.get(id))!.metadata.value(LibraryField.cover)! as AssetLibraryCover)
+        ((await f.library.get(id))!.metadata.value(LibraryField.cover, FixtureSources.locale)!
+                as AssetLibraryCover)
             .assetId,
         second,
       );
@@ -1212,22 +1642,21 @@ void main() {
       await f.reopen();
       expect(orphan.existsSync(), isFalse);
       expect(await f.count('library_asset_operations'), 0);
-      expect((await f.library.assets.resolve(second)).existsSync(), isTrue);
+      expect((await f.library.assets.resolve(second)).file.existsSync(), isTrue);
       await f.library.transfer(id, const LibraryKey('b', 'moved'));
       expect(
-        ((await f.library.get(id))!.metadata.value(LibraryField.cover)! as AssetLibraryCover)
+        ((await f.library.get(id))!.metadata.value(LibraryField.cover, FixtureSources.locale)!
+                as AssetLibraryCover)
             .assetId,
         second,
       );
-      await f.library.edits.metadata(
-        id,
-        LibraryField.cover,
-        const LibraryOverride<LibraryCover>.inherit(),
-      );
+      await f.library.edits.metadataPatch(id, {
+        LibraryField.cover: const LibraryOverride<LibraryCover>.inherit(),
+      });
       await f.library.assets.collect();
       expect(await f.count('library_assets'), 0);
       expect(
-        (await f.library.get(id))!.metadata.value(LibraryField.cover),
+        (await f.library.get(id))!.metadata.value(LibraryField.cover, FixtureSources.locale),
         isA<SourceLibraryCover>(),
       );
     },
@@ -1281,7 +1710,7 @@ void main() {
   test('asset validation precedes ready publication and GC cannot overtake an import', () async {
     final id = await f.add();
     final input = File('assets/images/404_placeholder.png');
-    final previous = await f.library.assets.importCover(id, input);
+    final previous = await f.publishCover(id, input);
     final recorder = ui.PictureRecorder();
     ui.Canvas(recorder);
     final picture = recorder.endRecording();
@@ -1292,7 +1721,7 @@ void main() {
     final tooWide = File('${f.directory.path}/wide.png');
     await tooWide.writeAsBytes(png.buffer.asUint8List());
     await expectLater(
-      f.library.assets.importCover(id, tooWide),
+      f.publishCover(id, tooWide),
       throwsA(
         isA<LibraryImageDimensionsInvalid>().having(
           (error) => error.width,
@@ -1306,20 +1735,22 @@ void main() {
     final preparing = Barrier();
     f.trace.holdOn = SqlBoundary.beginAsset;
     f.trace.statementBarrier = preparing;
-    final precommit = f.library.assets.importCover(id, input, cancellation: cancelled.token);
+    final precommit = f.publishCover(id, input, cancellation: cancelled.token);
     await preparing.reached.future;
     cancelled.cancel();
     preparing.release.complete();
     await expectLater(precommit, throwsA(failure));
     expect(await f.count('library_asset_operations'), 0);
     expect(
-      ((await f.library.get(id))!.metadata.value(LibraryField.cover)! as AssetLibraryCover).assetId,
+      ((await f.library.get(id))!.metadata.value(LibraryField.cover, FixtureSources.locale)!
+              as AssetLibraryCover)
+          .assetId,
       previous,
     );
     final publishing = Barrier();
     f.trace.commitBarrier = publishing;
     final duringCommit = PluginCancellationController();
-    final committed = f.library.assets.importCover(id, input, cancellation: duringCommit.token);
+    final committed = f.publishCover(id, input, cancellation: duringCommit.token);
     await publishing.reached.future;
     var collected = false;
     final collection = f.library.assets.collect().then((_) {
@@ -1330,10 +1761,12 @@ void main() {
     publishing.release.complete();
     final replacement = await committed;
     await collection;
-    expect((await f.library.assets.resolve(replacement)).existsSync(), isTrue);
+    expect((await f.library.assets.resolve(replacement)).file.existsSync(), isTrue);
     expect(await f.count('library_assets'), 1);
     expect(
-      ((await f.library.get(id))!.metadata.value(LibraryField.cover)! as AssetLibraryCover).assetId,
+      ((await f.library.get(id))!.metadata.value(LibraryField.cover, FixtureSources.locale)!
+              as AssetLibraryCover)
+          .assetId,
       replacement,
     );
   });
@@ -1360,7 +1793,7 @@ void main() {
     () async {
       final id = await f.add();
       final input = File('assets/images/404_placeholder.png');
-      final oldAsset = await f.library.assets.importCover(id, input);
+      final oldAsset = await f.publishCover(id, input);
       final initial = (await f.library.get(id))!;
       final emissions = <LibraryEntry>[];
       final firstEmission = Completer<void>();
@@ -1373,20 +1806,22 @@ void main() {
         await firstEmission.future;
         f.trace.failOn = SqlBoundary.advanceRevision;
         await expectLater(
-          f.library.edits.metadata(
-            id,
-            LibraryField.title,
-            LibraryOverride.replace(FixtureSources.text('not committed')),
-          ),
+          f.library.edits.metadataPatch(id, {
+            LibraryField.title: const LibraryOverride.replace('not committed'),
+          }),
           throwsStateError,
         );
         var entry = (await f.library.get(id))!;
         expect(entry.metadata.override(LibraryField.title).isInherited, isTrue);
         expect(entry.revision, initial.revision);
         f.trace.failOn = SqlBoundary.advanceRevision;
-        await expectLater(f.library.assets.importCover(id, input), throwsStateError);
+        await expectLater(f.publishCover(id, input), throwsStateError);
         entry = (await f.library.get(id))!;
-        expect((entry.metadata.value(LibraryField.cover)! as AssetLibraryCover).assetId, oldAsset);
+        expect(
+          (entry.metadata.value(LibraryField.cover, FixtureSources.locale)! as AssetLibraryCover)
+              .assetId,
+          oldAsset,
+        );
         expect(entry.revision, initial.revision);
         expect(await f.count('library_assets'), 1);
         expect(await f.count('library_asset_operations'), 0);
@@ -1398,11 +1833,9 @@ void main() {
             )
             .getSingle();
         expect(unchangedDirty.read<int>('revision'), initial.revision);
-        await f.library.edits.metadata(
-          id,
-          LibraryField.title,
-          LibraryOverride.replace(FixtureSources.text('committed')),
-        );
+        await f.library.edits.metadataPatch(id, {
+          LibraryField.title: const LibraryOverride.replace('committed'),
+        });
         entry = (await f.library.get(id))!;
         expect(entry.revision, initial.revision + 1);
         final committedDirty = await f.database
@@ -1417,7 +1850,7 @@ void main() {
         expect(emissions.map((value) => value.revision), [initial.revision, initial.revision + 1]);
         expect(emissions.first.metadata.override(LibraryField.title).isInherited, isTrue);
         expect(
-          emissions.last.metadata.value(LibraryField.title)!.resolve(FixtureSources.locale),
+          emissions.last.metadata.value(LibraryField.title, FixtureSources.locale),
           'committed',
         );
       } finally {
@@ -1436,19 +1869,20 @@ void main() {
     expect(selection, isEmpty);
     expect(fields.length, 13);
     final id = await f.add();
-    await f.library.edits.metadata(
-      id,
-      LibraryField.alternativeTitles,
-      const LibraryOverride<List<String>>.replace([]),
-    );
+    await f.library.edits.metadataPatch(id, {
+      LibraryField.alternativeTitles: const LibraryOverride<List<String>>.replace([]),
+    });
     await f.library.refresh(id);
     await f.close();
     await f.reopen();
     final entry = (await f.library.get(id))!;
     expect(entry.snapshot.details.altNames, ['Source alternative', '星の別名', 'Другое имя']);
-    expect(entry.metadata.value(LibraryField.alternativeTitles), isEmpty);
+    expect(entry.metadata.value(LibraryField.alternativeTitles, FixtureSources.locale), isEmpty);
     expect(entry.metadata.override(LibraryField.alternativeTitles).isInherited, isFalse);
-    expect(entry.metadata.value(LibraryField.alternativeTitles)!.clear, throwsUnsupportedError);
+    expect(
+      entry.metadata.value(LibraryField.alternativeTitles, FixtureSources.locale)!.clear,
+      throwsUnsupportedError,
+    );
   });
 
   test(
@@ -1509,7 +1943,10 @@ void main() {
                 value: '[]',
               ),
             );
-        expect((await nextEntry()).metadata.value(LibraryField.authors), isEmpty);
+        expect(
+          (await nextEntry()).metadata.value(LibraryField.authors, FixtureSources.locale),
+          isEmpty,
+        );
         await (f.database.update(f.database.libraryEntriesTable)..where((row) => row.id.equals(id)))
             .write(LibraryEntriesTableCompanion(bookmarkId: Value(BuiltinBookmark.completed.id)));
         expect((await nextEntry()).userState.bookmarkId, BuiltinBookmark.completed.id);
@@ -1554,7 +1991,7 @@ void main() {
           coherent.snapshot.details.preview.title.resolve(FixtureSources.locale),
           'Atomic snapshot title',
         );
-        expect(coherent.metadata.value(LibraryField.authors), ['Author']);
+        expect(coherent.metadata.value(LibraryField.authors, FixtureSources.locale), ['Author']);
         expect(coherent.revision, initial.revision + 1);
       } finally {
         await iterator.cancel();
@@ -1668,8 +2105,8 @@ void main() {
   test('filesystem publication failure preserves the old cover and reclaims preparation', () async {
     final id = await f.add();
     final input = File('assets/images/404_placeholder.png');
-    final oldAsset = await f.library.assets.importCover(id, input);
-    final oldBytes = await (await f.library.assets.resolve(oldAsset)).readAsBytes();
+    final oldAsset = await f.publishCover(id, input);
+    final oldBytes = await (await f.library.assets.resolve(oldAsset)).file.readAsBytes();
     await f.library.dispose();
     f.library = await openLibrary(
       database: f.database,
@@ -1677,7 +2114,7 @@ void main() {
       files: _FailingPublishedFiles(f.assetDirectory),
     );
     await expectLater(
-      f.library.assets.importCover(id, input),
+      f.publishCover(id, input),
       throwsA(
         isA<LibraryStorageFailure>().having(
           (error) => error.cause,
@@ -1687,17 +2124,19 @@ void main() {
       ),
     );
     expect(
-      ((await f.library.get(id))!.metadata.value(LibraryField.cover)! as AssetLibraryCover).assetId,
+      ((await f.library.get(id))!.metadata.value(LibraryField.cover, FixtureSources.locale)!
+              as AssetLibraryCover)
+          .assetId,
       oldAsset,
     );
-    expect(await (await f.library.assets.resolve(oldAsset)).readAsBytes(), oldBytes);
+    expect(await (await f.library.assets.resolve(oldAsset)).file.readAsBytes(), oldBytes);
     expect(await f.count('library_assets'), 1);
     expect(await f.count('library_asset_operations'), 0);
     expect((await f.assetDirectory.list().toList()).length, 1);
-    final replacement = await f.library.assets.importCover(id, input);
+    final replacement = await f.publishCover(id, input);
     expect(replacement, isNot(oldAsset));
     await f.library.assets.collect();
     expect((await f.assetDirectory.list().toList()).length, 1);
-    expect((await f.library.assets.resolve(replacement)).existsSync(), isTrue);
+    expect((await f.library.assets.resolve(replacement)).file.existsSync(), isTrue);
   });
 }

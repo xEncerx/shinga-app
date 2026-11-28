@@ -1,7 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/features/library/domain/library_models.dart';
-import 'package:shinga/features/library/presentation/state/library_controller.dart';
+import 'package:shinga/features/library/presentation/browser/state/library_controller.dart';
 import 'package:shinga/i18n/i18n.dart';
 import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';

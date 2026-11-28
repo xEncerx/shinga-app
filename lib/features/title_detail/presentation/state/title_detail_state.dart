@@ -12,8 +12,21 @@ final class TitleDetailMetadata {
   bool get isSaved => _saved != null;
 
   /// Reads a typed effective field.
-  T? value<T>(LibraryField<T> field) =>
-      _saved == null ? field.sourceValue(sourceDetails) : _saved.value(field);
+  T? value<T>(LibraryField<T> field, LocaleTag locale) =>
+      _saved == null ? field.sourceValue(sourceDetails, locale) : _saved.value(field, locale);
+
+  /// A language-labelled title, without fallback to another source language.
+  String? titleForLanguage(LocaleTag locale) {
+    final edit = _saved?.override(LibraryField.title);
+    if (edit != null && !edit.isInherited) return edit.value;
+    final values = sourceDetails.preview.title.values;
+    final exact = values[locale];
+    if (exact != null) return exact;
+    for (final entry in values.entries) {
+      if (entry.key.language == locale.language) return entry.value;
+    }
+    return null;
+  }
 }
 
 /// Title metadata with optional committed saved user state.

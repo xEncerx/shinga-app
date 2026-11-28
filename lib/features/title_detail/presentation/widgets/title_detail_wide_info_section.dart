@@ -1,7 +1,5 @@
 import 'package:dotted_border/dotted_border.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:plugin_protocol/plugin_values.dart' show LocalizedText;
-import 'package:shinga/i18n/extensions/locale_extensions.dart';
 import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -20,10 +18,10 @@ class TitleDetailWideInfoSection extends StatelessWidget {
   });
 
   /// Localized publication type.
-  final LocalizedText? type;
+  final String? type;
 
   /// Localized publication status.
-  final LocalizedText? status;
+  final String? status;
 
   /// Available chapter count.
   final int? chapters;
@@ -69,7 +67,7 @@ class TitleDetailWideInfoSection extends StatelessWidget {
           children: [
             if (type != null)
               SaStatisticBox(
-                value: type!.resolveLocale(t),
+                value: type!,
                 description: t.titleDetail.type,
                 icon: const SaIconSource.huge(HugeIconsStrokeRounded.library),
                 showBorder: false,
@@ -78,7 +76,7 @@ class TitleDetailWideInfoSection extends StatelessWidget {
               ),
             if (status != null)
               SaStatisticBox(
-                value: status!.resolveLocale(t),
+                value: status!,
                 description: t.titleDetail.status,
                 icon: const SaIconSource.huge(HugeIconsStrokeRounded.status),
                 showBorder: false,

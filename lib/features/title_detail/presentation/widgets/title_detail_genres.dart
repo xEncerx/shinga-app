@@ -1,6 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:plugin_protocol/plugin_values.dart' show LocalizedText;
-import 'package:shinga/i18n/extensions/locale_extensions.dart';
 import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -10,7 +8,7 @@ class TitleDetailGenres extends StatelessWidget {
   const TitleDetailGenres({required this.genres, super.key});
 
   /// Localized genres supplied by the parent.
-  final List<LocalizedText> genres;
+  final List<String> genres;
 
   @override
   Widget build(BuildContext context) {
@@ -25,7 +23,7 @@ class TitleDetailGenres extends StatelessWidget {
         collapseButtonLabel: t.titleDetail.common.showLessChips,
         maxVisibleChips: 15,
         chips: [
-          for (final genre in genres) SaChip(label: genre.resolveLocale(t)),
+          for (final genre in genres) SaChip(label: genre),
         ],
       ),
     );

@@ -1,13 +1,16 @@
 import 'package:plugin_runtime/plugin_runtime.dart';
+import 'package:shinga/features/library/application/library_assets.dart';
 import 'package:shinga/features/library/domain/library_models.dart';
 
 /// Consumer mutations always publish one coherent aggregate revision.
 abstract interface class LibraryEdits {
-  /// Changes or resets one editable metadata field without replacing other intent.
-  Future<void> metadata<T>(
+  /// Publishes only the supplied metadata intents and optional prepared cover
+  /// in one aggregate revision. A failed save leaves preparation ownership
+  /// with the caller for retry or discard.
+  Future<void> metadataPatch(
     String id,
-    LibraryField<T> field,
-    LibraryOverride<T> edit, {
+    Map<LibraryField<Object>, LibraryOverride<Object>> patch, {
+    PreparedCover? cover,
     PluginCancellationToken? cancellation,
   });
 

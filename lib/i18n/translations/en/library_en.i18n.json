@@ -31,6 +31,46 @@
         "changeIcon": "Change icon",
         "resetName": "Use localized builtin name"
     },
+    "metadataEditor": {
+        "title": "Edit metadata",
+        "name": "Title",
+        "aliases": "Alternative titles",
+        "description": "Description",
+        "authors": "Authors",
+        "genres": "Genres",
+        "categories": "Categories",
+        "type": "Type",
+        "status": "Publication status",
+        "start": "Publication start (YYYY-MM-DD)",
+        "end": "Publication end (YYYY-MM-DD)",
+        "chapters": "Chapters",
+        "volumes": "Volumes",
+        "listHint": "One value per line",
+        "reset": "Use source value",
+        "editCover": "Edit",
+        "deleteCover": "Delete",
+        "invalid": "Check the title, dates, counts and URL.",
+        "failed": "Unable to save metadata. Your draft is still available.",
+        "missing": "This saved title is no longer available.",
+        "coverDialog": {
+            "title": "Edit",
+            "url": "Cover URL",
+            "chooseFile": "Choose image",
+            "apply": "Apply",
+            "invalid": "Check the title, dates, counts and URL."
+        },
+        "resetDialog": {
+            "title": "Use source value?",
+            "currentValue": "Current draft",
+            "sourceValue": "Latest source value",
+            "apply": "Apply"
+        },
+        "discardDialog": {
+            "title": "Discard changes?",
+            "description": "Your metadata changes have not been saved and will be lost.",
+            "confirm": "Discard"
+        }
+    },
     "errors": {
         "load": "Unable to load library",
         "saveBookmark": "Unable to save bookmark",
