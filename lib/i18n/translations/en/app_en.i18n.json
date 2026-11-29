@@ -1,3 +1,10 @@
 {
-    "name": "Shinga"
+    "name": "Shinga",
+    "startupError": {
+        "title": "Unable to start the application",
+        "description": "An error occurred while initializing the application.",
+        "step": "Last initialization step: $step",
+        "details": "Technical details",
+        "copy": "Copy diagnostics"
+    }
 }

@@ -4,16 +4,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shinga/app/app.dart';
 import 'package:shinga/core/core.dart';
 import 'package:shinga/i18n/translations.g.dart';
-import 'package:ui_kit/ui_kit.dart';
 
 void main() => runZonedGuarded<void>(
   () async {
-    // final progress = ValueNotifier<({int progress, String message})>(
-    //   (progress: 0, message: ''),
-    // );
+    String? initializationStep;
 
     $initializeApp(
-      // onProgress: (p, msg) => progress.value = (progress: p, message: msg),
+      onProgress: (_, message) => initializationStep = message,
       onSuccess: (deps) => runApp(
         DependenciesLifecycle(
           dependencies: deps,
@@ -32,23 +29,10 @@ void main() => runZonedGuarded<void>(
           ),
         );
         runApp(
-          TranslationProvider(
-            child: Builder(
-              builder: (context) {
-                final message = Translations.of(context).failures.unknown;
-                return MaterialApp(
-                  theme: AppTheme.lightTheme(),
-                  home: Scaffold(
-                    body: Center(
-                      child: SaStateMessage.error(
-                        title: message.title,
-                        description: message.description,
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
+          InitializationErrorApp(
+            error: error,
+            stackTrace: stackTrace,
+            step: initializationStep,
           ),
         );
       },
