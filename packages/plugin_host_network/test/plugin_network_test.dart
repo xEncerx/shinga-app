@@ -13,6 +13,35 @@ void main() {
   final previous = HttpOverrides.current;
   HttpOverrides.global = _FixtureHttpOverrides();
   tearDownAll(() => HttpOverrides.global = previous);
+  test('user base headers update a live session and reject duplicate names', () async {
+    final values = <String?>[];
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((request) async {
+      values.add(request.headers.value('x-base'));
+      await request.response.close();
+    });
+    final service = _fixtureService(server);
+    final session = _session(service);
+    try {
+      service.replaceUserHeaders([const MapEntry('X-Base', 'first')]);
+      await session.execute(_command(), null);
+      service.replaceUserHeaders([const MapEntry('x-base', 'second')]);
+      await session.execute(_command(), null);
+      await session.execute(_command(headers: {'X-Base': 'request'}), null);
+      expect(values, ['first', 'second', 'request']);
+      expect(
+        () => PluginNetworkService.validateUserHeaders([
+          const MapEntry('X-Base', 'one'),
+          const MapEntry('x-base', 'two'),
+        ]),
+        throwsA(isA<PluginNetworkException>()),
+      );
+    } finally {
+      await service.dispose();
+      await server.close(force: true);
+    }
+  });
+
   test('native TLS may settle after logical cancellation without hanging disposal', () async {
     expect(await runNativeTlsOwnershipScenario(), {
       'logical': 'http.cancelled',
@@ -380,6 +409,49 @@ void main() {
       'requests': 1,
     });
   });
+
+  test('existing session follows changed routing without replacing its identity', () async {
+    Future<HttpServer> server(String body) async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((request) async {
+        request.response.write(body);
+        await request.response.close();
+      });
+      return server;
+    }
+
+    final a = await server('a');
+    final b = await server('b');
+    final direct = await server('direct');
+    final previous = HttpOverrides.current;
+    final overrides = _MutableProxyOverrides(a.port);
+    HttpOverrides.global = overrides;
+    final service = PluginNetworkService(
+      resolver: (_) async => [InternetAddress('8.8.8.8')],
+      connector: (_, _) => Socket.startConnect(InternetAddress.loopbackIPv4, direct.port),
+    );
+    final session = _session(service);
+    Future<String> fetch() async {
+      final result = await session.execute(_command(), null);
+      if (result is! PluginHttpSuccess) throw StateError('Request failed');
+      return PluginHttpReply('fixture', 1, result).decode()['body']! as String;
+    }
+
+    try {
+      expect(await fetch(), 'a');
+      overrides.port = b.port;
+      expect(await fetch(), 'b');
+      overrides.port = null;
+      expect(await fetch(), 'direct');
+    } finally {
+      await service.dispose();
+      HttpOverrides.global = previous;
+      await a.close(force: true);
+      await b.close(force: true);
+      await direct.close(force: true);
+      await service.deferredCleanup;
+    }
+  });
 }
 
 PluginHttpCommand _command({
@@ -420,6 +492,15 @@ final class _ProxyOverrides extends HttpOverrides {
   @override
   HttpClient createHttpClient(SecurityContext? context) =>
       super.createHttpClient(context)..findProxy = (_) => 'PROXY 127.0.0.1:$port';
+}
+
+final class _MutableProxyOverrides extends HttpOverrides {
+  _MutableProxyOverrides(this.port);
+  int? port;
+  @override
+  HttpClient createHttpClient(SecurityContext? context) =>
+      super.createHttpClient(context)
+        ..findProxy = (_) => port == null ? 'DIRECT' : 'PROXY 127.0.0.1:$port';
 }
 
 /// Observes actual HTTP routed through a trusted host override without origin DNS.

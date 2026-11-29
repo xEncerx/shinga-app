@@ -34,6 +34,9 @@ void main() {
       await Future.wait([
         controller.changeThemeMode(AppThemeMode.dark),
         controller.changeLanguage(AppLanguage.ru),
+        repository.updateSettings(
+          (current) => current.copyWith(pluginHeaders: {'x-client': 'shinga'}),
+        ),
         controller.changeAdBlockerFilterSubscriptions([
           const AdBlockerFilterSubscription(url: 'https://example.org/first.txt'),
           const AdBlockerFilterSubscription(url: 'https://example.org/second.txt'),
@@ -41,6 +44,7 @@ void main() {
       ]);
       final settings = await repository.watchSettings().first;
       expect(settings.themeMode, AppThemeMode.dark);
+      expect(settings.pluginHeaders, {'x-client': 'shinga'});
       expect(settings.language, AppLanguage.ru);
       expect(settings.adBlockerFilterSubscriptions.map((item) => item.url), [
         'https://example.org/first.txt',

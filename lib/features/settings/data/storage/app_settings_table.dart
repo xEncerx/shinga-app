@@ -24,6 +24,9 @@ class AppSettingsTable extends Table {
   /// Whether request blocking is enabled in the reader.
   BoolColumn get isAdBlockerEnabled => boolean()();
 
+  /// JSON header object, or JSON null to use the built-in defaults.
+  TextColumn get pluginHeaders => text().withDefault(const Constant('null'))();
+
   @override
   String get tableName => 'app_settings';
 

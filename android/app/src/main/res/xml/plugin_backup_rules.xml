@@ -7,4 +7,7 @@
     <exclude domain="sharedpref" path="shinga_plugin_signing.xml" />
     <exclude domain="sharedpref" path="FlutterSecureKeyStorage:shinga_plugin_signing.xml" />
     <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:shinga_plugin_signing.xml" />
+    <exclude domain="sharedpref" path="shinga_network_proxy.xml" />
+    <exclude domain="sharedpref" path="FlutterSecureKeyStorage:shinga_network_proxy.xml" />
+    <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:shinga_network_proxy.xml" />
 </full-backup-content>

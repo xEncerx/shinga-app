@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:plugin_host_network/plugin_host_network.dart';
 import 'package:plugin_host_persistence/plugin_host_persistence.dart';
 import 'package:shinga/core/core.dart';
 import 'package:shinga/features/library/library.dart';
 import 'package:shinga/features/plugins/plugins.dart';
 import 'package:shinga/features/search/domain/search_history_repository.dart';
+import 'package:shinga/features/settings/domain/network_settings.dart';
 import 'package:shinga/features/settings/domain/repositories/app_settings_repository.dart';
 import 'package:talker/talker.dart';
 import 'package:webview_guardian/webview_guardian.dart';
@@ -38,6 +40,16 @@ abstract interface class Dependencies {
 
   /// App settings repository
   abstract final AppSettingsRepository appSettingsRepository;
+
+  /// Applied network routing settings.
+  abstract final NetworkSettings networkSettings;
+
+  /// Built-in plugin headers shown as the baseline in the settings editor.
+  abstract final Map<String, String> defaultPluginHeaders;
+
+  /// Validates and normalizes host-wide plugin header entries.
+  abstract final Map<String, String> Function(Iterable<MapEntry<String, String>>)
+  validatePluginHeaders;
 
   /// AdBlocker service
   abstract final AdblockService adBlocker;
@@ -82,6 +94,12 @@ final class $MutableDependencies implements Dependencies {
   @override
   late AppSettingsRepository appSettingsRepository;
   @override
+  late NetworkSettings networkSettings;
+  @override
+  Map<String, String> get defaultPluginHeaders => PluginNetworkService.defaultHeaders;
+  @override
+  late Map<String, String> Function(Iterable<MapEntry<String, String>>) validatePluginHeaders;
+  @override
   late AdblockService adBlocker;
   @override
   late StreamWebViewObserver webViewObserver;
@@ -101,6 +119,8 @@ final class $MutableDependencies implements Dependencies {
     pluginAuthoring: pluginAuthoring,
     pluginSigningIdentity: pluginSigningIdentity,
     appSettingsRepository: appSettingsRepository,
+    networkSettings: networkSettings,
+    validatePluginHeaders: validatePluginHeaders,
     adBlocker: adBlocker,
     webViewObserver: webViewObserver,
     appRouter: appRouter,
@@ -118,6 +138,8 @@ final class _$ImmutableDependencies implements Dependencies {
     required this.pluginAuthoring,
     required this.pluginSigningIdentity,
     required this.appSettingsRepository,
+    required this.networkSettings,
+    required this.validatePluginHeaders,
     required this.adBlocker,
     required this.webViewObserver,
     required this.appRouter,
@@ -142,6 +164,12 @@ final class _$ImmutableDependencies implements Dependencies {
   final PluginSigningIdentity pluginSigningIdentity;
   @override
   final AppSettingsRepository appSettingsRepository;
+  @override
+  final NetworkSettings networkSettings;
+  @override
+  Map<String, String> get defaultPluginHeaders => PluginNetworkService.defaultHeaders;
+  @override
+  final Map<String, String> Function(Iterable<MapEntry<String, String>>) validatePluginHeaders;
   @override
   final AdblockService adBlocker;
   @override

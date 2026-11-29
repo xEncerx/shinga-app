@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:shinga/core/core.dart';
 import 'package:shinga/core/storage/app_database.dart';
 import 'package:shinga/core/storage/storage_exception_guard.dart';
@@ -64,6 +66,7 @@ class AppSettingsRepositoryImpl implements AppSettingsRepository {
       colorScheme: _colorSchemes[settings.colorScheme]!,
       language: _languages[settings.language]!,
       isAdBlockerEnabled: settings.isAdBlockerEnabled,
+      pluginHeaders: jsonEncode(settings.pluginHeaders),
     ),
     filterSubscriptionUrls: settings.adBlockerFilterSubscriptions
         .map((subscription) => subscription.url)
@@ -83,6 +86,11 @@ extension on StoredAppSettings {
     colorScheme: _decode(_colorSchemes, settings.colorScheme, AppSettings.defaults.colorScheme),
     language: _decode(_languages, settings.language, AppSettings.defaults.language),
     isAdBlockerEnabled: settings.isAdBlockerEnabled,
+    pluginHeaders: switch (jsonDecode(settings.pluginHeaders)) {
+      null => null,
+      final Map<String, dynamic> headers => Map<String, String>.from(headers),
+      _ => throw const FormatException('Invalid plugin headers'),
+    },
     adBlockerFilterSubscriptions: filterSubscriptionUrls
         .map((url) => AdBlockerFilterSubscription(url: url))
         .toList(),

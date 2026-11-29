@@ -43,7 +43,7 @@ class ColorSchemeSelector extends StatelessWidget {
             button: true,
             child: InkWell(
               mouseCursor: SystemMouseCursors.click,
-              borderRadius: BorderRadius.circular(AppRadius.m),
+              borderRadius: BorderRadius.circular(20),
               onTap: () => context.read<AppSettingsCubit>().changeColorScheme(scheme),
               child: SizedBox(
                 width: 40,
@@ -52,7 +52,7 @@ class ColorSchemeSelector extends StatelessWidget {
                   duration: const Duration(milliseconds: 200),
                   padding: const EdgeInsets.all(AppSpacing.spaceUnit * 0.375),
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(AppRadius.m),
+                    shape: BoxShape.circle,
                     border: Border.all(
                       color: isSelected ? primaryColor : Colors.transparent,
                       width: isSelected ? 2 : 0,

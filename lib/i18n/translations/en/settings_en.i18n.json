@@ -12,6 +12,29 @@
             "system": "System"
         }
     },
+    "plugins": {
+        "title": "Plugins",
+        "headersTitle": "Default HTTP headers",
+        "name": "Header name",
+        "value": "Value",
+        "add": "Header",
+        "delete": "Delete header",
+        "save": "Save",
+        "invalid": "Invalid or duplicate header",
+        "failed": "Could not save headers"
+    },
+    "network": {
+        "title": "Network",
+        "proxyTitle": "Proxy",
+        "direct": "Direct",
+        "system": "System",
+        "custom": "Custom",
+        "url": "HTTP proxy URL",
+        "invalid": "Enter a valid HTTP proxy URL",
+        "test": "Check connection",
+        "apply": "Apply",
+        "saveFailure": "Could not apply settings. Previous network settings remain active."
+    },
     "appearance": {
         "title": "Appearance",
         "themeTitle": "Theme",

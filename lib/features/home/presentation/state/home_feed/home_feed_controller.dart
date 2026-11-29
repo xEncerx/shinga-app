@@ -176,8 +176,7 @@ final class HomeFeedCubit extends Cubit<HomeFeedState> {
           status: status,
           carousel: List.unmodifiable(retained),
           groups: Map.unmodifiable({
-            for (final entry in groups.entries)
-              entry.key: _selectGroup(entry.key, entry.value),
+            for (final entry in groups.entries) entry.key: _selectGroup(entry.key, entry.value),
           }),
           partialFailure: partial,
           notice: state.notice + (partial == null ? 0 : 1),

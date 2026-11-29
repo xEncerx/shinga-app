@@ -31,6 +31,9 @@ abstract class AppSettings with _$AppSettings {
     required bool isAdBlockerEnabled,
 
     required List<AdBlockerFilterSubscription> adBlockerFilterSubscriptions,
+
+    /// Complete host-wide plugin headers; null uses the built-in defaults.
+    Map<String, String>? pluginHeaders,
   }) = _AppSettings;
 
   /// Default application settings.

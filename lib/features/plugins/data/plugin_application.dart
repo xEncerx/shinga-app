@@ -68,7 +68,13 @@ final class PluginApplication {
       prepareStorage: persistence.prepareBinding,
       network: network,
     );
-    final app = PluginApplication._(persistence, host, signingIdentity, currentLocale, platform);
+    final app = PluginApplication._(
+      persistence,
+      host,
+      signingIdentity,
+      currentLocale,
+      platform,
+    );
     try {
       await persistence.registry.open();
       await app._manager._restore();

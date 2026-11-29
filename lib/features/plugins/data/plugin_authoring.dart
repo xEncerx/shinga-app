@@ -62,6 +62,7 @@ final class PluginAuthoring implements PluginAuthoringApi {
   final Map<String, PluginEditorSession> _editors = {};
   final Map<String, Future<PluginProject>> _openings = {};
   final HttpClient _http = HttpClient()..connectionTimeout = const Duration(seconds: 20);
+
   final Map<PluginCancellationController, Future<void>> _operations = {};
   final Set<Future<void>> _exports = {};
   bool _closed = false;

@@ -55,6 +55,28 @@ class SettingsMainPage extends StatelessWidget {
                 onTap: () => context.router.push(const SettingsAppearanceRoute()),
               ),
               SaListTile(
+                title: SaText(t.settings.plugins.title),
+                leading: const SaDecoratedIcon(
+                  icon: SaIconSource.huge(HugeIconsStrokeRounded.puzzle),
+                ),
+                trailing: const SaIcon(
+                  icon: SaIconSource.huge(HugeIconsStrokeRounded.arrowRight01),
+                ),
+                tileColor: Colors.transparent,
+                onTap: () => context.router.push(const SettingsPluginsRoute()),
+              ),
+              SaListTile(
+                title: SaText(t.settings.network.title),
+                leading: const SaDecoratedIcon(
+                  icon: SaIconSource.huge(HugeIconsStrokeRounded.internet),
+                ),
+                trailing: const SaIcon(
+                  icon: SaIconSource.huge(HugeIconsStrokeRounded.arrowRight01),
+                ),
+                tileColor: Colors.transparent,
+                onTap: () => context.router.push(const SettingsNetworkRoute()),
+              ),
+              SaListTile(
                 title: SaText(t.settings.reader.title),
                 leading: const SaDecoratedIcon(
                   icon: SaIconSource.huge(HugeIconsStrokeRounded.bookOpen02),

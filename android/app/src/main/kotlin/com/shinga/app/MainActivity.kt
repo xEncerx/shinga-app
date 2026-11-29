@@ -2,6 +2,12 @@ package com.shinga.app
 
 import android.app.Activity
 import android.content.Intent
+import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
+import android.os.Build
+import android.net.Proxy
+import android.net.ConnectivityManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -13,9 +19,42 @@ class MainActivity : FlutterActivity() {
     private var pending: MethodChannel.Result? = null
     private var pendingBytes: ByteArray? = null
     private var exportChannel: MethodChannel? = null
+    private var proxyChannel: MethodChannel? = null
+    private val proxyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Proxy.PROXY_CHANGE_ACTION) {
+                proxyChannel?.invokeMethod("changed", null)
+            }
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        proxyChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "shinga/system_proxy")
+        proxyChannel!!.setMethodCallHandler { call, result ->
+            if (call.method != "read") {
+                result.notImplemented()
+            } else {
+                try {
+                    val proxy = (getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).defaultProxy
+                    result.success(if (proxy == null) null else mapOf(
+                        "host" to proxy.host,
+                        "port" to proxy.port,
+                        "exclusions" to proxy.exclusionList.toList(),
+                        "pac" to proxy.pacFileUrl.toString()
+                    ))
+                } catch (error: Exception) {
+                    result.error("proxy_read_failed", "Could not read system proxy", null)
+                }
+            }
+        }
+        val proxyFilter = IntentFilter(Proxy.PROXY_CHANGE_ACTION)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(proxyReceiver, proxyFilter, Context.RECEIVER_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(proxyReceiver, proxyFilter)
+        }
         exportChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "shinga/plugin_log_export")
         exportChannel!!.setMethodCallHandler { call, result ->
                 if (call.method != "save") {
@@ -87,6 +126,9 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        unregisterReceiver(proxyReceiver)
+        proxyChannel?.setMethodCallHandler(null)
+        proxyChannel = null
         exportChannel?.setMethodCallHandler(null)
         exportChannel = null
         pending?.error("cancelled", "Flutter engine detached", null)

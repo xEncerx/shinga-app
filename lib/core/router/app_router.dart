@@ -30,6 +30,8 @@ class AppRouter extends RootStackRouter {
           children: [
             AutoRoute(page: SettingsMainRoute.page, initial: true),
             AutoRoute(page: SettingsAppearanceRoute.page),
+            AutoRoute(page: SettingsPluginsRoute.page),
+            AutoRoute(page: SettingsNetworkRoute.page),
             AutoRoute(page: SettingsReadingRoute.page),
             AutoRoute(page: SettingsCacheRoute.page),
             AutoRoute(page: SettingsAboutRoute.page),

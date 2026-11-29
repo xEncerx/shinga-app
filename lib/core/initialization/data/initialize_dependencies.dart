@@ -19,6 +19,7 @@ import 'package:shinga/features/search/data/search_history_repository_impl.dart'
 import 'package:shinga/features/settings/data/ad_blocker_observer.dart';
 import 'package:shinga/features/settings/data/ad_blocker_service.dart';
 import 'package:shinga/features/settings/data/localization_service.dart';
+import 'package:shinga/features/settings/data/network_settings_service.dart';
 import 'package:shinga/features/settings/data/repositories/app_settings_repository_impl.dart';
 import 'package:shinga/i18n/translations.g.dart';
 import 'package:system_proxy_reader/system_proxy_reader.dart';
@@ -94,25 +95,17 @@ final Map<String, FutureOr<void> Function($MutableDependencies deps)> _initializ
   },
 
   'Setup system proxy': (deps) async {
-    if (!Platform.isWindows) return;
-
-    try {
-      final proxySettings = const WindowsProxyReader().read();
-      if (proxySettings.hasAutomaticProxy) {
-        deps.logger.warning('[Proxy] PAC/WPAD configuration is not supported yet');
-      }
-      if (!proxySettings.hasManualProxy) return;
-
-      final previousOverrides = HttpOverrides.current;
-      final overrides = ProxyHttpOverrides(proxySettings);
-      HttpOverrides.global = overrides;
-      deps.addDisposer(() {
+    final previousOverrides = HttpOverrides.current;
+    final overrides = ProxyHttpOverrides(const SystemProxySettings());
+    final settings = NetworkSettingsService(overrides);
+    await settings.initialize();
+    HttpOverrides.global = overrides;
+    deps
+      ..networkSettings = settings
+      ..addDisposer(() async {
+        await settings.dispose();
         if (identical(HttpOverrides.current, overrides)) HttpOverrides.global = previousOverrides;
       });
-      deps.logger.info('[Proxy] System proxy enabled: ${proxySettings.proxy}');
-    } on Object catch (error) {
-      deps.logger.error('[Proxy] Failed to read system proxy settings', error);
-    }
   },
 
   'Initialize storages': (deps) async {
@@ -147,7 +140,21 @@ final Map<String, FutureOr<void> Function($MutableDependencies deps)> _initializ
     );
     deps.addDisposer(pluginHost.dispose);
     final pluginNetwork = PluginNetworkService();
-    deps.addDisposer(pluginNetwork.dispose);
+    deps
+      ..validatePluginHeaders = PluginNetworkService.validateUserHeaders
+      ..addDisposer(pluginNetwork.dispose);
+    final initialSettings = await deps.appSettingsRepository.getSettings();
+    initialSettings.fold(
+      (failure) => throw failure,
+      (settings) => pluginNetwork.replaceUserHeaders(settings.pluginHeaders?.entries),
+    );
+    final headerSubscription = deps.appSettingsRepository.watchSettings().listen(
+      (settings) => pluginNetwork.replaceUserHeaders(settings.pluginHeaders?.entries),
+      onError: (Object error, StackTrace stack) => FlutterError.reportError(
+        FlutterErrorDetails(exception: error, stack: stack),
+      ),
+    );
+    deps.addDisposer(headerSubscription.cancel);
     final signingIdentity = PluginSigningIdentity();
     deps.addDisposer(signingIdentity.dispose);
     final plugins = await PluginApplication.open(

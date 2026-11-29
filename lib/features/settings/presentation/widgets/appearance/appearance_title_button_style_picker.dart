@@ -16,6 +16,7 @@ class AppearanceTitleButtonStylePicker extends StatelessWidget {
     return SaSectionCard(
       headerLabel: SaText(t.settings.appearance.titleButtonStyle.title),
       headerIcon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.gridView)),
+      contentPadding: const EdgeInsets.all(AppSpacing.l),
       child: BlocSelector<AppSettingsCubit, AppSettingsState, TitleButtonStyle>(
         selector: (state) => state.settings.titleButtonStyle,
         builder: (context, titleButtonStyle) {

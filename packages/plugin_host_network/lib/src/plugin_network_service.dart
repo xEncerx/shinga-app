@@ -19,16 +19,17 @@ typedef PluginCheckedConnector =
 
 const _workKey = #pluginNetworkWork;
 final _headerToken = RegExp(r"^[!#$%&'*+.^_`|~0-9a-z-]+$");
+const _defaultHeaders = <String, String>{
+  'user-agent': 'Shinga',
+  'accept': '*/*',
+  'accept-encoding': 'gzip',
+};
 
 /// Owns clients by installation identity, independently of persistence/backend HTTP.
 final class PluginNetworkService {
   /// Creates a transport honoring the trusted global HttpOverrides creation policy.
   PluginNetworkService({
-    Map<String, String> headers = const {
-      'user-agent': 'Shinga',
-      'accept': '*/*',
-      'accept-encoding': 'gzip',
-    },
+    Map<String, String> headers = _defaultHeaders,
     PluginNetworkResolver? resolver,
     PluginCheckedConnector? connector,
     this.idleTimeout = const Duration(minutes: 2),
@@ -38,7 +39,29 @@ final class PluginNetworkService {
     if (idleTimeout <= Duration.zero) throw ArgumentError.value(idleTimeout, 'idleTimeout');
   }
 
-  final Map<String, String> _headers;
+  /// Built-in host headers used until replaced by a user configuration.
+  static const Map<String, String> defaultHeaders = _defaultHeaders;
+
+  Map<String, String> _headers;
+
+  /// Validates editor entries without changing the active base headers.
+  static Map<String, String> validateUserHeaders(Iterable<MapEntry<String, String>> entries) {
+    final values = <String, String>{};
+    for (final entry in entries) {
+      final name = entry.key.toLowerCase();
+      if (values.containsKey(name)) {
+        throw const PluginNetworkException(PluginHttpErrorCode.invalidHeaders);
+      }
+      values[name] = entry.value;
+    }
+    return _globalHeaders(values);
+  }
+
+  /// Replaces all host-wide headers; null restores the built-in defaults.
+  void replaceUserHeaders(Iterable<MapEntry<String, String>>? entries) {
+    _headers = entries == null ? _defaultHeaders : validateUserHeaders(entries);
+  }
+
   final PluginNetworkResolver _resolver;
   final PluginCheckedConnector _connector;
 
@@ -137,7 +160,6 @@ final class PluginNetworkSession implements PluginHttpSession {
     ..autoUncompress = false
     ..userAgent = null
     ..authenticate = ((_, _, _) async => false)
-    ..authenticateProxy = ((_, _, _, _) async => false)
     ..connectionFactory = _connect;
 
   Future<ConnectionTask<Socket>> _connect(Uri uri, String? proxyHost, int? proxyPort) async {
