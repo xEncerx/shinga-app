@@ -15,37 +15,33 @@ class LoggerPage extends StatelessWidget {
     final loggerColors = context.loggerColors;
     final colorScheme = Theme.of(context).colorScheme;
 
-    // Talker still needs Flutter Material theme and localizations.
-    // ignore: deprecated_member_use
-    return MaterialUiCompatibilityBridge(
-      child: TalkerScreen(
-        talker: context.deps.logger,
-        theme: TalkerScreenTheme(
-          backgroundColor: colorScheme.surface,
-          textColor: colorScheme.onSurface,
-          cardColor: colorScheme.surface,
-          logColors: {
-            // Base logs section
-            TalkerKey.error: loggerColors.error,
-            TalkerKey.critical: loggerColors.critical,
-            TalkerKey.info: loggerColors.info,
-            TalkerKey.debug: loggerColors.debug,
-            TalkerKey.verbose: loggerColors.verbose,
-            TalkerKey.warning: loggerColors.warning,
-            TalkerKey.exception: loggerColors.exception,
-            // Http section
-            TalkerKey.httpError: loggerColors.httpError,
-            TalkerKey.httpRequest: loggerColors.httpRequest,
-            TalkerKey.httpResponse: loggerColors.httpResponse,
-            // Bloc section
-            TalkerKey.blocEvent: loggerColors.blocEvent,
-            TalkerKey.blocTransition: loggerColors.blocTransition,
-            TalkerKey.blocClose: loggerColors.blocClose,
-            TalkerKey.blocCreate: loggerColors.blocCreate,
-            // Flutter section
-            TalkerKey.route: loggerColors.route,
-          },
-        ),
+    return TalkerScreen(
+      talker: context.deps.logger,
+      theme: TalkerScreenTheme(
+        backgroundColor: colorScheme.surface,
+        textColor: colorScheme.onSurface,
+        cardColor: colorScheme.surface,
+        logColors: {
+          // Base logs section
+          TalkerKey.error: loggerColors.error,
+          TalkerKey.critical: loggerColors.critical,
+          TalkerKey.info: loggerColors.info,
+          TalkerKey.debug: loggerColors.debug,
+          TalkerKey.verbose: loggerColors.verbose,
+          TalkerKey.warning: loggerColors.warning,
+          TalkerKey.exception: loggerColors.exception,
+          // Http section
+          TalkerKey.httpError: loggerColors.httpError,
+          TalkerKey.httpRequest: loggerColors.httpRequest,
+          TalkerKey.httpResponse: loggerColors.httpResponse,
+          // Bloc section
+          TalkerKey.blocEvent: loggerColors.blocEvent,
+          TalkerKey.blocTransition: loggerColors.blocTransition,
+          TalkerKey.blocClose: loggerColors.blocClose,
+          TalkerKey.blocCreate: loggerColors.blocCreate,
+          // Flutter section
+          TalkerKey.route: loggerColors.route,
+        },
       ),
     );
   }

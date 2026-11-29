@@ -11,10 +11,10 @@ workspace:
 
 dependencies:
   auto_route: ^11.2.0
-  bloc_concurrency: ^0.3.0
+  bloc_concurrency: ^0.3.1
   device_info_plus: ^13.3.0
   dio: ^5.11.1
-  dio_cache_interceptor: ^4.0.7
+  dio_cache_interceptor: ^4.1.0
   dotted_border: ^3.1.0
   drift: ^2.35.4
   drift_flutter: ^0.3.1
@@ -24,7 +24,7 @@ dependencies:
   flutter:
     sdk: flutter
 
-  flutter_bloc: ^9.1.1
+  flutter_bloc: ^9.1.2
   flutter_localizations:
     sdk: flutter
 
@@ -32,7 +32,7 @@ dependencies:
   freezed_annotation: ^3.1.0
   image: 4.13.1
   json_annotation: ^4.12.0
-  material_ui: ^1.11.0
+  material_ui: ^1.11.1
   meta: ^1.19.0
   package_info_plus: ^10.2.2
   path_provider: ^2.1.6
@@ -50,24 +50,24 @@ dependencies:
     path: packages/shinga_plugin_sdk
   slang: ^4.19.2
   slang_flutter: ^4.19.0
-  sqlite3: ^3.9.1
+  sqlite3: ^3.9.2
   stream_transform: ^2.1.2
   system_proxy_reader:
     path: packages/system_proxy_reader
-  talker: ^5.2.0
-  talker_bloc_logger: ^5.2.0
-  talker_dio_logger: ^5.2.0
-  talker_flutter: ^5.2.0
+  talker: ^5.3.0
+  talker_bloc_logger: ^5.3.0
+  talker_dio_logger: ^5.3.0
+  talker_flutter: ^5.3.0
   ui_kit:
     path: packages/ui_kit
   url_launcher: ^6.3.3
   webview_guardian: ^0.3.0
-  window_manager: ^0.7.0
+  window_manager: ^0.7.1
 
 dev_dependencies:
-  archive: ^4.6.0
+  archive: ^4.7.1
   auto_route_generator: ^10.6.0
-  bloc_test: ^10.0.0
+  bloc_test: ^10.0.1
   build_runner: ^2.16.1
   drift_dev: ^2.35.3
   flutter_test:
