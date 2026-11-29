@@ -145,62 +145,64 @@ class _SearchBodyState extends State<_SearchBody> {
           ),
         ),
       ),
-      body: Center(
-        child: BlocConsumer<SearchCubit, SearchViewState>(
-          listenWhen: (previous, current) => previous.dataset != current.dataset,
-          listener: (context, state) {
-            if (_scroll.hasClients) _scroll.jumpTo(0);
-            _showUp.value = false;
-          },
-          builder: (context, state) {
-            if (state.replacing) return const Center(child: CircularProgressIndicator());
-            if (state.input == null) {
-              return SearchHistory(
-                entries: state.history,
-                onSelected: (query) {
-                  _query.text = query;
-                  _owner.observe(_owner.submit(query));
-                },
-                onDelete: (query) => _owner.observe(_owner.deleteHistory(query)),
-                onClear: () => _owner.observe(_owner.clearHistory()),
-              );
-            }
-            if (state.failure case final failure?) {
-              return SaStateMessage.error(
-                title: Translations.of(context).search.failed,
-                description: failure.toMessage(Translations.of(context)).description,
-                buttonText: Translations.of(context).common.retry,
-                onPressed: () => _owner.observe(_owner.execute()),
-              );
-            }
-            return widget.source == null
-                ? GlobalSearchResults(
-                    state: state,
-                    controller: _scroll,
-                    capture: _owner.capture,
-                    sourceName: (source) =>
-                        context.deps.pluginManager.installed
-                            .where((plugin) => plugin.reference == source)
-                            .firstOrNull
-                            ?.manifest
-                            .name ??
-                        source.pluginId,
-                    openSource: (source, query) => _owner.observe(() async {
-                      await _owner.capture();
-                      if (context.mounted) {
-                        await context.router.push(
-                          SearchRoute(source: source, initialQuery: query),
-                        );
-                      }
-                    }()),
-                  )
-                : LocalSearchResults(
-                    state: state,
-                    controller: _scroll,
-                    capture: _owner.capture,
-                    loadMore: _owner.loadMore,
-                  );
-          },
+      body: SafeArea(
+        child: Center(
+          child: BlocConsumer<SearchCubit, SearchViewState>(
+            listenWhen: (previous, current) => previous.dataset != current.dataset,
+            listener: (context, state) {
+              if (_scroll.hasClients) _scroll.jumpTo(0);
+              _showUp.value = false;
+            },
+            builder: (context, state) {
+              if (state.replacing) return const Center(child: CircularProgressIndicator());
+              if (state.input == null) {
+                return SearchHistory(
+                  entries: state.history,
+                  onSelected: (query) {
+                    _query.text = query;
+                    _owner.observe(_owner.submit(query));
+                  },
+                  onDelete: (query) => _owner.observe(_owner.deleteHistory(query)),
+                  onClear: () => _owner.observe(_owner.clearHistory()),
+                );
+              }
+              if (state.failure case final failure?) {
+                return SaStateMessage.error(
+                  title: Translations.of(context).search.failed,
+                  description: failure.toMessage(Translations.of(context)).description,
+                  buttonText: Translations.of(context).common.retry,
+                  onPressed: () => _owner.observe(_owner.execute()),
+                );
+              }
+              return widget.source == null
+                  ? GlobalSearchResults(
+                      state: state,
+                      controller: _scroll,
+                      capture: _owner.capture,
+                      sourceName: (source) =>
+                          context.deps.pluginManager.installed
+                              .where((plugin) => plugin.reference == source)
+                              .firstOrNull
+                              ?.manifest
+                              .name ??
+                          source.pluginId,
+                      openSource: (source, query) => _owner.observe(() async {
+                        await _owner.capture();
+                        if (context.mounted) {
+                          await context.router.push(
+                            SearchRoute(source: source, initialQuery: query),
+                          );
+                        }
+                      }()),
+                    )
+                  : LocalSearchResults(
+                      state: state,
+                      controller: _scroll,
+                      capture: _owner.capture,
+                      loadMore: _owner.loadMore,
+                    );
+            },
+          ),
         ),
       ),
     ),
