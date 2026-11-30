@@ -43,6 +43,8 @@ void main() {
         ],
         loading: false,
         selectedId: null,
+        entryId: null,
+        onRemove: (_) async {},
         onSelect: (_) => save.future,
       ),
     );

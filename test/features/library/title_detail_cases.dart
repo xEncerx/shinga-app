@@ -169,6 +169,43 @@ Future<void> _pumpReadingPage(
 }
 
 void _titleDetailTests(LibraryFixture Function() fixture) {
+  test(
+    'removing a saved title clears membership and personal data while retaining source',
+    () async {
+      final f = fixture();
+      const key = LibraryKey('source.a', 'title');
+      final id = await f.add();
+      await f.library.edits.note(id, 'Personal note');
+      await f.library.edits.rating(id, 7);
+      await f.library.edits.chapter(id, '12');
+      await f.library.edits.metadataPatch(id, {
+        LibraryField.title: const LibraryOverride.replace('Personal title'),
+      });
+      final controller = TitleDetailCubit(library: f.library, catalog: _DetailCatalog(f.sources));
+      try {
+        await controller.load(TitleDetailTarget.saved(id));
+        await expectLater(controller.remove('wrong-id'), throwsA(isA<LibraryEntryMissing>()));
+        expect((await f.library.get(id))!.userState.note, 'Personal note');
+        expect(controller.state.data?.entry?.id, id);
+
+        final removed = controller.stream.firstWhere((state) => state.data?.entry == null);
+        await controller.remove(id);
+        final state = await removed;
+        expect(await f.library.get(id), isNull);
+        expect(await f.library.refs([key]), isEmpty);
+        expect(await f.count('library_user_state'), 0);
+        expect(await f.count('library_overrides'), 0);
+        expect(
+          state.data!.metadata.value(LibraryField.title, FixtureSources.locale),
+          'Source title',
+        );
+        expect(state.displayedRating, isNull);
+      } finally {
+        await controller.close();
+      }
+    },
+  );
+
   testWidgets('resizing during URL lookup retains one reader navigation', (tester) async {
     final f = fixture();
     final id = (await tester.runAsync(f.add))!;

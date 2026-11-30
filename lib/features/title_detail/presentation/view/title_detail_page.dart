@@ -50,7 +50,9 @@ class _TitleDetailBody extends StatelessWidget {
           bookmarks: state.bookmarks,
           loading: state.bookmarksLoading,
           selectedId: state.data?.entry?.userState.bookmarkId,
+          entryId: state.data?.entry?.id,
           onSelect: owner.bookmark,
+          onRemove: owner.remove,
         ),
       );
     },

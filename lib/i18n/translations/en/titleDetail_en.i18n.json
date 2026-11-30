@@ -1,7 +1,13 @@
 {
     "editError": "Could not save. Your changes are still here; try again.",
     "bookmarkDialog": {
-        "title": "Change bookmark"
+        "title": "Change bookmark",
+        "remove": "Remove from library"
+    },
+    "removeDialog": {
+        "title": "Remove title from library?",
+        "description": "The title and all your saved data will be permanently deleted: reading progress, rating, note, and your changes.",
+        "error": "Could not remove the title. Please try again."
     },
     "checkpointDialog": {
         "title": "Edit reading checkpoint",

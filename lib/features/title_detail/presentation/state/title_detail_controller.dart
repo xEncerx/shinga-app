@@ -263,6 +263,9 @@ final class TitleDetailCubit extends Cubit<TitleDetailState> {
     }
   }
 
+  /// Permanently removes the currently observed membership and its personal data.
+  Future<void> remove(String id) async => await _library.remove(_requireId(id));
+
   /// Resolves the URL, or returns null when this request is no longer current.
   Future<String?> resolveReadUrl(String title) async {
     if (_closing || isClosed) return null;
