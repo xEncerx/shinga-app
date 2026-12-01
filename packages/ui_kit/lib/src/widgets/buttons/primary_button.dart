@@ -141,33 +141,37 @@ class SaPrimaryButton extends StatelessWidget {
           highlightColor: buttonStyle.fg.highlightColor(),
           hoverColor: buttonStyle.fg.hoverColor(),
           mouseCursor: _isEnabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
-          child: Container(
-            width: width,
-            height: height,
-            padding: _effectivePadding,
-            child: DefaultTextStyle(
-              style: AppTextStyle.buttonS.copyWith(color: buttonStyle.fg),
-              child: IconTheme(
-                data: IconThemeData(color: buttonStyle.fg),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Opacity(
-                      opacity: _isLoading ? 0 : 1,
-                      alwaysIncludeSemantics: true,
-                      child: child,
-                    ),
-                    if (_isLoading)
-                      ExcludeSemantics(
-                        child: SizedBox.square(
-                          dimension: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.5,
-                            valueColor: AlwaysStoppedAnimation<Color>(buttonStyle.fg),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minWidth: width ?? 0,
+              minHeight: height,
+            ),
+            child: Padding(
+              padding: _effectivePadding,
+              child: DefaultTextStyle(
+                style: AppTextStyle.buttonS.copyWith(color: buttonStyle.fg),
+                child: IconTheme(
+                  data: IconThemeData(color: buttonStyle.fg),
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Opacity(
+                        opacity: _isLoading ? 0 : 1,
+                        alwaysIncludeSemantics: true,
+                        child: child,
+                      ),
+                      if (_isLoading)
+                        ExcludeSemantics(
+                          child: SizedBox.square(
+                            dimension: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.5,
+                              valueColor: AlwaysStoppedAnimation<Color>(buttonStyle.fg),
+                            ),
                           ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
