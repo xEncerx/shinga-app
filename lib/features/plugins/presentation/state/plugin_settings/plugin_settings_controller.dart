@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:plugin_host_persistence/plugin_host_persistence.dart';
@@ -21,32 +22,80 @@ final class PluginSettingsCubit extends Cubit<PluginSettingsState> {
   /// Concrete installation being configured.
   final SourceReference reference;
 
-  /// Serializes a lifecycle action with settings operations.
-  Future<bool> runLifecycle(Future<void> Function() action) async {
-    if (state.isLoading) return false;
-    emit(PluginSettingsState(view: state.view, isLoading: true));
+  /// Enables or disables this concrete installation.
+  Future<void> setEnabled({required bool enabled}) async {
+    if (state.isLoading) return;
+    emit(PluginSettingsState(view: state.view, operation: const PluginSettings$Pending()));
     try {
-      await action();
-      return true;
-    } finally {
+      await _manager.setEnabled(reference, enabled: enabled);
       if (!isClosed) emit(PluginSettingsState(view: state.view));
+    } on Object catch (error, stack) {
+      _lifecycleFailure(error, stack);
+    }
+  }
+
+  /// Uninstalls this concrete installation.
+  Future<void> uninstall() async {
+    if (state.isLoading) return;
+    emit(PluginSettingsState(view: state.view, operation: const PluginSettings$Pending()));
+    try {
+      await _manager.uninstall(reference);
+      if (!isClosed) {
+        emit(PluginSettingsState(view: state.view, operation: const PluginSettings$Uninstalled()));
+      }
+    } on Object catch (error, stack) {
+      _lifecycleFailure(error, stack);
+    }
+  }
+
+  /// Acknowledges migration at the revision that was shown.
+  Future<bool> acknowledgeMigration(int revision) async {
+    if (state.isLoading) return false;
+    emit(PluginSettingsState(view: state.view, operation: const PluginSettings$Pending()));
+    try {
+      await _manager.acknowledgeSettingsMigration(reference, revision);
+      if (!isClosed) emit(PluginSettingsState(view: state.view));
+      return true;
+    } on Object catch (error, stack) {
+      _lifecycleFailure(error, stack);
+      return false;
+    }
+  }
+
+  void _lifecycleFailure(Object error, StackTrace stack) {
+    if (error is! AppFailure) {
+      addError(StateError('Plugin lifecycle failed (${error.runtimeType})'), stack);
+    }
+    if (!isClosed) {
+      emit(
+        PluginSettingsState(
+          view: state.view,
+          operation: PluginSettings$LifecycleFailure(
+            error is AppFailure ? error : const PluginOperationFailed(),
+          ),
+        ),
+      );
     }
   }
 
   /// Explicit reload discards stale draft only when selected by the user.
   Future<void> reload() async {
     if (state.isLoading) return;
-    emit(PluginSettingsState(view: state.view, isLoading: true));
+    emit(PluginSettingsState(view: state.view, operation: const PluginSettings$Pending()));
     try {
       final view = await _manager.readSettings(reference);
       if (!isClosed) emit(PluginSettingsState(view: view));
     } on Object catch (error, stack) {
-      if (error is! AppFailure) addError(error, stack);
+      if (error is! AppFailure) {
+        addError(StateError('Plugin settings read failed (${error.runtimeType})'), stack);
+      }
       if (!isClosed) {
         emit(
           PluginSettingsState(
             view: state.view,
-            failure: error is AppFailure ? error : const PluginOperationFailed(),
+            operation: PluginSettings$Failure(
+              error is AppFailure ? error : const PluginOperationFailed(),
+            ),
           ),
         );
       }
@@ -57,18 +106,24 @@ final class PluginSettingsCubit extends Cubit<PluginSettingsState> {
   Future<void> save(List<PluginSettingChange> changes) async {
     final view = state.view;
     if (state.isLoading || view == null) return;
-    emit(PluginSettingsState(view: view, isLoading: true));
+    emit(PluginSettingsState(view: view, operation: const PluginSettings$Pending()));
     try {
       final updated = await _manager.patchSettings(
         reference,
         expectedRevision: view.revision,
         changes: changes,
       );
-      if (!isClosed) emit(PluginSettingsState(view: updated, saved: true));
+      if (!isClosed) {
+        emit(PluginSettingsState(view: updated, operation: const PluginSettings$Saved()));
+      }
     } on Object catch (error, stack) {
-      if (error is! AppFailure) addError(error, stack);
+      if (error is! AppFailure) {
+        addError(StateError('Plugin settings save failed (${error.runtimeType})'), stack);
+      }
       final problem = error is AppFailure ? error : const PluginOperationFailed();
-      if (!isClosed) emit(PluginSettingsState(view: view, failure: problem));
+      if (!isClosed) {
+        emit(PluginSettingsState(view: view, operation: PluginSettings$Failure(problem)));
+      }
     }
   }
 }

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:equatable/equatable.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:plugin_protocol/plugin_values.dart' show LocaleTag;
 import 'package:shinga/features/library/application/application.dart';
@@ -109,7 +110,7 @@ final class MetadataEditorCubit extends Cubit<MetadataEditorState> {
   /// Accepts cover ownership, releasing any previous preparation.
   Future<void> setCover({PreparedCover? prepared, LibraryOverride<LibraryCover>? edit}) async {
     if (state.saving || _closing) {
-      if (prepared != null) await _library.assets.discardCover(prepared);
+      if (prepared != null) await _discardCover(prepared);
       return;
     }
     final previous = state.cover;
@@ -126,7 +127,15 @@ final class MetadataEditorCubit extends Cubit<MetadataEditorState> {
       ),
     );
     if (previous != null && !identical(previous, prepared)) {
-      await _library.assets.discardCover(previous);
+      await _discardCover(previous);
+    }
+  }
+
+  Future<void> _discardCover(PreparedCover cover) async {
+    try {
+      await _library.assets.discardCover(cover);
+    } on Object catch (error, stack) {
+      FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stack));
     }
   }
 

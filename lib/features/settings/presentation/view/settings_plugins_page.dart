@@ -1,8 +1,9 @@
+import 'dart:async';
+
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/core/core.dart';
-import 'package:shinga/features/settings/presentation/widgets/settings_content.dart';
 import 'package:shinga/features/settings/settings.dart';
 import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
@@ -47,126 +48,109 @@ class _HeaderDraft {
 
 class _SettingsPluginsPageState extends State<_SettingsPluginsEditor> {
   late final List<_HeaderDraft> _headers;
-  bool _saving = false;
-  bool _invalid = false;
-  bool _failed = false;
+  late final PluginHeadersCubit _owner;
 
   @override
   void initState() {
     super.initState();
+    _owner = PluginHeadersCubit(
+      context.deps.appSettingsRepository,
+      context.deps.validatePluginHeaders,
+    );
     final stored = context.read<AppSettingsCubit>().state.settings.pluginHeaders;
     _headers = (stored ?? context.deps.defaultPluginHeaders).entries
         .map((entry) => _HeaderDraft(entry.key, entry.value))
         .toList();
   }
 
-  Future<void> _save() async {
-    Map<String, String> headers;
-    try {
-      headers = context.deps.validatePluginHeaders(
-        _headers.map((header) => MapEntry(header.name, header.value)),
-      );
-    } on Object {
-      setState(() => _invalid = true);
-      return;
-    }
-    setState(() {
-      _saving = true;
-      _invalid = false;
-      _failed = false;
-    });
-    final result = await context.deps.appSettingsRepository.updateSettings(
-      (current) => current.copyWith(pluginHeaders: headers),
-    );
-    if (!mounted) return;
-    result.foldVoid(
-      (_) => setState(() {
-        _failed = true;
-        _saving = false;
-      }),
-      () => setState(() => _saving = false),
-    );
+  @override
+  void dispose() {
+    unawaited(_owner.close());
+    super.dispose();
   }
 
+  void _save() => unawaited(
+    _owner.save(
+      _headers.map((header) => MapEntry(header.name, header.value)),
+    ),
+  );
+
   @override
-  Widget build(BuildContext context) {
-    final t = Translations.of(context).settings;
-    return Scaffold(
-      appBar: AppBar(
-        title: SaText('${t.sectionName} | ${t.plugins.title}'),
-        leading: const SaBackButton(),
-      ),
-      body: SafeArea(
-        child: SettingsContent(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: AppSpacing.l,
-            children: [
-              SaSectionCard(
-                headerLabel: SaText(t.plugins.headersTitle),
-                headerIcon: const SaIcon(
-                  icon: SaIconSource.huge(HugeIconsStrokeRounded.puzzle),
+  Widget build(BuildContext context) => BlocBuilder<PluginHeadersCubit, PluginHeadersState>(
+    bloc: _owner,
+    builder: (context, state) {
+      final saving = state is PluginHeaders$Pending;
+      final t = Translations.of(context).settings;
+      return Scaffold(
+        appBar: AppBar(
+          title: SaText('${t.sectionName} | ${t.plugins.title}'),
+          leading: const SaBackButton(),
+        ),
+        body: SafeArea(
+          child: SettingsContent(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: AppSpacing.l,
+              children: [
+                SaSectionCard(
+                  headerLabel: SaText(t.plugins.headersTitle),
+                  headerIcon: const SaIcon(
+                    icon: SaIconSource.huge(HugeIconsStrokeRounded.puzzle),
+                  ),
+                  contentPadding: const EdgeInsets.all(AppSpacing.l),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: AppSpacing.l,
+                    children: [
+                      for (final header in _headers)
+                        _HeaderRow(
+                          key: ObjectKey(header),
+                          header: header,
+                          enabled: !saving,
+                          onChanged: _owner.edited,
+                          onDelete: () => setState(() => _headers.remove(header)),
+                        ),
+                      if (state is PluginHeaders$Invalid)
+                        SaText(
+                          t.plugins.invalid,
+                          style: AppTextStyle.body.copyWith(color: context.colors.error),
+                        ),
+                      if (state is PluginHeaders$Failure)
+                        SaText(
+                          t.plugins.failed,
+                          style: AppTextStyle.body.copyWith(color: context.colors.error),
+                        ),
+                    ],
+                  ),
                 ),
-                contentPadding: const EdgeInsets.all(AppSpacing.l),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: AppSpacing.l,
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  spacing: AppSpacing.m,
                   children: [
-                    for (final header in _headers)
-                      _HeaderRow(
-                        key: ObjectKey(header),
-                        header: header,
-                        enabled: !_saving,
-                        onChanged: () {
-                          if (_invalid || _failed) {
-                            setState(() {
-                              _invalid = false;
-                              _failed = false;
-                            });
-                          }
-                        },
-                        onDelete: () => setState(() => _headers.remove(header)),
+                    SaTextButton.icon(
+                      onPressed: saving
+                          ? null
+                          : () => setState(() => _headers.add(_HeaderDraft('', ''))),
+                      icon: const SaIcon(
+                        icon: SaIconSource.huge(HugeIconsStrokeRounded.add01),
+                        size: 18,
                       ),
-                    if (_invalid)
-                      SaText(
-                        t.plugins.invalid,
-                        style: AppTextStyle.body.copyWith(color: context.colors.error),
-                      ),
-                    if (_failed)
-                      SaText(
-                        t.plugins.failed,
-                        style: AppTextStyle.body.copyWith(color: context.colors.error),
-                      ),
+                      label: SaText(t.plugins.add, style: AppTextStyle.buttonS),
+                    ),
+                    SaPrimaryButton(
+                      isLoading: saving,
+                      onPressed: saving ? null : _save,
+                      child: SaText(t.plugins.save),
+                    ),
                   ],
                 ),
-              ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                spacing: AppSpacing.m,
-                children: [
-                  SaTextButton.icon(
-                    onPressed: _saving
-                        ? null
-                        : () => setState(() => _headers.add(_HeaderDraft('', ''))),
-                    icon: const SaIcon(
-                      icon: SaIconSource.huge(HugeIconsStrokeRounded.add01),
-                      size: 18,
-                    ),
-                    label: SaText(t.plugins.add, style: AppTextStyle.buttonS),
-                  ),
-                  SaPrimaryButton(
-                    isLoading: _saving,
-                    onPressed: _saving ? null : _save,
-                    child: SaText(t.plugins.save),
-                  ),
-                ],
-              ),
-            ],
+              ],
+            ),
           ),
         ),
-      ),
-    );
-  }
+      );
+    },
+  );
 }
 
 class _HeaderRow extends StatelessWidget {

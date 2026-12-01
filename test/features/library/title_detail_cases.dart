@@ -7,6 +7,12 @@ final class _DetailCatalog implements SourceCatalogApi {
   int readCalls = 0;
 
   @override
+  Future<SourceResult<CatalogTitleDetails>> getTitle(
+    SourceTitleReference title, {
+    PluginCancellationToken? cancellation,
+  }) async => sources.success(LibraryKey(title.source.pluginId, title.titleId));
+
+  @override
   Future<SourceResult<Uri>> getInitialReadUrl(
     SourceTitleReference title, {
     PluginCancellationToken? cancellation,
@@ -169,6 +175,36 @@ Future<void> _pumpReadingPage(
 }
 
 void _titleDetailTests(LibraryFixture Function() fixture) {
+  test('unsaved bookmark does not overwrite a concurrent membership winner', () async {
+    final f = fixture();
+    const key = LibraryKey('source.a', 'title');
+    final source = SourceReference(pluginId: key.pluginId, installationId: 'installation-source.a');
+    final controller = TitleDetailCubit(library: f.library, catalog: _DetailCatalog(f.sources));
+    final entered = Completer<void>();
+    final release = Completer<void>();
+    try {
+      await controller.load(TitleDetailTarget.source(SourceTitleReference(source, key.titleId)));
+      f.sources.request = (key) async {
+        if (!entered.isCompleted) {
+          entered.complete();
+          await release.future;
+        }
+        return f.sources.success(key);
+      };
+      final pending = controller.submitBookmark(Object(), null, BuiltinBookmark.reading.id);
+      await entered.future;
+      final winner = await f.library.add(key, bookmarkId: BuiltinBookmark.planning.id);
+      release.complete();
+      await pending;
+      expect(controller.state.mutation, isA<TitleMutation$Failure>());
+      expect((await f.library.get(winner))!.userState.bookmarkId, BuiltinBookmark.planning.id);
+    } finally {
+      if (!release.isCompleted) release.complete();
+      f.sources.request = null;
+      await controller.close();
+    }
+  });
+
   test(
     'removing a saved title clears membership and personal data while retaining source',
     () async {
@@ -184,12 +220,13 @@ void _titleDetailTests(LibraryFixture Function() fixture) {
       final controller = TitleDetailCubit(library: f.library, catalog: _DetailCatalog(f.sources));
       try {
         await controller.load(TitleDetailTarget.saved(id));
-        await expectLater(controller.remove('wrong-id'), throwsA(isA<LibraryEntryMissing>()));
+        await controller.submitRemove(Object(), 'wrong-id');
+        expect(controller.state.mutation, isA<TitleMutation$Failure>());
         expect((await f.library.get(id))!.userState.note, 'Personal note');
         expect(controller.state.data?.entry?.id, id);
 
         final removed = controller.stream.firstWhere((state) => state.data?.entry == null);
-        await controller.remove(id);
+        await controller.submitRemove(Object(), id);
         final state = await removed;
         expect(await f.library.get(id), isNull);
         expect(await f.library.refs([key]), isEmpty);
@@ -357,6 +394,33 @@ void _titleDetailTests(LibraryFixture Function() fixture) {
         await controller.resolveReadUrl('Example title'),
         'https://www.google.com/search?q=Example+title',
       );
+    } finally {
+      await controller.close();
+    }
+  });
+
+  test('note failure retains the draft and retries without duplicate writes', () async {
+    final f = fixture();
+    final id = await f.add();
+    final controller = TitleDetailCubit(library: f.library, catalog: _DetailCatalog(f.sources));
+    final session = Object();
+    try {
+      await controller.load(TitleDetailTarget.saved(id));
+      f.trace.failOn = SqlBoundary.editState;
+      await controller.submitNote(session, id, 'draft **markdown**');
+      expect(controller.state.mutation, isA<TitleMutation$Failure>());
+      expect((await f.library.get(id))!.userState.note, isEmpty);
+      final barrier = Barrier();
+      f.trace.holdOn = SqlBoundary.editState;
+      f.trace.statementBarrier = barrier;
+      final retry = controller.submitNote(session, id, 'draft **markdown**');
+      await barrier.reached.future;
+      await controller.submitNote(session, id, 'duplicate');
+      expect(controller.state.mutation, isA<TitleMutation$Pending>());
+      barrier.release.complete();
+      await retry;
+      expect(controller.state.mutation, isA<TitleMutation$Success>());
+      expect((await f.library.get(id))!.userState.note, 'draft **markdown**');
     } finally {
       await controller.close();
     }

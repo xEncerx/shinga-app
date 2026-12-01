@@ -29,17 +29,13 @@ class TitleDetailReadingSection extends StatelessWidget {
           );
         },
         builder: (context, values) {
-          final cubit = context.read<TitleDetailCubit>();
           return TitleDetailReadButton(
             key: ValueKey(values.$1),
             title: title,
             savedUrl: values.$2,
             chapter: values.$3,
             volume: values.$4,
-            onUrlChanged: values.$1 == null ? null : (value) => cubit.readUrl(values.$1!, value),
-            onCheckpointSave: values.$1 == null
-                ? null
-                : (chapter, volume) => cubit.checkpoint(values.$1!, chapter, volume),
+            membershipId: values.$1,
           );
         },
       );
@@ -88,10 +84,13 @@ class TitleDetailNoteSection extends StatelessWidget {
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => TitleDetailEditDialog(
-        kind: TitleDetailEditKind.note,
-        value: entry.userState.note,
-        onSave: (value, _) => cubit.note(entry.id, value),
+      builder: (_) => BlocProvider.value(
+        value: cubit,
+        child: TitleDetailEditDialog(
+          kind: TitleDetailEditKind.note,
+          value: entry.userState.note,
+          membershipId: entry.id,
+        ),
       ),
     );
   }

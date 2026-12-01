@@ -79,7 +79,7 @@ class _WebViewNavigationBarState extends State<WebViewNavigationBar> {
                         icon: const SaIconSource.material(Icons.refresh),
                         color: colorScheme.onSurfaceVariant,
                       ),
-                      onPressed: () => widget.webViewController?.reload(),
+                      onPressed: () => _run(widget.webViewController?.reload()),
                       // Stop loading
                     )
                   : SaIconButton(
@@ -89,8 +89,16 @@ class _WebViewNavigationBarState extends State<WebViewNavigationBar> {
                         color: colorScheme.onSurfaceVariant,
                       ),
                       onPressed: () async {
-                        await widget.webViewController?.stopLoading();
-                        if (mounted) widget.onStop();
+                        final controller = widget.webViewController;
+                        if (controller == null) return;
+                        try {
+                          await controller.stopLoading();
+                          if (mounted && identical(controller, widget.webViewController)) {
+                            widget.onStop();
+                          }
+                        } on Object catch (error, stack) {
+                          _report(error, stack);
+                        }
                       },
                     ),
             ),
@@ -145,7 +153,7 @@ class _WebViewNavigationBarState extends State<WebViewNavigationBar> {
                   if (needPopMenu) {
                     context.router.pop();
                   }
-                  await widget.webViewController?.goBack();
+                  await _run(widget.webViewController?.goBack());
                 }
               : null,
         ),
@@ -158,7 +166,7 @@ class _WebViewNavigationBarState extends State<WebViewNavigationBar> {
                   if (needPopMenu) {
                     context.router.pop();
                   }
-                  await widget.webViewController?.goForward();
+                  await _run(widget.webViewController?.goForward());
                 }
               : null,
         ),
@@ -178,6 +186,22 @@ class _WebViewNavigationBarState extends State<WebViewNavigationBar> {
       }
     }
 
-    await widget.webViewController?.loadUrl(destination);
+    await _run(widget.webViewController?.loadUrl(destination));
   }
+
+  Future<void> _run(Future<void>? work) async {
+    try {
+      await work;
+    } on Object catch (error, stack) {
+      _report(error, stack);
+    }
+  }
+
+  void _report(Object error, StackTrace stack) => FlutterError.reportError(
+    FlutterErrorDetails(
+      exception: StateError('Reader browser operation failed (${error.runtimeType})'),
+      stack: stack,
+      context: ErrorDescription('while controlling the reader browser'),
+    ),
+  );
 }

@@ -91,6 +91,7 @@ sealed class TitleDetailState extends Equatable {
     this.bookmarksLoading = true,
     this.bookmarksError,
     this.ratingError,
+    this.mutation = const TitleMutation$Idle(),
   });
 
   /// Source request status.
@@ -119,6 +120,9 @@ sealed class TitleDetailState extends Equatable {
   /// Last rating publication failure.
   final AppFailure? ratingError;
 
+  /// Active modal mutation, independent of refresh and rating.
+  final TitleMutationState mutation;
+
   /// Personal rating with the latest local intent taking precedence.
   int? get displayedRating => ratingPending ? _ratingIntent!.value : data?.entry?.userState.rating;
 
@@ -132,6 +136,7 @@ sealed class TitleDetailState extends Equatable {
     Object? bookmarksError = _unchanged,
     Object? ratingIntent = _unchanged,
     Object? ratingError = _unchanged,
+    TitleMutationState? mutation,
   }) => _TitleDetailState(
     identical(ratingIntent, _unchanged) ? _ratingIntent : ratingIntent as _RatingIntent?,
     status: status ?? this.status,
@@ -143,6 +148,7 @@ sealed class TitleDetailState extends Equatable {
         ? this.bookmarksError
         : bookmarksError as AppFailure?,
     ratingError: identical(ratingError, _unchanged) ? this.ratingError : ratingError as AppFailure?,
+    mutation: mutation ?? this.mutation,
   );
 
   @override
@@ -155,6 +161,7 @@ sealed class TitleDetailState extends Equatable {
     bookmarksError,
     _ratingIntent,
     ratingError,
+    mutation,
   ];
 }
 
@@ -168,5 +175,47 @@ final class _TitleDetailState extends TitleDetailState {
     super.bookmarksLoading,
     super.bookmarksError,
     super.ratingError,
+    super.mutation,
   }) : super._();
+}
+
+/// State of one membership-bound modal mutation.
+sealed class TitleMutationState extends Equatable {
+  const TitleMutationState(this.session);
+
+  /// Identity of the dialog that initiated this operation.
+  final Object? session;
+
+  @override
+  List<Object?> get props => [session];
+}
+
+/// No modal mutation has started.
+final class TitleMutation$Idle extends TitleMutationState {
+  /// Creates an idle state.
+  const TitleMutation$Idle() : super(null);
+}
+
+/// A dialog mutation is running.
+final class TitleMutation$Pending extends TitleMutationState {
+  /// Associates pending work with its dialog session.
+  const TitleMutation$Pending(super.session);
+}
+
+/// The dialog mutation committed.
+final class TitleMutation$Success extends TitleMutationState {
+  /// Associates success with its initiating dialog.
+  const TitleMutation$Success(super.session);
+}
+
+/// A dialog mutation failed.
+final class TitleMutation$Failure extends TitleMutationState {
+  /// Retains a safe failure for the initiating dialog.
+  const TitleMutation$Failure(super.session, this.failure);
+
+  /// Safe failure category.
+  final AppFailure failure;
+
+  @override
+  List<Object?> get props => [session, failure];
 }

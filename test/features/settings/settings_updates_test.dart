@@ -9,7 +9,7 @@ import 'package:shinga/core/storage/app_database.dart';
 import 'package:shinga/core/types/either.dart';
 import 'package:shinga/features/settings/data/repositories/app_settings_repository_impl.dart';
 import 'package:shinga/features/settings/domain/domain.dart';
-import 'package:shinga/features/settings/presentation/state/app_settings_controller.dart';
+import 'package:shinga/features/settings/presentation/state/state.dart';
 
 final class _PendingSettings implements AppSettingsRepository {
   final result = Completer<Either<AppFailure, void>>();
@@ -25,7 +25,64 @@ final class _PendingSettings implements AppSettingsRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+final class _QueuedSettings implements AppSettingsRepository {
+  final pending = <Completer<Either<AppFailure, void>>>[];
+  @override
+  Stream<AppSettings> watchSettings() => const Stream.empty();
+  @override
+  Future<Either<AppFailure, void>> updateSettings(AppSettings Function(AppSettings) update) {
+    final result = Completer<Either<AppFailure, void>>();
+    pending.add(result);
+    return result.future;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
+  test('adblock failure belongs only to its own queued write', () async {
+    final repository = _QueuedSettings();
+    final controller = AppSettingsCubit(repository);
+    final unrelated = controller.changeThemeMode(AppThemeMode.dark);
+    final filters = controller.changeAdBlockerFilterSubscriptions(
+      [const AdBlockerFilterSubscription(url: 'https://example.org/filter')],
+    );
+    final duplicate = controller.changeAdBlockerFilterSubscriptions(const []);
+    final toggle = controller.changeAdBlockerStatus(true);
+    expect(controller.state.filtersWrite, isA<AdBlockerWrite$Pending>());
+    expect(controller.state.toggleWrite, isA<AdBlockerWrite$Pending>());
+    await Future<void>.delayed(Duration.zero);
+    repository.pending.single.complete(const Left(StorageWriteFailure()));
+    await unrelated;
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.state.filtersWrite, isA<AdBlockerWrite$Pending>());
+    expect(repository.pending, hasLength(2));
+    repository.pending.last.complete(const Left(StorageWriteFailure()));
+    await filters;
+    expect(controller.state.filtersWrite, isA<AdBlockerWrite$Failure>());
+    expect(controller.state.toggleWrite, isA<AdBlockerWrite$Pending>());
+    await Future<void>.delayed(Duration.zero);
+    expect(repository.pending, hasLength(3));
+    repository.pending.last.complete(const Right(null));
+    await toggle;
+    await duplicate;
+    expect(controller.state.toggleWrite, isA<AdBlockerWrite$Idle>());
+    await controller.close();
+  });
+
+  test('settings diagnostic representation excludes header names and values', () {
+    final settings = AppSettings.defaults.copyWith(
+      pluginHeaders: {'private-header': 'private-value'},
+    );
+    expect(settings.toString(), isNot(contains('private-header')));
+    expect(settings.toString(), isNot(contains('private-value')));
+    expect(
+      settings,
+      AppSettings.defaults.copyWith(pluginHeaders: {'private-header': 'private-value'}),
+    );
+  });
+
   test('concurrent settings changes preserve unrelated committed fields', () async {
     final database = AppDatabase(NativeDatabase.memory());
     final repository = AppSettingsRepositoryImpl(database.appSettingsDao);

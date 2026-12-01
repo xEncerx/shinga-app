@@ -9,7 +9,7 @@ import 'package:shinga/features/settings/domain/models/title_read_mode.dart';
 part 'app_settings.freezed.dart';
 
 /// Application settings containing user preferences.
-@freezed
+@Freezed(toStringOverride: false)
 abstract class AppSettings with _$AppSettings {
   /// Creates an [AppSettings] instance.
   const factory AppSettings({

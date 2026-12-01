@@ -1,8 +1,10 @@
+import 'dart:async';
+
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shinga/core/failures/app_failure.dart';
-import 'package:shinga/features/library/application/library_application.dart';
 import 'package:shinga/features/library/domain/library_models.dart';
 import 'package:shinga/features/library/extensions/extensions.dart';
+import 'package:shinga/features/library/presentation/browser/state/state.dart';
 import 'package:shinga/features/library/presentation/browser/widgets/library_bookmark_icon_dialog.dart';
 import 'package:shinga/i18n/i18n.dart';
 import 'package:shinga/i18n/translations.g.dart';
@@ -12,14 +14,10 @@ import 'package:ui_kit/ui_kit.dart';
 final class LibraryBookmarkEditor extends StatefulWidget {
   /// Null edits a new custom bookmark; builtins can reset their localized name.
   const LibraryBookmarkEditor({
-    required this.library,
     required this.order,
     this.bookmark,
     super.key,
   });
-
-  /// Application owner of atomic dictionary operations.
-  final LibraryApplication library;
 
   /// Existing dictionary projection, or null for creation.
   final LibraryBookmark? bookmark;
@@ -37,7 +35,7 @@ class _LibraryBookmarkEditorState extends State<LibraryBookmarkEditor> {
   late BookmarkIcon _icon = widget.bookmark?.iconKey ?? BookmarkIcon.book;
   late bool _builtinName =
       widget.bookmark?.builtinKey != null && widget.bookmark?.nameOverride == null;
-  bool _saving = false;
+  final _session = Object();
 
   @override
   void dispose() {
@@ -46,7 +44,7 @@ class _LibraryBookmarkEditorState extends State<LibraryBookmarkEditor> {
   }
 
   Future<void> _pickColor() async {
-    if (_saving) return;
+    if (context.read<BookmarkManagerCubit>().state.mutation is BookmarkMutation$Pending) return;
     final t = Translations.of(context);
     final color = await showSaColorPickerDialog(
       context: context,
@@ -60,7 +58,7 @@ class _LibraryBookmarkEditorState extends State<LibraryBookmarkEditor> {
   }
 
   Future<void> _pickIcon() async {
-    if (_saving) return;
+    if (context.read<BookmarkManagerCubit>().state.mutation is BookmarkMutation$Pending) return;
     final icon = await showDialog<BookmarkIcon>(
       context: context,
       builder: (_) => LibraryBookmarkIconDialog(selectedIcon: _icon),
@@ -69,111 +67,104 @@ class _LibraryBookmarkEditorState extends State<LibraryBookmarkEditor> {
     setState(() => _icon = icon);
   }
 
-  Future<void> _save() async {
-    if (_saving || (!_builtinName && _name.text.trim().isEmpty)) return;
-    setState(() => _saving = true);
-    final route = ModalRoute.of(context);
-    final navigator = Navigator.of(context);
-    try {
-      final bookmark = widget.bookmark;
-      if (bookmark == null) {
-        await widget.library.bookmarks.create(
-          name: _name.text,
-          argb: _color.toARGB32(),
-          iconKey: _icon,
-          order: widget.order,
-        );
-      } else {
-        await widget.library.bookmarks.edit(
-          bookmark.id,
-          name: _builtinName ? null : _name.text,
-          argb: _color.toARGB32(),
-          iconKey: _icon,
-        );
-      }
-      if (mounted && route != null && route.isActive) navigator.removeRoute(route);
-    } on Object catch (error, stackTrace) {
-      if (error is! AppFailure) {
-        FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stackTrace));
-      }
-      if (mounted) {
+  void _save() {
+    if (!_builtinName && _name.text.trim().isEmpty) return;
+    unawaited(
+      context.read<BookmarkManagerCubit>().save(
+        _session,
+        bookmark: widget.bookmark,
+        name: _builtinName ? null : _name.text,
+        argb: _color.toARGB32(),
+        icon: _icon,
+        order: widget.order,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => BlocConsumer<BookmarkManagerCubit, BookmarkManagerState>(
+    listenWhen: (previous, current) => previous.mutation != current.mutation,
+    listener: (context, state) {
+      final mutation = state.mutation;
+      if (!identical(mutation.session, _session)) return;
+      if (mutation is BookmarkMutation$Success) {
+        final route = ModalRoute.of(context);
+        if (route != null && route.isActive) Navigator.of(context).removeRoute(route);
+      } else if (mutation is BookmarkMutation$Failure) {
         ScaffoldMessengerHelper.showError(
           context: context,
           title: Translations.of(context).library.errors.saveBookmark,
         );
       }
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Translations.of(context);
-    return SaAdaptiveSurface(
-      title: widget.bookmark == null ? t.library.editor.create : t.library.editor.edit,
-      closeLabel: t.common.close,
-      content: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: AppSpacing.m,
-        children: [
-          SaTextField(
-            controller: _name,
-            labelText: t.library.editor.name,
-            hintText: _builtinName ? widget.bookmark?.i18n(t) : null,
-            enabled: !_saving,
-            onChanged: (_) => setState(() => _builtinName = false),
-          ),
-          if (widget.bookmark?.builtinKey != null)
-            SaTextButton(
-              onPressed: _saving
-                  ? null
-                  : () => setState(() {
-                      _builtinName = true;
-                      _name.clear();
-                    }),
-              child: SaText(t.library.editor.resetName),
+    },
+    builder: (context, state) {
+      final saving = state.mutation is BookmarkMutation$Pending;
+      final t = Translations.of(context);
+      return SaAdaptiveSurface(
+        title: widget.bookmark == null ? t.library.editor.create : t.library.editor.edit,
+        closeLabel: t.common.close,
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: AppSpacing.m,
+          children: [
+            SaTextField(
+              controller: _name,
+              labelText: t.library.editor.name,
+              hintText: _builtinName ? widget.bookmark?.i18n(t) : null,
+              enabled: !saving,
+              onChanged: (_) => setState(() => _builtinName = false),
             ),
-          SaListTile(
-            leading: SizedBox.square(
-              dimension: 32,
-              child: Center(
-                child: SaIcon(
-                  icon: _icon.icon,
-                  color: _color,
+            if (widget.bookmark?.builtinKey != null)
+              SaTextButton(
+                onPressed: saving
+                    ? null
+                    : () => setState(() {
+                        _builtinName = true;
+                        _name.clear();
+                      }),
+                child: SaText(t.library.editor.resetName),
+              ),
+            SaListTile(
+              leading: SizedBox.square(
+                dimension: 32,
+                child: Center(
+                  child: SaIcon(
+                    icon: _icon.icon,
+                    color: _color,
+                  ),
                 ),
               ),
+              title: SaText(t.library.editor.changeIcon),
+              tileColor: Colors.transparent,
+              enabled: !saving,
+              onTap: _pickIcon,
             ),
-            title: SaText(t.library.editor.changeIcon),
-            tileColor: Colors.transparent,
-            enabled: !_saving,
-            onTap: _pickIcon,
-          ),
-          SaListTile(
-            leading: DecoratedBox(
-              decoration: BoxDecoration(
-                color: _color,
-                borderRadius: BorderRadius.circular(AppRadius.s),
+            SaListTile(
+              leading: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: _color,
+                  borderRadius: BorderRadius.circular(AppRadius.s),
+                ),
+                child: const SizedBox.square(dimension: 32),
               ),
-              child: const SizedBox.square(dimension: 32),
+              title: SaText(t.library.editor.changeColor),
+              tileColor: Colors.transparent,
+              enabled: !saving,
+              onTap: _pickColor,
             ),
-            title: SaText(t.library.editor.changeColor),
-            tileColor: Colors.transparent,
-            enabled: !_saving,
-            onTap: _pickColor,
+          ],
+        ),
+        actions: [
+          SaTextButton(
+            onPressed: saving ? null : () => Navigator.of(context).pop(),
+            child: SaText(t.common.cancel),
+          ),
+          SaTextButton(
+            onPressed: saving || (!_builtinName && _name.text.trim().isEmpty) ? null : _save,
+            child: SaText(t.common.save),
           ),
         ],
-      ),
-      actions: [
-        SaTextButton(
-          onPressed: _saving ? null : () => Navigator.of(context).pop(),
-          child: SaText(t.common.cancel),
-        ),
-        SaTextButton(
-          onPressed: _saving || (!_builtinName && _name.text.trim().isEmpty) ? null : _save,
-          child: SaText(t.common.save),
-        ),
-      ],
-    );
-  }
+      );
+    },
+  );
 }

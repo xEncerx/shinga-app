@@ -10,6 +10,8 @@ import 'package:shinga/features/settings/domain/domain.dart';
 
 part 'app_settings_state.dart';
 
+enum _AdBlockerWriteKind { toggle, filters }
+
 /// A cubit that manages application settings state.
 class AppSettingsCubit extends Cubit<AppSettingsState> {
   /// Creates an [AppSettingsCubit] instance.
@@ -22,7 +24,7 @@ class AppSettingsCubit extends Cubit<AppSettingsState> {
       },
       onError: (Object error, StackTrace stack) {
         if (!_closing) {
-          addError(error, stack);
+          addError(StateError('Settings observation failed (${error.runtimeType})'), stack);
           emit(state.copyWith(failure: const StorageReadFailure()));
         }
       },
@@ -57,26 +59,44 @@ class AppSettingsCubit extends Cubit<AppSettingsState> {
       _updateSettings((current) => current.copyWith(language: language));
 
   /// Changes the ad blocker status setting.
-  Future<void> changeAdBlockerStatus(bool isEnabled) =>
-      _updateSettings((current) => current.copyWith(isAdBlockerEnabled: isEnabled));
-
-  /// Changes the ad blocker filter subscriptions setting.
-  Future<void> changeAdBlockerFilterSubscriptions(
-    List<AdBlockerFilterSubscription> subscriptions,
-  ) {
-    final draft = List<AdBlockerFilterSubscription>.unmodifiable(subscriptions);
-    return _updateSettings((current) => current.copyWith(adBlockerFilterSubscriptions: draft));
+  Future<void> changeAdBlockerStatus(bool isEnabled) {
+    if (_closing || state.toggleWrite is AdBlockerWrite$Pending) return Future.value();
+    emit(state.copyWith(toggleWrite: const AdBlockerWrite$Pending()));
+    return _updateSettings(
+      (current) => current.copyWith(isAdBlockerEnabled: isEnabled),
+      kind: _AdBlockerWriteKind.toggle,
+    );
   }
 
-  Future<void> _updateSettings(AppSettings Function(AppSettings) update) {
+  /// Changes the ad blocker filter subscriptions setting.
+  Future<void> changeAdBlockerFilterSubscriptions(List<AdBlockerFilterSubscription> subscriptions) {
+    if (_closing || state.filtersWrite is AdBlockerWrite$Pending) return Future.value();
+    final draft = List<AdBlockerFilterSubscription>.unmodifiable(subscriptions);
+    emit(state.copyWith(filtersWrite: const AdBlockerWrite$Pending()));
+    return _updateSettings(
+      (current) => current.copyWith(adBlockerFilterSubscriptions: draft),
+      kind: _AdBlockerWriteKind.filters,
+    );
+  }
+
+  Future<void> _updateSettings(
+    AppSettings Function(AppSettings) update, {
+    _AdBlockerWriteKind? kind,
+  }) {
     if (_closing) return Future<void>.value();
     _pendingWrites++;
-    emit(state.copyWith(isLoading: true));
+    emit(state.copyWith(isLoading: true, clearFailure: true));
     final operation = _writes.then((_) async {
       try {
         final result = await _appSettingsRepository.updateSettings(update);
         result.foldVoid(
           (failure) {
+            if (!_closing && kind == _AdBlockerWriteKind.toggle) {
+              emit(state.copyWith(toggleWrite: AdBlockerWrite$Failure(failure)));
+            }
+            if (!_closing && kind == _AdBlockerWriteKind.filters) {
+              emit(state.copyWith(filtersWrite: AdBlockerWrite$Failure(failure)));
+            }
             if (_closing) {
               FlutterError.reportError(
                 FlutterErrorDetails(
@@ -89,12 +109,31 @@ class AppSettingsCubit extends Cubit<AppSettingsState> {
             }
           },
           () {
-            if (!_closing) emit(state.copyWith(clearFailure: true));
+            if (!_closing) {
+              emit(
+                state.copyWith(
+                  clearFailure: true,
+                  toggleWrite: kind == _AdBlockerWriteKind.toggle
+                      ? const AdBlockerWrite$Idle()
+                      : null,
+                  filtersWrite: kind == _AdBlockerWriteKind.filters
+                      ? const AdBlockerWrite$Idle()
+                      : null,
+                ),
+              );
+            }
           },
         );
       } on Object catch (error, stack) {
+        if (!_closing && kind == _AdBlockerWriteKind.toggle) {
+          emit(state.copyWith(toggleWrite: const AdBlockerWrite$Failure(StorageWriteFailure())));
+        }
+        if (!_closing && kind == _AdBlockerWriteKind.filters) {
+          emit(state.copyWith(filtersWrite: const AdBlockerWrite$Failure(StorageWriteFailure())));
+        }
         if (!_closing) {
           addError(error, stack);
+          emit(state.copyWith(failure: const StorageWriteFailure()));
         } else {
           FlutterError.reportError(
             FlutterErrorDetails(
@@ -104,7 +143,6 @@ class AppSettingsCubit extends Cubit<AppSettingsState> {
             ),
           );
         }
-        rethrow;
       } finally {
         _pendingWrites--;
         if (!_closing && _pendingWrites == 0) {

@@ -1,5 +1,8 @@
+import 'dart:async';
+
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shinga/core/failures/app_failure.dart';
+import 'package:shinga/features/title_detail/presentation/state/title_detail_controller.dart';
 import 'package:shinga/i18n/i18n.dart';
 import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
@@ -24,7 +27,7 @@ class TitleDetailEditDialog extends StatefulWidget {
   /// Creates an editor with a single logical save operation.
   const TitleDetailEditDialog({
     required this.kind,
-    required this.onSave,
+    required this.membershipId,
     this.value = '',
     this.volume = '',
     super.key,
@@ -39,8 +42,8 @@ class TitleDetailEditDialog extends StatefulWidget {
   /// Initial manual volume.
   final String volume;
 
-  /// Publishes the complete draft; failure leaves it editable.
-  final Future<void> Function(String value, String volume) onSave;
+  /// Membership captured when this editing session opened.
+  final String membershipId;
 
   @override
   State<TitleDetailEditDialog> createState() => _TitleDetailEditDialogState();
@@ -49,8 +52,7 @@ class TitleDetailEditDialog extends StatefulWidget {
 class _TitleDetailEditDialogState extends State<TitleDetailEditDialog> {
   late final _value = TextEditingController(text: widget.value);
   late final _volume = TextEditingController(text: widget.volume);
-  bool _saving = false;
-  bool _failed = false;
+  final _session = Object();
 
   @override
   void dispose() {
@@ -61,79 +63,85 @@ class _TitleDetailEditDialogState extends State<TitleDetailEditDialog> {
 
   void _cancel() => Navigator.of(context).pop();
 
-  Future<void> _save() async {
-    if (_saving) return;
-    setState(() {
-      _saving = true;
-      _failed = false;
-    });
-    final route = ModalRoute.of(context);
-    final navigator = Navigator.of(context);
-    try {
-      await widget.onSave(_value.text, _volume.text);
-      if (mounted && route != null && route.isActive) navigator.removeRoute(route);
-    } on Object catch (error, stackTrace) {
-      if (error is! AppFailure) {
-        FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stackTrace));
-      }
-      if (mounted) setState(() => _failed = true);
-    } finally {
-      if (mounted) setState(() => _saving = false);
+  void _save() {
+    final owner = context.read<TitleDetailCubit>();
+    final id = widget.membershipId;
+    switch (widget.kind) {
+      case TitleDetailEditKind.note:
+        unawaited(owner.submitNote(_session, id, _value.text));
+      case TitleDetailEditKind.checkpoint:
+        unawaited(owner.submitCheckpoint(_session, id, _value.text, _volume.text));
+      case TitleDetailEditKind.url:
+      case TitleDetailEditKind.returnedUrl:
+        unawaited(owner.submitReadUrl(_session, id, _value.text.isEmpty ? null : _value.text));
     }
   }
 
   @override
-  Widget build(BuildContext context) {
-    final t = Translations.of(context);
-    final note = widget.kind == TitleDetailEditKind.note;
-    final checkpoint = widget.kind == TitleDetailEditKind.checkpoint;
-    final returned = widget.kind == TitleDetailEditKind.returnedUrl;
-    return PopScope(
-      canPop: !_saving,
-      child: SaAppDialog(
-        title: SaText(widget.kind.i18n),
-        constraints: const BoxConstraints(maxWidth: 600),
-        scrollable: true,
-        content: SizedBox(
-          width: 480,
-          child: Column(
-            spacing: AppSpacing.m,
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (returned) SaText(t.titleDetail.saveProgressDialog.description),
-              SaTextField(
-                controller: _value,
-                autofocus: true,
-                enabled: !_saving,
-                labelText: note
-                    ? null
-                    : checkpoint
-                    ? t.titleDetail.checkpointDialog.chapter
-                    : t.titleDetail.editUrlDialog.hint,
-                minLines: note ? 8 : 1,
-                maxLines: note ? 14 : 3,
-                keyboardType: TextInputType.multiline,
-              ),
-              if (checkpoint)
+  Widget build(BuildContext context) => BlocConsumer<TitleDetailCubit, TitleDetailState>(
+    listenWhen: (previous, current) => previous.mutation != current.mutation,
+    listener: (context, state) {
+      if (state.mutation case TitleMutation$Success(:final session)
+          when identical(session, _session)) {
+        final route = ModalRoute.of(context);
+        if (route != null && route.isActive) Navigator.of(context).removeRoute(route);
+      }
+    },
+    builder: (context, state) {
+      final mutation = state.mutation;
+      final saving = mutation is TitleMutation$Pending && identical(mutation.session, _session);
+      final failed = mutation is TitleMutation$Failure && identical(mutation.session, _session);
+      final t = Translations.of(context);
+      final note = widget.kind == TitleDetailEditKind.note;
+      final checkpoint = widget.kind == TitleDetailEditKind.checkpoint;
+      final returned = widget.kind == TitleDetailEditKind.returnedUrl;
+      return PopScope(
+        canPop: !saving,
+        child: SaAppDialog(
+          title: SaText(widget.kind.i18n),
+          constraints: const BoxConstraints(maxWidth: 600),
+          scrollable: true,
+          content: SizedBox(
+            width: 480,
+            child: Column(
+              spacing: AppSpacing.m,
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (returned) SaText(t.titleDetail.saveProgressDialog.description),
                 SaTextField(
-                  controller: _volume,
-                  enabled: !_saving,
-                  labelText: t.titleDetail.checkpointDialog.volume,
+                  controller: _value,
+                  autofocus: true,
+                  enabled: !saving,
+                  labelText: note
+                      ? null
+                      : checkpoint
+                      ? t.titleDetail.checkpointDialog.chapter
+                      : t.titleDetail.editUrlDialog.hint,
+                  minLines: note ? 8 : 1,
+                  maxLines: note ? 14 : 3,
+                  keyboardType: TextInputType.multiline,
                 ),
-              if (_failed)
-                SaText(
-                  t.titleDetail.editError,
-                  style: AppTextStyle.body.copyWith(color: context.colors.error),
-                ),
-            ],
+                if (checkpoint)
+                  SaTextField(
+                    controller: _volume,
+                    enabled: !saving,
+                    labelText: t.titleDetail.checkpointDialog.volume,
+                  ),
+                if (failed)
+                  SaText(
+                    t.titleDetail.editError,
+                    style: AppTextStyle.body.copyWith(color: context.colors.error),
+                  ),
+              ],
+            ),
           ),
+          actions: [
+            SaTextButton(onPressed: saving ? null : _cancel, child: SaText(t.common.cancel)),
+            SaTextButton(onPressed: saving ? null : _save, child: SaText(t.common.save)),
+          ],
         ),
-        actions: [
-          SaTextButton(onPressed: _saving ? null : _cancel, child: SaText(t.common.cancel)),
-          SaTextButton(onPressed: _saving ? null : _save, child: SaText(t.common.save)),
-        ],
-      ),
-    );
-  }
+      );
+    },
+  );
 }

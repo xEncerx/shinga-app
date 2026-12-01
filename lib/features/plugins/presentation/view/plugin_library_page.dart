@@ -4,7 +4,6 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/core/core.dart';
-import 'package:shinga/features/plugins/domain/domain.dart';
 import 'package:shinga/features/plugins/presentation/state/state.dart';
 import 'package:shinga/features/plugins/presentation/view/plugin_import_dialog.dart';
 import 'package:shinga/features/plugins/presentation/widgets/plugin_card.dart';
@@ -35,7 +34,7 @@ final class _PluginLibraryView extends StatelessWidget {
       floatingActionButton: BlocBuilder<PluginLibraryController, PluginLibraryState>(
         builder: (context, state) => SaFloatingActionButton(
           isLoading: state.importing,
-          onPressed: () => _actions(context),
+          onPressed: state.importing ? null : () => _actions(context),
           child: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.add01)),
         ),
       ),
@@ -120,14 +119,6 @@ final class _PluginLibraryView extends StatelessWidget {
       ),
     );
     if (selected != true || !context.mounted) return;
-    final installed = await context.read<PluginLibraryController>().runImport(
-      () => importPluginZip(context, context.deps.pluginManager),
-    );
-    if (!context.mounted || installed == null) return;
-    if (installed.readiness == PluginReadiness.configurationRequired) {
-      await context.router.push(PluginInfoRoute(reference: installed.reference));
-    } else {
-      await context.router.push(SourceHomeRoute(source: installed.reference));
-    }
+    await importPluginZip(context);
   }
 }

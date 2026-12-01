@@ -79,6 +79,7 @@ abstract class SearchCubit extends Cubit<SearchViewState> {
         dataset: state.dataset,
         replacing: state.replacing,
         failure: state.failure,
+        historyFailure: state.historyFailure,
       ),
     );
   }
@@ -115,10 +116,11 @@ abstract class SearchCubit extends Cubit<SearchViewState> {
         history: state.history,
         dataset: generation,
         replacing: true,
+        historyFailure: state.historyFailure,
       ),
     );
     final recording = recordExplicitly && query != null
-        ? repository.record(scope, query)
+        ? _historyWork(() => repository.record(scope, query))
         : Future<void>.value();
     final operation = _tail
         .then((_) async {
@@ -138,6 +140,7 @@ abstract class SearchCubit extends Cubit<SearchViewState> {
                 appliedSort: state.appliedSort,
                 history: state.history,
                 dataset: generation,
+                historyFailure: state.historyFailure,
               ),
             );
             return;
@@ -158,6 +161,7 @@ abstract class SearchCubit extends Cubit<SearchViewState> {
                     results: results,
                     history: state.history,
                     dataset: generation,
+                    historyFailure: state.historyFailure,
                   ),
                 );
                 if (_captureOnSettlement && state.settled) {
@@ -165,23 +169,7 @@ abstract class SearchCubit extends Cubit<SearchViewState> {
                   observe(capture());
                 }
               },
-              onError: (Object error, StackTrace stack) {
-                _report(error, stack);
-                if (!_closing && generation == _intent && state.results.isEmpty) {
-                  emit(
-                    SearchViewState(
-                      query: state.query,
-                      executedQuery: query,
-                      input: input,
-                      appliedValues: state.appliedValues,
-                      appliedSort: state.appliedSort,
-                      history: state.history,
-                      dataset: generation,
-                      failure: const UnknownFailure(),
-                    ),
-                  );
-                }
-              },
+              onError: _report,
             );
           } on SourceFailureReason catch (failure) {
             if (!_closing && generation == _intent) {
@@ -195,6 +183,7 @@ abstract class SearchCubit extends Cubit<SearchViewState> {
                   history: state.history,
                   dataset: generation,
                   failure: failure,
+                  historyFailure: state.historyFailure,
                 ),
               );
             }
@@ -212,6 +201,7 @@ abstract class SearchCubit extends Cubit<SearchViewState> {
                 history: state.history,
                 dataset: generation,
                 failure: const UnknownFailure(),
+                historyFailure: state.historyFailure,
               ),
             );
           }
@@ -242,7 +232,7 @@ abstract class SearchCubit extends Cubit<SearchViewState> {
         state.settled &&
         state.query.trim() == state.executedQuery &&
         state.executedQuery != null) {
-      await repository.record(scope, state.executedQuery!);
+      await _historyWork(() => repository.record(scope, state.executedQuery!));
     }
   }
 
@@ -252,10 +242,25 @@ abstract class SearchCubit extends Cubit<SearchViewState> {
   }
 
   /// Removes one exact entry in the active scope.
-  Future<void> deleteHistory(String query) => _track(repository.delete(scope, query));
+  Future<void> deleteHistory(String query) =>
+      _track(_historyWork(() => repository.delete(scope, query)));
 
   /// Clears only active scope history.
-  Future<void> clearHistory() => _track(repository.clear(scope));
+  Future<void> clearHistory() => _track(_historyWork(() => repository.clear(scope)));
+
+  Future<void> _historyWork(Future<void> Function() operation) async {
+    if (!_closing && !isClosed && state.historyFailure != null) {
+      emit(state.copyWith(historyFailure: null));
+    }
+    try {
+      await operation();
+    } on Object catch (error, stack) {
+      _report(StateError('Search history operation failed (${error.runtimeType})'), stack);
+      if (!_closing && !isClosed) {
+        emit(state.copyWith(historyFailure: const UnknownFailure()));
+      }
+    }
+  }
 
   @override
   Future<void> close() async {
@@ -349,6 +354,7 @@ final class SourceSearchCubit extends SearchCubit {
         dataset: state.dataset,
         replacing: state.replacing,
         failure: state.failure,
+        historyFailure: state.historyFailure,
       ),
     );
     return execute(captureWhenSettled: true);

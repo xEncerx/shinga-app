@@ -39,24 +39,17 @@ class TitleDetailPage extends StatelessWidget {
 class _TitleDetailBody extends StatelessWidget {
   const _TitleDetailBody();
 
-  Future<void> _bookmark(BuildContext context) => showDialog<void>(
-    context: context,
-    barrierDismissible: false,
-    builder: (_) {
-      final owner = context.read<TitleDetailCubit>();
-      return BlocBuilder<TitleDetailCubit, TitleDetailState>(
-        bloc: owner,
-        builder: (_, state) => TitleDetailBookmarkDialog(
-          bookmarks: state.bookmarks,
-          loading: state.bookmarksLoading,
-          selectedId: state.data?.entry?.userState.bookmarkId,
-          entryId: state.data?.entry?.id,
-          onSelect: owner.bookmark,
-          onRemove: owner.remove,
-        ),
-      );
-    },
-  );
+  Future<void> _bookmark(BuildContext context) {
+    final owner = context.read<TitleDetailCubit>();
+    return showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => BlocProvider.value(
+        value: owner,
+        child: TitleDetailBookmarkDialog(entryId: owner.state.data?.entry?.id),
+      ),
+    );
+  }
 
   Future<void> _menu(BuildContext context) async {
     final route = ModalRoute.of(context);

@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shinga/core/failures/app_failure.dart';
 import 'package:shinga/features/library/application/library_application.dart';
 import 'package:shinga/features/library/domain/domain.dart';
 import 'package:shinga/features/library/extensions/extensions.dart';
@@ -24,116 +24,94 @@ final class LibraryBookmarkManager extends StatefulWidget {
 }
 
 class _LibraryBookmarkManagerState extends State<LibraryBookmarkManager> {
-  late Stream<List<LibraryBookmark>> _bookmarks = _watchBookmarks();
-  List<LibraryBookmark>? _pendingOrder;
-  bool _busy = false;
-  int _generation = 0;
+  late BookmarkManagerCubit _owner = BookmarkManagerCubit(widget.library.bookmarks);
 
   @override
   void didUpdateWidget(LibraryBookmarkManager oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.library, widget.library)) {
-      _generation++;
-      _pendingOrder = null;
-      _busy = false;
-      _bookmarks = _watchBookmarks();
+      unawaited(_owner.close());
+      _owner = BookmarkManagerCubit(widget.library.bookmarks);
     }
   }
 
-  Stream<List<LibraryBookmark>> _watchBookmarks() => widget.library.bookmarks.watch().map((values) {
-    final pending = _pendingOrder;
-    if (pending != null &&
-        pending.length == values.length &&
-        Iterable<int>.generate(values.length)
-            .every((index) => pending[index].id == values[index].id)) {
-      _pendingOrder = null;
-    }
-    return values;
-  });
-
-  Future<void> _reorder(List<LibraryBookmark> values) async {
-    if (!mounted || _busy) return;
-    final generation = _generation;
-    final library = widget.library;
-    setState(() {
-      _pendingOrder = values;
-      _busy = true;
-    });
-    try {
-      await library.bookmarks.reorder(values.map((bookmark) => bookmark.id).toList());
-    } on Object catch (error, stackTrace) {
-      if (error is! AppFailure) {
-        FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stackTrace));
-      }
-      if (mounted && generation == _generation) {
-        final t = Translations.of(context);
-        setState(() => _pendingOrder = null);
-        ScaffoldMessengerHelper.showError(
-          context: context,
-          title: t.library.errors.saveBookmark,
-          actionLabel: t.common.retry,
-          onAction: () => _reorder(values),
-        );
-      }
-    } finally {
-      if (mounted && generation == _generation) setState(() => _busy = false);
-    }
+  @override
+  void dispose() {
+    unawaited(_owner.close());
+    super.dispose();
   }
 
-  Future<void> _edit(List<LibraryBookmark> values, [LibraryBookmark? bookmark]) =>
-      showSaAdaptiveSurface<void>(
-        context: context,
-        barrierLabel: Translations.of(context).common.close,
-        builder: (_) => LibraryBookmarkEditor(
-          library: widget.library,
+  Future<void> _edit(List<LibraryBookmark> values, [LibraryBookmark? bookmark]) {
+    final owner = _owner;
+    return showSaAdaptiveSurface<void>(
+      context: context,
+      barrierLabel: Translations.of(context).common.close,
+      builder: (_) => BlocProvider.value(
+        value: owner,
+        child: LibraryBookmarkEditor(
           bookmark: bookmark,
           order: values.isEmpty
               ? 0
               : values.map((b) => b.order).reduce((a, b) => a > b ? a : b) + 1,
         ),
-      );
+      ),
+    );
+  }
 
   void _move(List<LibraryBookmark> values, int from, int to) {
-    if (_busy || to < 0 || to >= values.length || from == to) return;
+    if (_owner.state.mutation is BookmarkMutation$Pending ||
+        to < 0 ||
+        to >= values.length ||
+        from == to) {
+      return;
+    }
     final reordered = values.toList();
     reordered.insert(to, reordered.removeAt(from));
-    unawaited(_reorder(reordered));
+    unawaited(_owner.reorder(reordered));
   }
 
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context);
 
-    return StreamBuilder<List<LibraryBookmark>>(
-      stream: _bookmarks,
-      builder: (_, snapshot) {
-        final ready =
-            snapshot.connectionState == ConnectionState.active &&
-            snapshot.hasData &&
-            !snapshot.hasError;
-        final values = _pendingOrder ?? snapshot.data ?? const <LibraryBookmark>[];
-        final hasList = ready && values.isNotEmpty;
+    return BlocConsumer<BookmarkManagerCubit, BookmarkManagerState>(
+      bloc: _owner,
+      listenWhen: (previous, current) => previous.mutation != current.mutation,
+      listener: (context, state) {
+        if (state.mutation is BookmarkMutation$ReorderFailure) {
+          ScaffoldMessengerHelper.showError(
+            context: context,
+            title: t.library.errors.saveBookmark,
+            actionLabel: t.common.retry,
+            onAction: () => unawaited(_owner.retryReorder()),
+          );
+        }
+      },
+      builder: (_, state) {
+        final ready = state.observation is BookmarkObservation$Ready;
+        final values = state.items;
+        final busy = state.mutation is BookmarkMutation$Pending || !ready;
+        final hasList = values.isNotEmpty;
         return SaAdaptiveSurface(
           title: t.library.manager.title,
           closeLabel: t.common.close,
           actions: [
+            if (state.observation is BookmarkObservation$Failure && hasList)
+              SaTextButton(onPressed: _owner.observe, child: SaText(t.common.retry)),
             SaTextButton(
-              onPressed: _busy || !ready ? null : () => _edit(values),
+              onPressed: busy || !ready ? null : () => _edit(values),
               child: SaText(t.common.add),
             ),
           ],
           contentIsScrollable: hasList,
-          content: snapshot.hasError
+          content: state.observation is BookmarkObservation$Failure && !hasList
               ? SaStateMessage.error(
                   title: t.library.errors.load,
                   buttonText: t.common.retry,
-                  onPressed: () => setState(() {
-                    _pendingOrder = null;
-                    _bookmarks = _watchBookmarks();
-                  }),
+                  onPressed: _owner.observe,
                   compact: true,
                 )
-              : !ready
+              : !ready && !hasList
               ? const Center(child: CircularProgressIndicator())
               : values.isEmpty
               ? SaStateMessage.empty(title: t.common.none)
@@ -161,7 +139,7 @@ class _LibraryBookmarkManagerState extends State<LibraryBookmarkManager> {
                               Tooltip(
                                 message: t.library.manager.reorder,
                                 child: ReorderableDragStartListener(
-                                  enabled: !_busy,
+                                  enabled: !busy,
                                   index: index,
                                   child: Padding(
                                     padding: const EdgeInsets.all(AppSpacing.m)
@@ -181,7 +159,7 @@ class _LibraryBookmarkManagerState extends State<LibraryBookmarkManager> {
                             children: [
                               SaIconButton(
                                 tooltip: t.common.moveUp,
-                                onPressed: _busy || index == 0
+                                onPressed: busy || index == 0
                                     ? null
                                     : () => _move(values, index, index - 1),
                                 icon: const SaIcon(
@@ -190,7 +168,7 @@ class _LibraryBookmarkManagerState extends State<LibraryBookmarkManager> {
                               ),
                               SaIconButton(
                                 tooltip: t.common.moveDown,
-                                onPressed: _busy || index == values.length - 1
+                                onPressed: busy || index == values.length - 1
                                     ? null
                                     : () => _move(values, index, index + 1),
                                 icon: const SaIcon(
@@ -199,7 +177,7 @@ class _LibraryBookmarkManagerState extends State<LibraryBookmarkManager> {
                               ),
                               SaIconButton(
                                 tooltip: t.common.edit,
-                                onPressed: _busy ? null : () => _edit(values, bookmark),
+                                onPressed: busy ? null : () => _edit(values, bookmark),
                                 icon: const SaIcon(
                                   icon: SaIconSource.huge(HugeIconsStrokeRounded.edit03),
                                 ),
@@ -210,19 +188,26 @@ class _LibraryBookmarkManagerState extends State<LibraryBookmarkManager> {
                                   icon: const SaIcon(
                                     icon: SaIconSource.huge(HugeIconsStrokeRounded.trash),
                                   ),
-                                  onPressed: _busy
+                                  onPressed: busy
                                       ? null
-                                      : () => showSaAdaptiveSurface<void>(
-                                          context: context,
-                                          barrierLabel: t.common.close,
-                                          builder: (_) => _DeleteBookmark(
-                                            library: widget.library,
-                                            bookmark: bookmark,
-                                            destinations: values
-                                                .where((b) => b.id != bookmark.id)
-                                                .toList(),
-                                          ),
-                                        ),
+                                      : () {
+                                          final owner = _owner;
+                                          unawaited(
+                                            showSaAdaptiveSurface<void>(
+                                              context: context,
+                                              barrierLabel: t.common.close,
+                                              builder: (_) => BlocProvider.value(
+                                                value: owner,
+                                                child: _DeleteBookmark(
+                                                  bookmark: bookmark,
+                                                  destinations: values
+                                                      .where((b) => b.id != bookmark.id)
+                                                      .toList(),
+                                                ),
+                                              ),
+                                            ),
+                                          );
+                                        },
                                 ),
                             ],
                           ),
@@ -239,12 +224,10 @@ class _LibraryBookmarkManagerState extends State<LibraryBookmarkManager> {
 
 class _DeleteBookmark extends StatefulWidget {
   const _DeleteBookmark({
-    required this.library,
     required this.bookmark,
     required this.destinations,
   });
 
-  final LibraryApplication library;
   final LibraryBookmark bookmark;
   final List<LibraryBookmark> destinations;
 
@@ -254,67 +237,67 @@ class _DeleteBookmark extends StatefulWidget {
 
 class _DeleteBookmarkState extends State<_DeleteBookmark> {
   late String _destination = widget.destinations.firstOrNull?.id ?? '';
-  bool _saving = false;
+  final _session = Object();
 
-  Future<void> _delete() async {
-    setState(() => _saving = true);
-    final route = ModalRoute.of(context);
-    final navigator = Navigator.of(context);
-    try {
-      await widget.library.bookmarks.remove(
-        widget.bookmark.id,
-        reassignTo: _destination.isEmpty ? null : _destination,
-      );
-      if (mounted && route != null && route.isActive) navigator.removeRoute(route);
-    } on Object catch (error, stackTrace) {
-      if (error is! AppFailure) {
-        FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stackTrace));
-      }
-      if (mounted) {
+  void _delete() => unawaited(
+    context.read<BookmarkManagerCubit>().remove(
+      _session,
+      widget.bookmark.id,
+      _destination.isEmpty ? null : _destination,
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => BlocConsumer<BookmarkManagerCubit, BookmarkManagerState>(
+    listenWhen: (previous, current) => previous.mutation != current.mutation,
+    listener: (context, state) {
+      final mutation = state.mutation;
+      if (!identical(mutation.session, _session)) return;
+      if (mutation is BookmarkMutation$Success) {
+        final route = ModalRoute.of(context);
+        if (route != null && route.isActive) Navigator.of(context).removeRoute(route);
+      } else if (mutation is BookmarkMutation$Failure) {
         ScaffoldMessengerHelper.showError(
           context: context,
           title: Translations.of(context).library.errors.delete,
         );
       }
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Translations.of(context);
-    return SaAdaptiveSurface(
-      title: t.library.manager.deleteTitle,
-      closeLabel: t.common.close,
-      content: Column(
-        spacing: AppSpacing.m,
-        children: [
-          SaText(widget.bookmark.i18n(t), style: AppTextStyle.titleM),
-          SaText(t.library.manager.deleteDescription, style: AppTextStyle.body),
-          SaDropdown<String>(
-            value: _destination,
-            labelText: t.library.manager.destination,
-            items: [
-              SaDropdownItem(value: '', label: SaText(t.common.none)),
-              for (final bookmark in widget.destinations)
-                SaDropdownItem(value: bookmark.id, label: SaText(bookmark.i18n(t))),
-            ],
-            onChanged: _saving
-                ? null
-                : (value) {
-                    if (value != null) setState(() => _destination = value);
-                  },
-          ),
-        ],
-      ),
-      actions: [
-        SaTextButton(
-          onPressed: _saving ? null : () => context.router.pop(),
-          child: SaText(t.common.cancel),
+    },
+    builder: (context, state) {
+      final saving = state.mutation is BookmarkMutation$Pending;
+      final t = Translations.of(context);
+      return SaAdaptiveSurface(
+        title: t.library.manager.deleteTitle,
+        closeLabel: t.common.close,
+        content: Column(
+          spacing: AppSpacing.m,
+          children: [
+            SaText(widget.bookmark.i18n(t), style: AppTextStyle.titleM),
+            SaText(t.library.manager.deleteDescription, style: AppTextStyle.body),
+            SaDropdown<String>(
+              value: _destination,
+              labelText: t.library.manager.destination,
+              items: [
+                SaDropdownItem(value: '', label: SaText(t.common.none)),
+                for (final bookmark in widget.destinations)
+                  SaDropdownItem(value: bookmark.id, label: SaText(bookmark.i18n(t))),
+              ],
+              onChanged: saving
+                  ? null
+                  : (value) {
+                      if (value != null) setState(() => _destination = value);
+                    },
+            ),
+          ],
         ),
-        SaTextButton(onPressed: _saving ? null : _delete, child: SaText(t.common.delete)),
-      ],
-    );
-  }
+        actions: [
+          SaTextButton(
+            onPressed: saving ? null : () => context.router.pop(),
+            child: SaText(t.common.cancel),
+          ),
+          SaTextButton(onPressed: saving ? null : _delete, child: SaText(t.common.delete)),
+        ],
+      );
+    },
+  );
 }

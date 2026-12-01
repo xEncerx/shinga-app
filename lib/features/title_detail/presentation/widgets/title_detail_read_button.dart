@@ -55,10 +55,13 @@ class _TitleDetailReadingScopeState extends State<TitleDetailReadingScope> {
       await showDialog<void>(
         context: context,
         barrierDismissible: false,
-        builder: (_) => TitleDetailEditDialog(
-          kind: TitleDetailEditKind.returnedUrl,
-          value: newUrl,
-          onSave: (value, _) => owner.readUrl(id, value.isEmpty ? null : value),
+        builder: (_) => BlocProvider.value(
+          value: owner,
+          child: TitleDetailEditDialog(
+            kind: TitleDetailEditKind.returnedUrl,
+            value: newUrl,
+            membershipId: id,
+          ),
         ),
       );
     } on Object catch (error, stackTrace) {
@@ -85,8 +88,7 @@ class TitleDetailReadButton extends StatefulWidget {
     required this.title,
     super.key,
     this.savedUrl,
-    this.onUrlChanged,
-    this.onCheckpointSave,
+    this.membershipId,
     this.chapter = '',
     this.volume = '',
   });
@@ -97,11 +99,8 @@ class TitleDetailReadButton extends StatefulWidget {
   /// Saved reading URL, when available.
   final String? savedUrl;
 
-  /// Saves a URL asynchronously; null disables URL editing.
-  final Future<void> Function(String?)? onUrlChanged;
-
-  /// Atomically saves chapter and volume; null hides manual editing.
-  final Future<void> Function(String, String)? onCheckpointSave;
+  /// Membership captured for personal edits, or null for an unsaved title.
+  final String? membershipId;
 
   /// Verbatim manual chapter checkpoint.
   final String chapter;
@@ -129,10 +128,10 @@ class _TitleDetailReadButtonState extends State<TitleDetailReadButton> {
                 label: SaText(t.titleDetail.readButton.readTitle),
                 icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.bookOpen02)),
                 onPressed: () => TitleDetailReadingScope.open(context, widget.title),
-                onLongPress: widget.onUrlChanged == null ? null : _openEditLinkDialog,
+                onLongPress: widget.membershipId == null ? null : _openEditLinkDialog,
               ),
             ),
-            if (widget.onCheckpointSave != null)
+            if (widget.membershipId != null)
               SaIconButton(
                 icon: const SaIcon(icon: SaIconSource.material(Icons.edit_note_rounded)),
                 tooltip: t.titleDetail.checkpointDialog.title,
@@ -140,7 +139,7 @@ class _TitleDetailReadButtonState extends State<TitleDetailReadButton> {
               ),
           ],
         ),
-        if (widget.onUrlChanged != null)
+        if (widget.membershipId != null)
           SaText(
             t.titleDetail.readButton.longPressAction,
             textAlign: TextAlign.center,
@@ -166,36 +165,36 @@ class _TitleDetailReadButtonState extends State<TitleDetailReadButton> {
     );
   }
 
-  Future<void> _saveUrl(String value, String _) async {
-    final save = widget.onUrlChanged;
-    if (save == null) throw StateError('Title is no longer saved');
-    await save(value.isEmpty ? null : value);
+  Future<void> _openEditLinkDialog() {
+    final owner = context.read<TitleDetailCubit>();
+    return showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => BlocProvider.value(
+        value: owner,
+        child: TitleDetailEditDialog(
+          kind: TitleDetailEditKind.url,
+          value: widget.savedUrl ?? '',
+          membershipId: widget.membershipId!,
+        ),
+      ),
+    );
   }
 
-  Future<void> _saveCheckpoint(String chapter, String volume) async {
-    final save = widget.onCheckpointSave;
-    if (save == null) throw StateError('Title is no longer saved');
-    await save(chapter, volume);
+  Future<void> _openCheckpoint() {
+    final owner = context.read<TitleDetailCubit>();
+    return showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => BlocProvider.value(
+        value: owner,
+        child: TitleDetailEditDialog(
+          kind: TitleDetailEditKind.checkpoint,
+          value: widget.chapter,
+          volume: widget.volume,
+          membershipId: widget.membershipId!,
+        ),
+      ),
+    );
   }
-
-  Future<void> _openEditLinkDialog() => showDialog<void>(
-    context: context,
-    barrierDismissible: false,
-    builder: (_) => TitleDetailEditDialog(
-      kind: TitleDetailEditKind.url,
-      value: widget.savedUrl ?? '',
-      onSave: _saveUrl,
-    ),
-  );
-
-  Future<void> _openCheckpoint() => showDialog<void>(
-    context: context,
-    barrierDismissible: false,
-    builder: (_) => TitleDetailEditDialog(
-      kind: TitleDetailEditKind.checkpoint,
-      value: widget.chapter,
-      volume: widget.volume,
-      onSave: _saveCheckpoint,
-    ),
-  );
 }

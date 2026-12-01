@@ -106,10 +106,11 @@ class _EditorState extends State<_Editor> {
   }
 
   Future<void> _save() async {
-    if (await context.read<MetadataEditorCubit>().save() && mounted) {
+    final route = ModalRoute.of(context);
+    if (await context.read<MetadataEditorCubit>().save() && mounted && route?.isCurrent == true) {
       setState(() => _allowPop = true);
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) Navigator.of(context).pop();
+        if (mounted && route?.isCurrent == true) Navigator.of(context).pop();
       });
     }
   }
@@ -123,7 +124,13 @@ class _EditorState extends State<_Editor> {
     );
     if (choice == null) return;
     if (!mounted) {
-      if (choice.prepared != null) await assets.discardCover(choice.prepared!);
+      if (choice.prepared != null) {
+        try {
+          await assets.discardCover(choice.prepared!);
+        } on Object catch (error, stack) {
+          FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stack));
+        }
+      }
       return;
     }
     await cubit.setCover(

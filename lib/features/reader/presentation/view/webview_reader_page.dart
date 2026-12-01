@@ -2,10 +2,8 @@ import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/core/core.dart';
-import 'package:shinga/features/reader/presentation/state/reader_controller.dart';
 import 'package:shinga/features/reader/presentation/widgets/web_view_navigation_bar.dart';
 import 'package:ui_kit/ui_kit.dart';
 import 'package:webview_guardian/webview_guardian.dart';
@@ -24,7 +22,12 @@ class WebviewReaderPage extends StatefulWidget {
 }
 
 class _WebviewReaderPageState extends State<WebviewReaderPage> {
-  final _reader = ReaderController();
+  WebViewController? _browser;
+  bool _isLoading = true;
+  bool _canGoBack = false;
+  bool _canGoForward = false;
+  double _progress = 0;
+  int _navigationGeneration = 0;
   late final TextEditingController _urlController;
   int _routeGeneration = 0;
   Uri? _activeUrl;
@@ -42,7 +45,7 @@ class _WebviewReaderPageState extends State<WebviewReaderPage> {
     if (oldWidget.initialUrl != widget.initialUrl) {
       _routeGeneration++;
       _urlController.text = widget.initialUrl;
-      unawaited(_reader.controller?.loadUrl(widget.initialUrl));
+      unawaited(_browser?.loadUrl(widget.initialUrl).catchError(_reportBrowser));
     }
   }
 
@@ -50,7 +53,8 @@ class _WebviewReaderPageState extends State<WebviewReaderPage> {
   void dispose() {
     _routeGeneration++;
     _urlController.dispose();
-    unawaited(_reader.close());
+    _navigationGeneration++;
+    _browser = null;
     _setSystemUi(SystemUiMode.edgeToEdge);
     super.dispose();
   }
@@ -69,74 +73,97 @@ class _WebviewReaderPageState extends State<WebviewReaderPage> {
     );
   }
 
+  void _reportBrowser(Object error, StackTrace stack) => FlutterError.reportError(
+    FlutterErrorDetails(
+      exception: StateError('Reader browser operation failed (${error.runtimeType})'),
+      stack: stack,
+      context: ErrorDescription('while controlling the reader browser'),
+    ),
+  );
+
   @override
-  Widget build(BuildContext context) => BlocBuilder<ReaderController, ReaderState>(
-    bloc: _reader,
-    builder: (context, state) => PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) async {
-        if (didPop) return;
-        final controller = _reader.controller;
-        final generation = _routeGeneration;
-        final canGoBack = await controller?.canGoBack() ?? false;
-        if (!context.mounted ||
-            generation != _routeGeneration ||
-            !identical(controller, _reader.controller) ||
-            ModalRoute.of(context)?.isCurrent != true) {
-          return;
-        }
-        if (canGoBack) {
+  Widget build(BuildContext context) => PopScope(
+    canPop: false,
+    onPopInvokedWithResult: (didPop, _) async {
+      if (didPop) return;
+      final controller = _browser;
+      final generation = _routeGeneration;
+      bool canGoBack;
+      try {
+        canGoBack = await controller?.canGoBack() ?? false;
+      } on Object catch (error, stack) {
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: StateError('Reader back availability failed (${error.runtimeType})'),
+            stack: stack,
+            context: ErrorDescription('while checking reader back navigation'),
+          ),
+        );
+        return;
+      }
+      if (!context.mounted ||
+          generation != _routeGeneration ||
+          !identical(controller, _browser) ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+      if (canGoBack) {
+        try {
           await controller?.goBack();
-        } else {
-          _close(context);
+        } on Object catch (error, stack) {
+          _reportBrowser(error, stack);
         }
-      },
-      child: Scaffold(
-        appBar: WebViewNavigationBar(
-          urlController: _urlController,
-          webViewController: _reader.controller,
-          isLoading: state.isLoading,
-          canGoBack: state.canGoBack,
-          canGoForward: state.canGoForward,
-          onStop: _reader.stopped,
-          onClose: () => _close(context),
-        ),
-        body: Column(
-          children: [
-            if (state.isLoading)
-              SaProgressIndicator(value: state.progress, height: 2, shouldAnimateValue: true)
-            else
-              const SizedBox(height: 2),
-            Expanded(
-              child: WebView(
-                initialUrl: Uri.parse(widget.initialUrl),
-                adblockService: context.deps.adBlocker,
-                enablePullToRefresh: true,
-                onLoadStart: (url) {
-                  if (!mounted) return;
-                  _routeGeneration++;
-                  _activeUrl = url;
-                  _reader.started();
-                  _urlController.text = url?.toString() ?? '';
-                },
-                onLoadStop: (url) {
-                  if (!mounted) return;
-                  if (_activeUrl != null && url != null && url != _activeUrl) return;
-                  _reader.stopped();
-                  _handleNavigation(url);
-                },
-                onUpdateVisitedHistory: (url, _) => _handleNavigation(url),
-                onProgressChanged: (progress) {
-                  if (mounted) _reader.progress(progress);
-                },
-                onWebViewCreated: (controller) {
-                  if (!mounted) return;
-                  setState(() => _reader.attach(controller));
-                },
-              ),
+      } else {
+        _close(context);
+      }
+    },
+    child: Scaffold(
+      appBar: WebViewNavigationBar(
+        urlController: _urlController,
+        webViewController: _browser,
+        isLoading: _isLoading,
+        canGoBack: _canGoBack,
+        canGoForward: _canGoForward,
+        onStop: () => setState(() => _isLoading = false),
+        onClose: () => _close(context),
+      ),
+      body: Column(
+        children: [
+          if (_isLoading)
+            SaProgressIndicator(value: _progress, height: 2, shouldAnimateValue: true)
+          else
+            const SizedBox(height: 2),
+          Expanded(
+            child: WebView(
+              initialUrl: Uri.parse(widget.initialUrl),
+              adblockService: context.deps.adBlocker,
+              enablePullToRefresh: true,
+              onLoadStart: (url) {
+                if (!mounted) return;
+                _routeGeneration++;
+                _activeUrl = url;
+                _navigationGeneration++;
+                setState(() => _isLoading = true);
+                _urlController.text = url?.toString() ?? '';
+              },
+              onLoadStop: (url) {
+                if (!mounted) return;
+                if (_activeUrl != null && url != null && url != _activeUrl) return;
+                setState(() => _isLoading = false);
+                _handleNavigation(url);
+              },
+              onUpdateVisitedHistory: (url, _) => _handleNavigation(url),
+              onProgressChanged: (progress) {
+                if (mounted) setState(() => _progress = progress / 100);
+              },
+              onWebViewCreated: (controller) {
+                if (!mounted) return;
+                _navigationGeneration++;
+                setState(() => _browser = controller);
+              },
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     ),
   );
@@ -147,6 +174,30 @@ class _WebviewReaderPageState extends State<WebviewReaderPage> {
     if (!mounted || uri == null) return;
     final url = uri.toString();
     if (_urlController.text != url) _urlController.text = url;
-    unawaited(_reader.updateNavigation());
+    unawaited(_updateNavigation());
+  }
+
+  Future<void> _updateNavigation() async {
+    final generation = ++_navigationGeneration;
+    final browser = _browser;
+    try {
+      final results = await Future.wait<bool>([
+        browser?.canGoBack() ?? Future.value(false),
+        browser?.canGoForward() ?? Future.value(false),
+      ]);
+      if (!mounted || generation != _navigationGeneration || !identical(browser, _browser)) return;
+      setState(() {
+        _canGoBack = results[0];
+        _canGoForward = results[1];
+      });
+    } on Object catch (error, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: StateError('Reader navigation availability failed (${error.runtimeType})'),
+          stack: stack,
+          context: ErrorDescription('while updating reader navigation'),
+        ),
+      );
+    }
   }
 }

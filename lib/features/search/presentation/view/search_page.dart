@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
@@ -76,9 +78,11 @@ class _SearchBodyState extends State<_SearchBody> {
   }
 
   Future<void> _back() async {
-    await _owner.capture();
-    if (mounted) await context.router.maybePop();
+    unawaited(_owner.capture());
+    await context.router.maybePop();
   }
+
+  void _captureBeforeNavigation() => unawaited(_owner.capture());
 
   Future<void> _filters() async {
     if (_openingFilters || _owner is! SourceSearchCubit) return;
@@ -121,87 +125,101 @@ class _SearchBodyState extends State<_SearchBody> {
     onPopInvokedWithResult: (didPop, _) {
       if (didPop) _owner.observe(_owner.capture());
     },
-    child: Scaffold(
-      appBar: SearchAppBar(
-        controller: _query,
-        onChanged: _owner.edit,
-        onSubmit: () => _owner.observe(_owner.submit(_query.text)),
-        onBack: () => _owner.observe(_back()),
-        onFilters: widget.source == null ? null : () => _owner.observe(_filters()),
-      ),
-      floatingActionButton: ValueListenableBuilder(
-        valueListenable: _showUp,
-        builder: (_, show, _) => AnimatedScale(
-          scale: show ? 1.0 : 0,
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOutCubic,
-          child: SaFloatingActionButton(
-            onPressed: () => _scroll.animateTo(
-              0,
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeOut,
+    child: ScaffoldMessenger(
+      child: Scaffold(
+        appBar: SearchAppBar(
+          controller: _query,
+          onChanged: _owner.edit,
+          onSubmit: () => _owner.observe(_owner.submit(_query.text)),
+          onBack: () => _owner.observe(_back()),
+          onFilters: widget.source == null ? null : () => _owner.observe(_filters()),
+        ),
+        floatingActionButton: ValueListenableBuilder(
+          valueListenable: _showUp,
+          builder: (_, show, _) => AnimatedScale(
+            scale: show ? 1.0 : 0,
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            child: SaFloatingActionButton(
+              onPressed: () => _scroll.animateTo(
+                0,
+                duration: const Duration(milliseconds: 300),
+                curve: Curves.easeOut,
+              ),
+              child: const SaIcon(icon: SaIconSource.material(Icons.arrow_upward)),
             ),
-            child: const SaIcon(icon: SaIconSource.material(Icons.arrow_upward)),
           ),
         ),
-      ),
-      body: SafeArea(
-        child: Center(
-          child: BlocConsumer<SearchCubit, SearchViewState>(
-            listenWhen: (previous, current) => previous.dataset != current.dataset,
-            listener: (context, state) {
-              if (_scroll.hasClients) _scroll.jumpTo(0);
-              _showUp.value = false;
-            },
-            builder: (context, state) {
-              if (state.replacing) return const Center(child: CircularProgressIndicator());
-              if (state.input == null) {
-                return SearchHistory(
-                  entries: state.history,
-                  onSelected: (query) {
-                    _query.text = query;
-                    _owner.observe(_owner.submit(query));
-                  },
-                  onDelete: (query) => _owner.observe(_owner.deleteHistory(query)),
-                  onClear: () => _owner.observe(_owner.clearHistory()),
+        body: SafeArea(
+          child: Center(
+            child: BlocListener<SearchCubit, SearchViewState>(
+              listenWhen: (previous, current) =>
+                  previous.historyFailure != current.historyFailure &&
+                  current.historyFailure != null,
+              listener: (context, state) {
+                if (ModalRoute.of(context)?.isCurrent != true) return;
+                ScaffoldMessengerHelper.showMessage(
+                  context: context,
+                  title: Translations.of(context).search.history.failure,
                 );
-              }
-              if (state.failure case final failure?) {
-                return SaStateMessage.error(
-                  title: Translations.of(context).search.failed,
-                  description: failure.toMessage(Translations.of(context)).description,
-                  buttonText: Translations.of(context).common.retry,
-                  onPressed: () => _owner.observe(_owner.execute()),
-                );
-              }
-              return widget.source == null
-                  ? GlobalSearchResults(
-                      state: state,
-                      controller: _scroll,
-                      capture: _owner.capture,
-                      sourceName: (source) =>
-                          context.deps.pluginManager.installed
-                              .where((plugin) => plugin.reference == source)
-                              .firstOrNull
-                              ?.manifest
-                              .name ??
-                          source.pluginId,
-                      openSource: (source, query) => _owner.observe(() async {
-                        await _owner.capture();
-                        if (context.mounted) {
-                          await context.router.push(
-                            SearchRoute(source: source, initialQuery: query),
-                          );
-                        }
-                      }()),
-                    )
-                  : LocalSearchResults(
-                      state: state,
-                      controller: _scroll,
-                      capture: _owner.capture,
-                      loadMore: _owner.loadMore,
+              },
+              child: BlocConsumer<SearchCubit, SearchViewState>(
+                listenWhen: (previous, current) => previous.dataset != current.dataset,
+                listener: (context, state) {
+                  if (_scroll.hasClients) _scroll.jumpTo(0);
+                  _showUp.value = false;
+                },
+                builder: (context, state) {
+                  if (state.replacing) return const Center(child: CircularProgressIndicator());
+                  if (state.input == null) {
+                    return SearchHistory(
+                      entries: state.history,
+                      onSelected: (query) {
+                        _query.text = query;
+                        _owner.observe(_owner.submit(query));
+                      },
+                      onDelete: (query) => _owner.observe(_owner.deleteHistory(query)),
+                      onClear: () => _owner.observe(_owner.clearHistory()),
                     );
-            },
+                  }
+                  if (state.failure case final failure?) {
+                    return SaStateMessage.error(
+                      title: Translations.of(context).search.failed,
+                      description: failure.toMessage(Translations.of(context)).description,
+                      buttonText: Translations.of(context).common.retry,
+                      onPressed: () => _owner.observe(_owner.execute()),
+                    );
+                  }
+                  return widget.source == null
+                      ? GlobalSearchResults(
+                          state: state,
+                          controller: _scroll,
+                          capture: _captureBeforeNavigation,
+                          sourceName: (source) =>
+                              context.deps.pluginManager.installed
+                                  .where((plugin) => plugin.reference == source)
+                                  .firstOrNull
+                                  ?.manifest
+                                  .name ??
+                              source.pluginId,
+                          openSource: (source, query) => _owner.observe(() async {
+                            unawaited(_owner.capture());
+                            if (context.mounted) {
+                              await context.router.push(
+                                SearchRoute(source: source, initialQuery: query),
+                              );
+                            }
+                          }()),
+                        )
+                      : LocalSearchResults(
+                          state: state,
+                          controller: _scroll,
+                          capture: _captureBeforeNavigation,
+                          loadMore: _owner.loadMore,
+                        );
+                },
+              ),
+            ),
           ),
         ),
       ),

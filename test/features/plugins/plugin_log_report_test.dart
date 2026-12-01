@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:device_info_plus/device_info_plus.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:plugin_host_persistence/src/plugin_log_store.dart';
@@ -14,6 +15,10 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   if (Platform.isWindows) DeviceInfoPlusWindowsPlugin.registerWith();
   test('export freezes full redacted entries and excludes unrelated manifest data', () async {
+    if (Platform.isWindows) {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    }
     PackageInfo.setMockInitialValues(
       appName: 'app',
       packageName: 'package',

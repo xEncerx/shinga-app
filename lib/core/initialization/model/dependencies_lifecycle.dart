@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shinga/core/initialization/model/dependencies.dart';
-import 'package:shinga/features/settings/presentation/state/app_settings_controller.dart';
+import 'package:shinga/features/settings/presentation/state/state.dart';
 
 /// Owns application dependencies until the application subtree is removed.
 final class DependenciesLifecycle extends StatefulWidget {

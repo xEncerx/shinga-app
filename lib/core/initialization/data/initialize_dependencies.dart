@@ -151,7 +151,11 @@ final Map<String, FutureOr<void> Function($MutableDependencies deps)> _initializ
     final headerSubscription = deps.appSettingsRepository.watchSettings().listen(
       (settings) => pluginNetwork.replaceUserHeaders(settings.pluginHeaders?.entries),
       onError: (Object error, StackTrace stack) => FlutterError.reportError(
-        FlutterErrorDetails(exception: error, stack: stack),
+        FlutterErrorDetails(
+          exception: StateError('Plugin header settings observation failed (${error.runtimeType})'),
+          stack: stack,
+          context: ErrorDescription('while observing plugin header settings'),
+        ),
       ),
     );
     deps.addDisposer(headerSubscription.cancel);

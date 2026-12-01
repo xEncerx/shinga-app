@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/features/library/application/library_assets.dart';
 import 'package:shinga/features/library/domain/library_models.dart';
+import 'package:shinga/features/library/presentation/metadata_editor/state/state.dart';
 import 'package:shinga/features/library/presentation/widgets/library_cover_image.dart';
 import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
@@ -34,31 +36,24 @@ class MetadataCoverDialog extends StatefulWidget {
 
 class _MetadataCoverDialogState extends State<MetadataCoverDialog> {
   final _url = TextEditingController();
-  PreparedCover? _prepared;
-  bool _busy = false;
+  late final _owner = MetadataCoverCubit(widget.assets);
+  bool _picking = false;
   bool _invalid = false;
 
   void _report(Object error, StackTrace stack) =>
       FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stack));
 
-  void _release(PreparedCover preparation) {
-    unawaited(
-      widget.assets.discardCover(preparation).catchError(_report),
-    );
-  }
-
   @override
   void dispose() {
-    final prepared = _prepared;
-    if (prepared != null) _release(prepared);
+    unawaited(_owner.close());
     _url.dispose();
     super.dispose();
   }
 
   Future<void> _pick() async {
-    if (_busy) return;
+    if (_picking || _owner.state is MetadataCover$Pending) return;
     setState(() {
-      _busy = true;
+      _picking = true;
       _invalid = false;
     });
     try {
@@ -71,101 +66,93 @@ class _MetadataCoverDialogState extends State<MetadataCoverDialog> {
           ),
         ],
       );
-      if (file == null) return;
-      final prepared = await widget.assets.prepareCover(file.path);
-      if (!mounted) {
-        await widget.assets.discardCover(prepared);
-        return;
-      }
-      final previous = _prepared;
-      setState(() {
-        _prepared = prepared;
-        _url.clear();
-      });
-      if (previous != null) await widget.assets.discardCover(previous);
+      if (file == null || !mounted) return;
+      await _owner.prepare(file.path);
+      if (mounted && _owner.state is MetadataCover$Ready) _url.clear();
     } on Object catch (error, stack) {
       _report(error, stack);
       if (mounted) setState(() => _invalid = true);
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && _picking) setState(() => _picking = false);
     }
   }
 
   void _apply() {
-    final prepared = _prepared;
+    final prepared = _owner.state.prepared;
     final url = Uri.tryParse(_url.text.trim());
     if (prepared == null &&
         (url == null || !url.hasAuthority || !const ['http', 'https'].contains(url.scheme))) {
       setState(() => _invalid = true);
       return;
     }
-    _prepared = null;
+    _owner.take();
     Navigator.of(context)
         .pop(MetadataCoverChoice(prepared: prepared, url: prepared == null ? url : null));
   }
 
   @override
-  Widget build(BuildContext context) {
-    final t = Translations.of(context);
-    final url = Uri.tryParse(_url.text.trim());
-    final validUrl =
-        url != null && url.hasAuthority && const ['http', 'https'].contains(url.scheme);
+  Widget build(BuildContext context) => BlocBuilder<MetadataCoverCubit, MetadataCoverState>(
+    bloc: _owner,
+    builder: (context, state) {
+      final busy = _picking || state is MetadataCover$Pending;
+      final t = Translations.of(context);
+      final url = Uri.tryParse(_url.text.trim());
+      final validUrl =
+          url != null && url.hasAuthority && const ['http', 'https'].contains(url.scheme);
 
-    return PopScope(
-      canPop: !_busy,
-      child: SaAppDialog(
-        title: SaText(t.library.metadataEditor.coverDialog.title),
-        scrollable: true,
-        content: SizedBox(
-          width: 400,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            spacing: AppSpacing.m,
-            children: [
-              SizedBox(
-                width: 146,
-                height: 219,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(AppRadius.card),
-                  child: LibraryCoverImage(
-                    cover: validUrl ? UrlLibraryCover(url) : null,
-                    prepared: _prepared,
-                    decodeWidth: 146,
+      return PopScope(
+        canPop: !busy,
+        child: SaAppDialog(
+          title: SaText(t.library.metadataEditor.coverDialog.title),
+          scrollable: true,
+          content: SizedBox(
+            width: 400,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              spacing: AppSpacing.m,
+              children: [
+                SizedBox(
+                  width: 146,
+                  height: 219,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(AppRadius.card),
+                    child: LibraryCoverImage(
+                      cover: validUrl ? UrlLibraryCover(url) : null,
+                      prepared: state.prepared,
+                      decodeWidth: 146,
+                    ),
                   ),
                 ),
-              ),
-              SaTextField(
-                controller: _url,
-                enabled: !_busy,
-                labelText: t.library.metadataEditor.coverDialog.url,
-                onChanged: (_) {
-                  final previous = _prepared;
-                  setState(() {
-                    _prepared = null;
-                    _invalid = false;
-                  });
-                  if (previous != null) _release(previous);
-                },
-              ),
-              SaTextButton(
-                onPressed: _busy ? null : _pick,
-                child: SaText(t.library.metadataEditor.coverDialog.chooseFile),
-              ),
-              if (_invalid) SaText(t.library.metadataEditor.coverDialog.invalid),
-            ],
+                SaTextField(
+                  controller: _url,
+                  enabled: !busy,
+                  labelText: t.library.metadataEditor.coverDialog.url,
+                  onChanged: (_) {
+                    unawaited(_owner.clear());
+                    setState(() => _invalid = false);
+                  },
+                ),
+                SaTextButton(
+                  onPressed: busy ? null : _pick,
+                  child: SaText(t.library.metadataEditor.coverDialog.chooseFile),
+                ),
+                if (_invalid || state is MetadataCover$Failure)
+                  SaText(t.library.metadataEditor.coverDialog.invalid),
+              ],
+            ),
           ),
+          actions: [
+            SaTextButton(
+              onPressed: busy ? null : () => Navigator.of(context).pop(),
+              child: SaText(t.common.cancel),
+            ),
+            SaTextButton(
+              onPressed: busy ? null : _apply,
+              child: SaText(t.library.metadataEditor.coverDialog.apply),
+            ),
+          ],
         ),
-        actions: [
-          SaTextButton(
-            onPressed: _busy ? null : () => Navigator.of(context).pop(),
-            child: SaText(t.common.cancel),
-          ),
-          SaTextButton(
-            onPressed: _busy ? null : _apply,
-            child: SaText(t.library.metadataEditor.coverDialog.apply),
-          ),
-        ],
-      ),
-    );
-  }
+      );
+    },
+  );
 }

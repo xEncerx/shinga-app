@@ -33,8 +33,9 @@ class GlobalSearchResults extends StatelessWidget {
   /// Opens one source's results.
   final void Function(SourceReference, String?) openSource;
 
-  /// Captures settled history before navigation.
-  final Future<void> Function() capture;
+  /// Starts history capture without delaying navigation.
+  final VoidCallback capture;
+
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context);
@@ -110,8 +111,8 @@ class LocalSearchResults extends StatelessWidget {
   /// Requests the next page for the displayed source and generation.
   final Future<void> Function(SourceReference, int) loadMore;
 
-  /// Captures settled history before navigation.
-  final Future<void> Function() capture;
+  /// Starts history capture without delaying navigation.
+  final VoidCallback capture;
 
   @override
   Widget build(BuildContext context) {
@@ -119,6 +120,14 @@ class LocalSearchResults extends StatelessWidget {
     final source = state.results.single;
     final t = Translations.of(context);
     final failure = source.failure?.reason;
+    if (failure is SourceChanged && source.items.isEmpty) {
+      return Center(
+        child: SaStateMessage.error(
+          title: t.search.failed,
+          description: failure.toMessage(t).description,
+        ),
+      );
+    }
     final messages = SaPagingMessages(
       emptyTitle: t.search.empty,
       errorTitle: t.search.failed,
@@ -141,7 +150,7 @@ class LocalSearchResults extends StatelessWidget {
                 items: source.items,
                 isLoading: source.loading,
                 hasNextPage: source.hasMore,
-                error: failure,
+                error: failure is SourceChanged ? null : failure,
                 onLoadMore: () => loadMore(source.source, state.dataset),
                 messages: messages,
                 padding: const EdgeInsets.all(AppSpacing.m),
@@ -163,6 +172,13 @@ class LocalSearchResults extends StatelessWidget {
                 firstPageErrorBuilder: (_, _, retry) =>
                     _buildFirstPageErrorWidget(failure, retry, t),
               ),
+              if (failure is SourceChanged)
+                SliverToBoxAdapter(
+                  child: SaStateMessage.error(
+                    title: t.search.failed,
+                    description: failure.toMessage(t).description,
+                  ),
+                ),
             ],
           );
         },

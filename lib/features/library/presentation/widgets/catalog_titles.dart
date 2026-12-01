@@ -142,8 +142,8 @@ class CatalogTitleButton extends StatelessWidget {
   /// Selects the pure horizontal presentation.
   final bool tile;
 
-  /// Captures the current search before pushing detail navigation.
-  final Future<void> Function()? beforeNavigate;
+  /// Starts optional search history capture when opening a title.
+  final VoidCallback? beforeNavigate;
 
   @override
   Widget build(BuildContext context) {
@@ -157,7 +157,7 @@ class CatalogTitleButton extends StatelessWidget {
         : SaImageSource.network(url, useCache: false);
     Future<void> open() async {
       final route = ModalRoute.of(context);
-      await beforeNavigate?.call();
+      beforeNavigate?.call();
       if (context.mounted && route?.isCurrent == true) {
         await context.router.push(
           TitleDetailRoute(target: TitleDetailTarget.source(item.reference)),
@@ -192,7 +192,7 @@ class CatalogTitleCarousel extends StatelessWidget {
   final List<CatalogTitlePreview> items;
 
   /// Optional navigation history capture.
-  final Future<void> Function()? beforeNavigate;
+  final VoidCallback? beforeNavigate;
 
   @override
   Widget build(BuildContext context) => SizedBox(

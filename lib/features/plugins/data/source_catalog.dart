@@ -455,7 +455,7 @@ final class SourceSearchSession implements SourceSearchFlow {
     if (_closed) return Future.error(const SourceClosed());
     final flow = _flows[source];
     if (flow == null) return Future.error(ArgumentError('Source is not in this session'));
-    if (flow.retired) return Future.error(const SourceChanged());
+    if (flow.retired) return Future<void>.value();
     if (flow.pending != null) return flow.pending!;
     if (!flow.hasMore) return Future<void>.value();
     final completion = Completer<void>();
@@ -486,7 +486,18 @@ final class SourceSearchSession implements SourceSearchFlow {
             flow.failure = const SourceFailure(SearchUnsupported());
         }
       } on Object catch (error, stack) {
-        completion.completeError(error, stack);
+        if (error is! SourceFailureReason) {
+          if (_closed) {
+            FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stack));
+          } else {
+            _changes.addError(error, stack);
+          }
+        }
+        if (!_closed && !flow.retired) {
+          flow.failure = SourceFailure(
+            error is SourceFailureReason ? error : const SourceEngineFailure(),
+          );
+        }
       } finally {
         flow.pending = null;
         _emit();

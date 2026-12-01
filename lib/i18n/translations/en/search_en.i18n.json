@@ -9,7 +9,8 @@
         "title": "HISTORY",
         "empty": "Find your next title",
         "invitation": "Enter a query to start searching.",
-        "delete": "Remove query"
+        "delete": "Remove query",
+        "failure": "Could not update search history"
     },
     "filters": {
         "title": "Search filters",

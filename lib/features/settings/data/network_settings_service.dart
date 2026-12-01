@@ -168,7 +168,9 @@ final class _NetworkCheck implements NetworkCheck {
       final response = await request.close().timeout(const Duration(seconds: 15));
       await response.drain<void>().timeout(const Duration(seconds: 15));
       return !_cancelled && response.statusCode >= 200 && response.statusCode < 400;
-    } on Object {
+    } on IOException {
+      return false;
+    } on TimeoutException {
       return false;
     } finally {
       _client?.close(force: true);

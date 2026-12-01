@@ -228,6 +228,74 @@ final class SourceProvider extends SourceProviderBase {
     expect(success.environment.source.installationId, record.installationId);
   });
 
+  test('temporary page failure retains cursor and retired flow stays terminal', () async {
+    await app.dispose();
+    final manifest = utf8.encode(_fixtureManifest);
+    final source = utf8.encode('''
+import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
+final class SourceProvider extends SourceProviderBase {
+  Future<SourceSearchSchema> getSearchSchema() async => SourceSearchSchema();
+  Future<SourceSearchResult> search(SourceSearchRequest request) async {
+    if (request.continuation == null) return SourceSearchResult(items: [], nextContinuation: 'cursor');
+    if (request.continuation != 'cursor') throw const SourceInvalidRequestException();
+    if (await context.storage.get('attempted') == null) {
+      await context.storage.set('attempted', true);
+      throw const SourceTemporarilyUnavailableException();
+    }
+    return SourceSearchResult(items: []);
+  }
+  Future<SourceTitleDetails> getTitle(SourceTitleId id) async => throw const SourceNotFoundException();
+}
+''');
+    final signature = await SignatureFormatV1().sign(
+      List<int>.generate(32, (index) => index),
+      manifest,
+      'index.dart',
+      source,
+    );
+    String base64(List<int> value) => base64Url.encode(value).replaceAll('=', '');
+    final record = PluginRegistryEntry(
+      pluginId: 'dev.example.minimal',
+      installationId: 'b' * 32,
+      snapshotId: 'c' * 32,
+      digest: base64(signature.digest),
+      enabled: true,
+      origin: 'imported',
+      signerKey: base64(signature.publicKey),
+      projectId: null,
+      grantedHosts: const [],
+    );
+    await persistence.registry.activate(record, {
+      'manifest.json': manifest,
+      'index.dart': source,
+      'signature.json': signature.toBytes(),
+    });
+    app = await PluginApplication.open(
+      persistence: persistence,
+      network: network,
+      signingIdentity: identity,
+      currentLocale: () => LocaleTag.tryParse('en')!,
+      platform: 'windows',
+    );
+    final reference = app.manager.installed.single.reference;
+    final flow = app.catalog.openLocalSearch(reference, CatalogSearchInput(query: 'test'));
+    await flow.watch().firstWhere((states) => !states.single.loading);
+    expect(flow.states.single.failure, isNull);
+    expect(flow.states.single.hasMore, isTrue);
+    await flow.loadMore(reference);
+    expect(flow.states.single.failure, isNotNull);
+    expect(flow.states.single.hasMore, isTrue);
+    await flow.loadMore(reference);
+    expect(flow.states.single.failure, isNull);
+    expect(flow.states.single.hasMore, isFalse);
+    await app.manager.setEnabled(reference, enabled: false);
+    expect(flow.states.single.failure?.reason, isA<SourceChanged>());
+    expect(flow.states.single.hasMore, isFalse);
+    await flow.loadMore(reference);
+    expect(flow.states.single.failure?.reason, isA<SourceChanged>());
+    await flow.close();
+  });
+
   test('closing during replacement prevents a new search session', () async {
     final boundary = app.catalog.createSearchController();
     await boundary.replaceGlobal('first');

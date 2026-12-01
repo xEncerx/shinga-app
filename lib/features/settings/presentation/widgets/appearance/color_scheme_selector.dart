@@ -20,8 +20,8 @@ class ColorSchemeSelector extends StatelessWidget {
     return BlocSelector<AppSettingsCubit, AppSettingsState, AppThemeMode>(
       selector: (state) => state.settings.themeMode,
       builder: (_, themeMode) => Wrap(
-        runSpacing: AppSpacing.s,
-        spacing: AppSpacing.s,
+        runSpacing: AppSpacing.xs,
+        spacing: AppSpacing.xs,
         children: AppColorScheme.values.map((scheme) {
           final isSelected = scheme == currentScheme;
           final primaryColor = Theme.of(context).effectivePrimaryColor(scheme.toColorScheme());

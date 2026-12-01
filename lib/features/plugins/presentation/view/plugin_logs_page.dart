@@ -28,7 +28,6 @@ final class _PluginLogsPageState extends State<PluginLogsPage> with WidgetsBindi
   PluginManagerApi? _manager;
   PluginLogsController? _controller;
   bool _foreground = true;
-  bool _saving = false;
   final _listInteractions = PluginLogInteractions();
 
   @override
@@ -75,38 +74,16 @@ final class _PluginLogsPageState extends State<PluginLogsPage> with WidgetsBindi
     }
   }
 
-  void _reportFailure(Object error, StackTrace stack) {
-    if (error is! AppFailure) {
-      FlutterError.reportError(
-        FlutterErrorDetails(exception: error, stack: stack, library: 'plugin logs'),
-      );
-    }
-    _failure();
-  }
-
   void _failure() {
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: SaText(Translations.of(context).plugins.logs.actionFailure)));
-  }
-
-  Future<void> _export(PluginLogReport report) async {
-    if (_saving) return;
-    try {
-      setState(() => _saving = true);
-      final bytes = await report.encode();
-      await savePluginLogReport(bytes);
-    } on Object catch (error, stack) {
-      _reportFailure(error, stack);
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
+    ScaffoldMessengerHelper.showError(
+      context: context,
+      title: Translations.of(context).plugins.logs.actionFailure,
+    );
   }
 
   Future<void> _actions() async {
     final t = Translations.of(context);
-    PluginLogReport? captured;
 
     final action = await showSaAdaptiveSurface<_LogAction>(
       context: context,
@@ -148,34 +125,28 @@ final class _PluginLogsPageState extends State<PluginLogsPage> with WidgetsBindi
               tileColor: Colors.transparent,
               onTap: () => context.router.pop(_LogAction.clear),
             ),
-            SaListTile(
-              leading: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.share03)),
-              title: SaText(t.plugins.logs.export),
-              tileColor: Colors.transparent,
-              onTap: () {
-                try {
-                  final plugin = _manager!.installed
-                      .where((item) => item.reference == widget.reference)
-                      .firstOrNull;
-                  if (plugin == null) throw const SourceStaleInstallation();
-                  captured = PluginLogReport(plugin, _manager!.readLogs(widget.reference));
-                  context.router.pop(_LogAction.export);
-                } on Object catch (error, stack) {
-                  _reportFailure(error, stack);
-                  context.router.pop();
-                  return;
-                }
-              },
+            BlocBuilder<PluginLogsController, PluginLogsState>(
+              bloc: _controller,
+              buildWhen: (previous, current) => previous.export != current.export,
+              builder: (context, state) => SaListTile(
+                leading: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.share03)),
+                title: SaText(t.plugins.logs.export),
+                tileColor: Colors.transparent,
+                enabled: state.export is! PluginLogExport$Pending,
+                onTap: state.export is PluginLogExport$Pending
+                    ? null
+                    : () {
+                        unawaited(_controller!.export(savePluginLogReport));
+                        surfaceContext.router.pop(_LogAction.export);
+                      },
+              ),
             ),
           ],
         ),
       ),
     );
     if (!mounted || action == null) return;
-    if (action == _LogAction.export) {
-      if (captured != null) await _export(captured!);
-      return;
-    }
+    if (action == _LogAction.export) return;
     final controller = _controller!..refresh();
     if (controller.state.failed) return;
     switch (action) {
@@ -198,65 +169,71 @@ final class _PluginLogsPageState extends State<PluginLogsPage> with WidgetsBindi
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context).plugins.logs;
-    return Scaffold(
-      appBar: AppBar(
-        leading: const SaBackButton(),
-        title: SaText(t.title),
-        actions: [
-          SaIconButton(
-            tooltip: t.actions,
-            icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.moreVertical)),
-            onPressed: () => unawaited(_actions()),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.m).copyWith(bottom: 0),
-          child: BlocBuilder<PluginLogsController, PluginLogsState>(
-            bloc: _controller,
-            builder: (context, state) => state.failed
-                ? Center(child: SaStateMessage.error(title: t.failure))
-                : Column(
-                    spacing: AppSpacing.s,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          spacing: AppSpacing.s,
-                          children: [
-                            for (final level in ['debug', 'info', 'warn', 'error'])
-                              SaChip(
-                                label: level,
-                                leadingIcon: state.levels.contains(level)
-                                    ? const SaIconSource.huge(
-                                        HugeIconsStrokeRounded.check,
-                                      )
-                                    : null,
-                                onTap: () => _controller!.toggleLevel(level),
-                              ),
-                          ],
+    return BlocListener<PluginLogsController, PluginLogsState>(
+      bloc: _controller,
+      listenWhen: (previous, current) =>
+          previous.export != current.export && current.export is PluginLogExport$Failure,
+      listener: (_, _) => _failure(),
+      child: Scaffold(
+        appBar: AppBar(
+          leading: const SaBackButton(),
+          title: SaText(t.title),
+          actions: [
+            SaIconButton(
+              tooltip: t.actions,
+              icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.moreVertical)),
+              onPressed: () => unawaited(_actions()),
+            ),
+          ],
+        ),
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.m).copyWith(bottom: 0),
+            child: BlocBuilder<PluginLogsController, PluginLogsState>(
+              bloc: _controller,
+              builder: (context, state) => state.failed
+                  ? Center(child: SaStateMessage.error(title: t.failure))
+                  : Column(
+                      spacing: AppSpacing.s,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            spacing: AppSpacing.s,
+                            children: [
+                              for (final level in ['debug', 'info', 'warn', 'error'])
+                                SaChip(
+                                  label: level,
+                                  leadingIcon: state.levels.contains(level)
+                                      ? const SaIconSource.huge(
+                                          HugeIconsStrokeRounded.check,
+                                        )
+                                      : null,
+                                  onTap: () => _controller!.toggleLevel(level),
+                                ),
+                            ],
+                          ),
                         ),
-                      ),
-                      SaTextField(
-                        labelText: t.search,
-                        prefixIcon: const SaIcon(
-                          icon: SaIconSource.huge(HugeIconsStrokeRounded.search01),
+                        SaTextField(
+                          labelText: t.search,
+                          prefixIcon: const SaIcon(
+                            icon: SaIconSource.huge(HugeIconsStrokeRounded.search01),
+                          ),
+                          onChanged: _controller!.search,
                         ),
-                        onChanged: _controller!.search,
-                      ),
-                      const SizedBox(),
-                      Expanded(
-                        child: PluginLogList(
-                          interactions: _listInteractions,
-                          entries: state.ordered,
-                          visible: state.filtered,
-                          onFailure: _failure,
+                        const SizedBox(),
+                        Expanded(
+                          child: PluginLogList(
+                            interactions: _listInteractions,
+                            entries: state.ordered,
+                            visible: state.filtered,
+                            onFailure: _failure,
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
+                      ],
+                    ),
+            ),
           ),
         ),
       ),

@@ -34,6 +34,9 @@ abstract class SearchViewState with _$SearchViewState {
 
     /// Failure to start the selected dataset.
     AppFailure? failure,
+
+    /// Failure of a history operation, independent of the active search.
+    AppFailure? historyFailure,
   }) = _SearchViewState;
 
   const SearchViewState._();

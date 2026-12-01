@@ -19,6 +19,17 @@ final class _History implements SearchHistoryRepository {
   Future<void> clear(SearchScope scope) async {}
 }
 
+final class _FailHistory implements SearchHistoryRepository {
+  @override
+  Stream<List<SearchHistoryEntry>> watch(SearchScope scope) => const Stream.empty();
+  @override
+  Future<void> record(SearchScope scope, String query) async => throw StateError('write failed');
+  @override
+  Future<void> delete(SearchScope scope, String query) async {}
+  @override
+  Future<void> clear(SearchScope scope) async {}
+}
+
 final class _Flow implements SourceSearchFlow {
   _Flow(this.input);
   @override
@@ -62,6 +73,22 @@ final class _Catalog implements SourceCatalogApi {
 }
 
 void main() {
+  test('failed history writes leave the active search and capture usable', () async {
+    final catalog = _Catalog();
+    final controller = GlobalSearchCubit(catalog, _FailHistory());
+    await controller.submit('query');
+    expect(catalog.flows.single.input.query, 'query');
+    expect(controller.state.historyFailure, isNotNull);
+    catalog.flows.single.updates.add([
+      SourceSearchState(source: _source, items: const [], loading: false, hasMore: false),
+    ]);
+    await controller.capture();
+    expect(controller.state.results.single.source, _source);
+    expect(controller.state.historyFailure, isNotNull);
+    await controller.close();
+    await catalog.flows.single.updates.close();
+  });
+
   testWidgets('global edits wait for explicit submit; stale page requests are rejected', (
     tester,
   ) async {

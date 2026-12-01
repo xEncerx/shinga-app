@@ -48,6 +48,121 @@ final class TitleDetailCubit extends Cubit<TitleDetailState> {
   Future<void>? _ratingWork;
   Future<void>? _closeFuture;
   bool _ratingSaving = false;
+  Future<void>? _mutationWork;
+
+  Future<void> _trackMutation(Future<void> work) {
+    _mutationWork = work;
+    return work.whenComplete(() => _mutationWork = null);
+  }
+
+  void _mutationFailed(Object session, Object error, StackTrace stack) {
+    _publish(state.copyWith(mutation: TitleMutation$Failure(session, _failure(error, stack))));
+  }
+
+  /// Saves a note for the membership captured by an editing session.
+  Future<void> submitNote(Object session, String id, String value) {
+    if (_closing || _mutationWork != null || state.mutation is TitleMutation$Pending) {
+      return Future.value();
+    }
+    return _trackMutation(_submitNote(session, id, value));
+  }
+
+  Future<void> _submitNote(Object session, String id, String value) async {
+    _publish(state.copyWith(mutation: TitleMutation$Pending(session)));
+    try {
+      await _library.edits.note(_requireId(id), value);
+      _publish(state.copyWith(mutation: TitleMutation$Success(session)));
+    } on Object catch (error, stack) {
+      _mutationFailed(session, error, stack);
+    }
+  }
+
+  /// Saves both reading checkpoints in one atomic mutation.
+  Future<void> submitCheckpoint(Object session, String id, String chapter, String volume) {
+    if (_closing || _mutationWork != null || state.mutation is TitleMutation$Pending) {
+      return Future.value();
+    }
+    return _trackMutation(_submitCheckpoint(session, id, chapter, volume));
+  }
+
+  Future<void> _submitCheckpoint(Object session, String id, String chapter, String volume) async {
+    _publish(state.copyWith(mutation: TitleMutation$Pending(session)));
+    try {
+      await _library.edits.checkpoint(_requireId(id), chapter: chapter, volume: volume);
+      _publish(state.copyWith(mutation: TitleMutation$Success(session)));
+    } on Object catch (error, stack) {
+      _mutationFailed(session, error, stack);
+    }
+  }
+
+  /// Saves the optional reading URL for the captured membership.
+  Future<void> submitReadUrl(Object session, String id, String? value) {
+    if (_closing || _mutationWork != null || state.mutation is TitleMutation$Pending) {
+      return Future.value();
+    }
+    return _trackMutation(_submitReadUrl(session, id, value));
+  }
+
+  Future<void> _submitReadUrl(Object session, String id, String? value) async {
+    _publish(state.copyWith(mutation: TitleMutation$Pending(session)));
+    try {
+      await _library.edits.readUrl(_requireId(id), value);
+      _publish(state.copyWith(mutation: TitleMutation$Success(session)));
+    } on Object catch (error, stack) {
+      _mutationFailed(session, error, stack);
+    }
+  }
+
+  /// Creates membership or assigns its bookmark.
+  Future<void> submitBookmark(Object session, String? membershipId, String bookmarkId) {
+    if (_closing || _mutationWork != null || state.mutation is TitleMutation$Pending) {
+      return Future.value();
+    }
+    return _trackMutation(_submitBookmark(session, membershipId, bookmarkId));
+  }
+
+  Future<void> _submitBookmark(Object session, String? membershipId, String bookmarkId) async {
+    _publish(state.copyWith(mutation: TitleMutation$Pending(session)));
+    try {
+      if (membershipId != null) {
+        await _library.edits.bookmark(_requireId(membershipId), bookmarkId);
+      } else {
+        while (_entryId == null && _request != null && !_closing && !isClosed) {
+          await _request;
+        }
+        if (_entryId != null || _closing || isClosed) {
+          throw const LibraryEntryMissing('unsaved membership');
+        }
+        final reference = state.data!.sourceDetails.preview.reference;
+        final saved = await _library.add(
+          LibraryKey(reference.source.pluginId, reference.titleId),
+          bookmarkId: bookmarkId,
+        );
+        if (!_closing && !isClosed) await _observe(saved);
+      }
+      _publish(state.copyWith(mutation: TitleMutation$Success(session)));
+    } on Object catch (error, stack) {
+      _mutationFailed(session, error, stack);
+    }
+  }
+
+  /// Removes only the membership captured by the confirmation dialog.
+  Future<void> submitRemove(Object session, String id) {
+    if (_closing || _mutationWork != null || state.mutation is TitleMutation$Pending) {
+      return Future.value();
+    }
+    return _trackMutation(_submitRemove(session, id));
+  }
+
+  Future<void> _submitRemove(Object session, String id) async {
+    _publish(state.copyWith(mutation: TitleMutation$Pending(session)));
+    try {
+      await _library.remove(_requireId(id));
+      _publish(state.copyWith(mutation: TitleMutation$Success(session)));
+    } on Object catch (error, stack) {
+      _mutationFailed(session, error, stack);
+    }
+  }
 
   AppFailure _failure(Object error, StackTrace stackTrace) {
     if (error is AppFailure) return error;
@@ -242,30 +357,6 @@ final class TitleDetailCubit extends Cubit<TitleDetailState> {
     return expected;
   }
 
-  /// Creates membership or changes only the selected bookmark.
-  Future<void> bookmark(String bookmarkId) async {
-    while (_entryId == null && _request != null && !_closing && !isClosed) {
-      await _request;
-    }
-    if (_closing || isClosed) throw StateError('Title detail is closed');
-    final id = _entryId;
-    if (id != null) {
-      await _library.edits.bookmark(id, bookmarkId);
-    } else {
-      await _startRequest(() async {
-        final reference = state.data!.sourceDetails.preview.reference;
-        final saved = await _library.addOrBookmark(
-          LibraryKey(reference.source.pluginId, reference.titleId),
-          bookmarkId: bookmarkId,
-        );
-        if (!_closing && !isClosed) await _observe(saved);
-      });
-    }
-  }
-
-  /// Permanently removes the currently observed membership and its personal data.
-  Future<void> remove(String id) async => await _library.remove(_requireId(id));
-
   /// Resolves the URL, or returns null when this request is no longer current.
   Future<String?> resolveReadUrl(String title) async {
     if (_closing || isClosed) return null;
@@ -301,16 +392,6 @@ final class TitleDetailCubit extends Cubit<TitleDetailState> {
       unawaited(_readRequests.remove(cancellation));
     }
   }
-
-  /// Saves the optional reading URL without source normalization.
-  Future<void> readUrl(String id, String? value) => _library.edits.readUrl(_requireId(id), value);
-
-  /// Publishes both manual checkpoint strings atomically.
-  Future<void> checkpoint(String id, String chapter, String volume) =>
-      _library.edits.checkpoint(_requireId(id), chapter: chapter, volume: volume);
-
-  /// Saves the complete raw Markdown note, including an empty clear.
-  Future<void> note(String id, String value) => _library.edits.note(_requireId(id), value);
 
   /// Displays membership-bound nullable intent and persists the latest selection.
   void rate(int? value) {
@@ -431,6 +512,8 @@ final class TitleDetailCubit extends Cubit<TitleDetailState> {
     if (membershipWork != null) await release(() => membershipWork);
     final ratingWork = _ratingWork;
     if (ratingWork != null) await release(() => ratingWork);
+    final mutationWork = _mutationWork;
+    if (mutationWork != null) await release(() => mutationWork);
     if (firstError != null) Error.throwWithStackTrace(firstError!, firstStack!);
   }
 }

@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:plugin_host_persistence/plugin_host_persistence.dart';
 import 'package:shinga/features/plugins/domain/domain.dart';
+import 'package:shinga/features/plugins/presentation/infrastructure/plugin_log_report.dart';
 
 part 'plugin_logs_state.dart';
 
@@ -104,6 +105,30 @@ final class PluginLogsController extends Cubit<PluginLogsState> {
 
   /// Reverses admission order.
   void reverse() => emit(state.copyWith(newestFirst: !state.newestFirst));
+
+  /// Captures the report immediately, before the calling surface is dismissed.
+  Future<void> export(Future<bool> Function(Uint8List) save) async {
+    if (_closing || state.export is PluginLogExport$Pending) return;
+    emit(state.copyWith(export: const PluginLogExport$Pending()));
+    try {
+      final plugin = _manager.installed.where((item) => item.reference == reference).firstOrNull;
+      if (plugin == null) throw const SourceStaleInstallation();
+      final report = PluginLogReport(plugin, _manager.readLogs(reference));
+      final bytes = await report.encode();
+      if (_closing || isClosed) return;
+      await save(bytes);
+      if (!_closing && !isClosed) emit(state.copyWith(export: const PluginLogExport$Idle()));
+    } on Object catch (error, stack) {
+      if (isClosed) {
+        FlutterError.reportError(
+          FlutterErrorDetails(exception: error, stack: stack, library: 'plugin logs'),
+        );
+      } else {
+        addError(error, stack);
+      }
+      if (!_closing && !isClosed) emit(state.copyWith(export: const PluginLogExport$Failure()));
+    }
+  }
 
   @override
   Future<void> close() async {

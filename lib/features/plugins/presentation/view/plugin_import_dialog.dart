@@ -1,80 +1,81 @@
+import 'dart:async';
+
 import 'package:auto_route/auto_route.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shinga/core/failures/app_failure.dart';
+import 'package:shinga/core/core.dart';
 import 'package:shinga/features/plugins/domain/domain.dart';
 import 'package:shinga/features/plugins/presentation/infrastructure/plugin_zip_picker.dart';
+import 'package:shinga/features/plugins/presentation/state/plugin_library/plugin_library_controller.dart';
 import 'package:shinga/features/plugins/presentation/view/plugin_candidate_dialog.dart';
 import 'package:shinga/i18n/extensions/app_failure_i18n.dart';
 import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// Runs acquisition, retryable preparation and a distinct all-host decision.
-///
-/// Native selection is the default. An explicit caller acquisition callback can
-/// supply an already selected package without duplicating installation policy.
-Future<InstalledPlugin?> importPluginZip(
-  BuildContext context,
-  PluginManagerApi manager, {
+/// Presents native and confirmation UI for the library's import interaction.
+Future<void> importPluginZip(
+  BuildContext context, {
   Future<PluginPackageAcquisition?> Function()? openPackage,
 }) async {
-  PluginPackageAcquisition? operation;
+  final owner = context.read<PluginLibraryController>();
+  final manager = openPackage == null ? context.deps.pluginManager : null;
+  final acquire = openPackage ?? () => PluginZipPicker.open(manager!);
+  if (owner.state.interaction is! PluginImport$Idle) return;
+  final route = ModalRoute.of(context);
   try {
-    operation = await (openPackage ?? () => PluginZipPicker.open(manager))();
-    if (operation == null) return null;
-    if (!context.mounted) return null;
-    final PluginInstallDecision? candidate;
-    if (operation.state == PluginPackageOpenState.passwordRequired) {
-      candidate = await showDialog<PluginInstallDecision>(
+    await owner.begin(acquire);
+    if (!context.mounted || route?.isCurrent != true) return;
+    if (owner.state.interaction is PluginImport$Password) {
+      final prepared = await showDialog<bool>(
         context: context,
-        builder: (_) => _PasswordPreparation(operation: operation!),
+        builder: (_) => BlocProvider.value(value: owner, child: const _PasswordPreparation()),
       );
-    } else {
-      candidate = await operation.prepare();
+      if (prepared != true) return;
     }
-    if (candidate == null || !context.mounted) return null;
+    if (!context.mounted || route?.isCurrent != true) return;
+    final phase = owner.state.interaction;
+    if (phase is PluginImport$Failure) {
+      await _showFailure(context, phase.failure);
+      return;
+    }
+    if (phase is! PluginImport$Candidate) return;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (_) => PluginCandidateDialog(candidate: candidate!),
+      builder: (_) => PluginCandidateDialog(candidate: phase.candidate),
     );
-    if (confirmed != true || !context.mounted) return null;
-    return await manager.install(
-      candidate,
-      grantedHosts: candidate.manifest.permissions.network?.hosts ?? [],
-      acknowledgedWarnings: candidate.warnings.toSet(),
-      cleanReplacement: candidate.kind == PluginInstallKind.cleanReplacement,
-    );
-  } on Object catch (error, stack) {
-    if (error is! AppFailure) {
-      FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stack));
+    if (confirmed != true || !context.mounted || route?.isCurrent != true) return;
+    await owner.install();
+    if (!context.mounted || route?.isCurrent != true) return;
+    final outcome = owner.state.interaction;
+    if (outcome is PluginImport$Failure) {
+      await _showFailure(context, outcome.failure);
+    } else if (outcome is PluginImport$Installed) {
+      final installed = outcome.plugin;
+      owner.cancel();
+      if (installed.readiness == PluginReadiness.configurationRequired) {
+        await context.router.push(PluginInfoRoute(reference: installed.reference));
+      } else {
+        await context.router.push(SourceHomeRoute(source: installed.reference));
+      }
     }
-    if (context.mounted) {
-      final t = Translations.of(context);
-      final failure = error is AppFailure ? error : const PluginOperationFailed();
-      await showInfoDialog(
-        context,
-        t.plugins.addPlugin.importZip,
-        failure.toMessage(t).description,
-      );
-    }
-    return null;
   } finally {
-    operation?.close();
+    if (!owner.isClosed) owner.cancel();
   }
 }
 
+Future<void> _showFailure(BuildContext context, AppFailure failure) async {
+  final t = Translations.of(context);
+  await showInfoDialog(context, t.plugins.addPlugin.importZip, failure.toMessage(t).description);
+}
+
 final class _PasswordPreparation extends StatefulWidget {
-  const _PasswordPreparation({required this.operation});
-
-  final PluginPackageAcquisition operation;
-
+  const _PasswordPreparation();
   @override
   State<_PasswordPreparation> createState() => _PasswordPreparationState();
 }
 
 final class _PasswordPreparationState extends State<_PasswordPreparation> {
   final _password = TextEditingController();
-  bool _isLoading = false;
-  AppFailure? _failure;
 
   @override
   void dispose() {
@@ -85,64 +86,64 @@ final class _PasswordPreparationState extends State<_PasswordPreparation> {
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context);
-
-    return SaAppDialog(
-      title: SaText(t.plugins.passwordDialog.title),
-      scrollable: true,
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        spacing: AppSpacing.m,
-        children: [
-          SaText(t.plugins.passwordDialog.description, style: AppTextStyle.body),
-          SaTextField(
-            controller: _password,
-            enabled: !_isLoading,
-            labelText: t.plugins.passwordDialog.title,
-            isPassword: true,
-            errorText: _failure?.toMessage(t).description,
-            errorMaxLines: 2,
-            onSubmitted: (_) => _prepare(),
-            passwordToggleLabel: (isVisible) =>
-                isVisible ? t.common.fields.hideLabel : t.common.fields.showLabel,
+    return BlocConsumer<PluginLibraryController, PluginLibraryState>(
+      listenWhen: (a, b) => a.interaction != b.interaction,
+      listener: (context, state) {
+        if (state.interaction is PluginImport$Candidate) {
+          _password.clear();
+          final route = ModalRoute.of(context);
+          if (route != null && route.isActive) Navigator.of(context).removeRoute(route, true);
+        }
+      },
+      builder: (context, state) {
+        final phase = state.interaction;
+        final pending = phase is PluginImport$Preparing;
+        final failure = phase is PluginImport$PasswordFailure ? phase.failure : null;
+        return SaAppDialog(
+          title: SaText(t.plugins.passwordDialog.title),
+          scrollable: true,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: AppSpacing.m,
+            children: [
+              SaText(t.plugins.passwordDialog.description, style: AppTextStyle.body),
+              SaTextField(
+                controller: _password,
+                enabled: !pending,
+                labelText: t.plugins.passwordDialog.title,
+                isPassword: true,
+                errorText: failure?.toMessage(t).description,
+                errorMaxLines: 2,
+                onSubmitted: (_) => _prepare(),
+                passwordToggleLabel: (visible) =>
+                    visible ? t.common.fields.hideLabel : t.common.fields.showLabel,
+              ),
+            ],
           ),
-        ],
-      ),
-      actions: [
-        SaTextButton(
-          onPressed: () {
-            widget.operation.close();
-            context.router.pop();
-          },
-          child: SaText(t.common.cancel),
-        ),
-        SaPrimaryButton(
-          isLoading: _isLoading,
-          onPressed: switch (_failure) {
-            null || PluginArchivePasswordRequired() || PluginArchiveDecryptionFailed() => _prepare,
-            _ => null,
-          },
-          child: SaText(t.plugins.passwordDialog.prepare),
-        ),
-      ],
+          actions: [
+            SaTextButton(
+              onPressed: () {
+                context.read<PluginLibraryController>().cancel();
+                Navigator.of(context).pop();
+              },
+              child: SaText(t.common.cancel),
+            ),
+            SaPrimaryButton(
+              isLoading: pending,
+              onPressed: switch (failure) {
+                null ||
+                PluginArchivePasswordRequired() ||
+                PluginArchiveDecryptionFailed() => _prepare,
+                _ => null,
+              },
+              child: SaText(t.plugins.passwordDialog.prepare),
+            ),
+          ],
+        );
+      },
     );
   }
 
-  Future<void> _prepare() async {
-    if (_isLoading) return;
-    setState(() => _isLoading = true);
-    try {
-      final candidate = await widget.operation.prepare(password: _password.text);
-      _password.clear();
-      if (mounted) context.router.pop(candidate);
-    } on Object catch (error, stack) {
-      if (error is! AppFailure) {
-        FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stack));
-      }
-      if (mounted) {
-        setState(() => _failure = error is AppFailure ? error : const PluginOperationFailed());
-      }
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
-  }
+  void _prepare() =>
+      unawaited(context.read<PluginLibraryController>().prepare(password: _password.text));
 }
