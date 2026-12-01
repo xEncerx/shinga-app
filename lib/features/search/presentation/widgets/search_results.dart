@@ -17,7 +17,7 @@ class GlobalSearchResults extends StatelessWidget {
     required this.controller,
     required this.sourceName,
     required this.openSource,
-    required this.capture,
+    required this.onActivate,
     super.key,
   });
 
@@ -33,8 +33,8 @@ class GlobalSearchResults extends StatelessWidget {
   /// Opens one source's results.
   final void Function(SourceReference, String?) openSource;
 
-  /// Starts history capture without delaying navigation.
-  final VoidCallback capture;
+  /// Activates a selected title.
+  final void Function(CatalogTitlePreview) onActivate;
 
   @override
   Widget build(BuildContext context) {
@@ -69,7 +69,7 @@ class GlobalSearchResults extends StatelessWidget {
                       onTap: () => openSource(source.source, state.executedQuery),
                     ),
                     if (source.items.isNotEmpty)
-                      CatalogTitleCarousel(items: source.items, beforeNavigate: capture),
+                      CatalogTitleCarousel(items: source.items, onActivate: onActivate),
                     if (source.loading)
                       const LinearProgressIndicator()
                     else if (source.failure case SourceFailure<void>(:final reason))
@@ -98,7 +98,7 @@ class LocalSearchResults extends StatelessWidget {
     required this.state,
     required this.controller,
     required this.loadMore,
-    required this.capture,
+    required this.onActivate,
     super.key,
   });
 
@@ -111,8 +111,8 @@ class LocalSearchResults extends StatelessWidget {
   /// Requests the next page for the displayed source and generation.
   final Future<void> Function(SourceReference, int) loadMore;
 
-  /// Starts history capture without delaying navigation.
-  final VoidCallback capture;
+  /// Activates a selected title.
+  final void Function(CatalogTitlePreview) onActivate;
 
   @override
   Widget build(BuildContext context) {
@@ -167,7 +167,7 @@ class LocalSearchResults extends StatelessWidget {
                   key: ValueKey(item.reference),
                   item: item,
                   tile: !isCardStyle,
-                  beforeNavigate: capture,
+                  onActivate: onActivate,
                 ),
                 firstPageErrorBuilder: (_, _, retry) =>
                     _buildFirstPageErrorWidget(failure, retry, t),

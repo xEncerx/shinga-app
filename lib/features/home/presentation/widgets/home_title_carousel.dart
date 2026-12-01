@@ -1,4 +1,6 @@
+import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shinga/core/core.dart';
 import 'package:shinga/features/library/presentation/widgets/catalog_titles.dart';
 import 'package:shinga/features/plugins/domain/source_models.dart';
 import 'package:shinga/features/titles/titles.dart';
@@ -28,6 +30,9 @@ class HomeTitleCarousel extends StatelessWidget {
             delegate: SliverChildBuilderDelegate(
               (context, index) => CatalogTitleButton(
                 item: items[(-index - 1) % items.length],
+                onActivate: (item) => context.router.push(
+                  TitleDetailRoute(target: TitleDetailTarget.source(item.reference)),
+                ),
               ),
               childCount: looping ? null : 0,
               addSemanticIndexes: false,
@@ -37,7 +42,12 @@ class HomeTitleCarousel extends StatelessWidget {
             key: _center,
             itemExtent: TitleCard.defaultWidth,
             delegate: SliverChildBuilderDelegate(
-              (context, index) => CatalogTitleButton(item: items[index % items.length]),
+              (context, index) => CatalogTitleButton(
+                item: items[index % items.length],
+                onActivate: (item) => context.router.push(
+                  TitleDetailRoute(target: TitleDetailTarget.source(item.reference)),
+                ),
+              ),
               childCount: looping ? null : items.length,
               addSemanticIndexes: false,
             ),

@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:auto_route/auto_route.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/core/core.dart';
@@ -134,7 +133,12 @@ class _CatalogBookmarks extends InheritedWidget {
 /// One catalog item using the shared bounded overlay and pure title primitives.
 class CatalogTitleButton extends StatelessWidget {
   /// Uses card presentation unless a local result or wide group requests a tile.
-  const CatalogTitleButton({required this.item, this.tile = false, this.beforeNavigate, super.key});
+  const CatalogTitleButton({
+    required this.item,
+    required this.onActivate,
+    this.tile = false,
+    super.key,
+  });
 
   /// Real provider preview; no detail acquisition is performed here.
   final CatalogTitlePreview item;
@@ -142,8 +146,8 @@ class CatalogTitleButton extends StatelessWidget {
   /// Selects the pure horizontal presentation.
   final bool tile;
 
-  /// Starts optional search history capture when opening a title.
-  final VoidCallback? beforeNavigate;
+  /// Activates this title in the owning presentation flow.
+  final void Function(CatalogTitlePreview) onActivate;
 
   @override
   Widget build(BuildContext context) {
@@ -155,21 +159,12 @@ class CatalogTitleButton extends StatelessWidget {
     final cover = url == null
         ? const SaImageSource.asset('assets/images/404_placeholder.png')
         : SaImageSource.network(url, useCache: false);
-    Future<void> open() async {
-      final route = ModalRoute.of(context);
-      beforeNavigate?.call();
-      if (context.mounted && route?.isCurrent == true) {
-        await context.router.push(
-          TitleDetailRoute(target: TitleDetailTarget.source(item.reference)),
-        );
-      }
-    }
 
     return tile
         ? TitleTile(
             previewCover: cover,
             previewName: item.title.resolveLocale(t),
-            onTap: open,
+            onTap: () => onActivate(item),
             bookmarkName: bookmark?.i18n(t),
             bookmarkIcon: bookmark?.icon,
             bookmarkColor: bookmark == null ? null : Color(bookmark.argb),
@@ -177,7 +172,7 @@ class CatalogTitleButton extends StatelessWidget {
         : TitleCard(
             previewCover: cover,
             previewName: item.title.resolveLocale(t),
-            onTap: open,
+            onTap: () => onActivate(item),
             bookmarkColor: bookmark == null ? null : Color(bookmark.argb),
           );
   }
@@ -186,13 +181,13 @@ class CatalogTitleButton extends StatelessWidget {
 /// Lazy horizontal cards shared by homes and global source search groups.
 class CatalogTitleCarousel extends StatelessWidget {
   /// Preserves provider order unless the owning state supplied a random selection.
-  const CatalogTitleCarousel({required this.items, this.beforeNavigate, super.key});
+  const CatalogTitleCarousel({required this.items, required this.onActivate, super.key});
 
   /// Bounded current section items.
   final List<CatalogTitlePreview> items;
 
-  /// Optional navigation history capture.
-  final VoidCallback? beforeNavigate;
+  /// Activates a selected title.
+  final void Function(CatalogTitlePreview) onActivate;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -202,7 +197,7 @@ class CatalogTitleCarousel extends StatelessWidget {
       itemExtent: TitleCard.defaultWidth,
       itemCount: items.length,
       itemBuilder: (context, index) =>
-          CatalogTitleButton(item: items[index], beforeNavigate: beforeNavigate),
+          CatalogTitleButton(item: items[index], onActivate: onActivate),
     ),
   );
 }

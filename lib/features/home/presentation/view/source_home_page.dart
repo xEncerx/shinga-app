@@ -138,7 +138,14 @@ class _SourceHomeBody extends StatelessWidget {
                                   )
                                 else if (section.layout == CatalogHomeLayout.carousel)
                                   SliverToBoxAdapter(
-                                    child: CatalogTitleCarousel(items: section.items),
+                                    child: CatalogTitleCarousel(
+                                      items: section.items,
+                                      onActivate: (item) => context.router.push(
+                                        TitleDetailRoute(
+                                          target: TitleDetailTarget.source(item.reference),
+                                        ),
+                                      ),
+                                    ),
                                   )
                                 else
                                   SliverGrid.builder(
@@ -150,7 +157,14 @@ class _SourceHomeBody extends StatelessWidget {
                                     ),
                                     itemCount: section.items.length,
                                     itemBuilder: (context, index) => Center(
-                                      child: CatalogTitleButton(item: section.items[index]),
+                                      child: CatalogTitleButton(
+                                        item: section.items[index],
+                                        onActivate: (item) => context.router.push(
+                                          TitleDetailRoute(
+                                            target: TitleDetailTarget.source(item.reference),
+                                          ),
+                                        ),
+                                      ),
                                     ),
                                   ),
                               ],

@@ -1,4 +1,3 @@
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:plugin_protocol/plugin_values.dart' show LocaleTag;
 import 'package:shinga/features/library/library.dart';
@@ -12,25 +11,44 @@ class TitleDetailWideLayout extends StatelessWidget {
   /// Creates the wide composition without acquiring source data.
   const TitleDetailWideLayout({
     required this.data,
-    required this.onBookmarkPressed,
     this.onEdit,
+    this.refreshAction,
+    this.sideActions,
+    this.rating,
+    this.note,
+    this.headerAction,
+    this.candidateAction,
     super.key,
   });
 
   /// Immutable effective metadata.
   final TitleDetailMetadata data;
 
-  /// Opens the shared bookmark dialog.
-  final VoidCallback onBookmarkPressed;
-
-  /// Opens metadata editing for saved membership.
+  /// Opens metadata editing.
   final VoidCallback? onEdit;
 
-  Future<void> _refresh(BuildContext context) => context.read<TitleDetailCubit>().refresh();
+  /// Optional page-owned refresh control.
+  final Widget? refreshAction;
+
+  /// Reading and bookmark actions.
+  final Widget? sideActions;
+
+  /// Rating presentation.
+  final Widget? rating;
+
+  /// Personal note presentation.
+  final Widget? note;
+
+  /// Optional page-owned header action.
+  final Widget? headerAction;
+
+  /// Candidate-specific selection action.
+  final Widget? candidateAction;
 
   @override
   Widget build(BuildContext context) {
-    final locale = LocaleTag.tryParse(Translations.of(context).$meta.locale.languageTag)!;
+    final t = Translations.of(context);
+    final locale = LocaleTag.tryParse(t.$meta.locale.languageTag)!;
     final cover = data.value(LibraryField.cover, locale);
     final title = data.value(LibraryField.title, locale)!;
     final aliases = data.value(LibraryField.alternativeTitles, locale) ?? const <String>[];
@@ -39,7 +57,6 @@ class TitleDetailWideLayout extends StatelessWidget {
     final authors = data.value(LibraryField.authors, locale) ?? const <String>[];
     final description = data.value(LibraryField.description, locale);
     final source = data.sourceDetails;
-    final t = Translations.of(context);
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: AppBar(
@@ -47,24 +64,16 @@ class TitleDetailWideLayout extends StatelessWidget {
         elevation: 0,
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,
-        leading: const SaBackButton(),
+        leading: SaBackButton(onPressed: () => Navigator.of(context).maybePop()),
         actions: [
+          ?headerAction,
           if (onEdit != null)
             SaIconButton(
               tooltip: t.library.metadataEditor.title,
               onPressed: onEdit,
               icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.edit04)),
             ),
-          BlocSelector<TitleDetailCubit, TitleDetailState, bool>(
-            selector: (state) => state.status == TitleDetailStatus.loading,
-            builder: (context, loading) => SaIconButton(
-              tooltip: t.common.refresh,
-              onPressed: loading ? null : () => _refresh(context),
-              icon: const SaIcon(
-                icon: SaIconSource.huge(HugeIconsStrokeRounded.refresh04, strokeWidth: 2),
-              ),
-            ),
-          ),
+          ?refreshAction,
         ],
       ),
       body: Stack(
@@ -87,14 +96,8 @@ class TitleDetailWideLayout extends StatelessWidget {
                       spacing: AppSpacing.m,
                       children: [
                         LibraryCoverImage(cover: cover, decodeWidth: 256, useCache: data.isSaved),
-                        TitleDetailReadingSection(title: title),
-                        SaTextButton(
-                          onPressed: onBookmarkPressed,
-                          child: SaText(
-                            t.titleDetail.bookmarkDialog.title,
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
+                        ?sideActions,
+                        ?candidateAction,
                       ],
                     ),
                   ),
@@ -112,11 +115,7 @@ class TitleDetailWideLayout extends StatelessWidget {
                                 style: AppTextStyle.h5,
                               ),
                             ),
-                            TitleDetailPersonalRating(
-                              wide: true,
-                              rating: source.rating,
-                              scoredBy: source.scoredBy,
-                            ),
+                            ?rating,
                           ],
                         ),
                         TitleDetailWideInfoSection(
@@ -133,7 +132,7 @@ class TitleDetailWideLayout extends StatelessWidget {
                         if (categories.isNotEmpty) TitleDetailCategories(categories: categories),
                         if (authors.isNotEmpty) TitleDetailAuthors(authors: authors),
                         if (description != null) TitleDetailDescription(description: description),
-                        const TitleDetailNoteSection(),
+                        ?note,
                       ],
                     ),
                   ),

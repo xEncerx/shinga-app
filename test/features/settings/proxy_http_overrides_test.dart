@@ -176,7 +176,8 @@ void main() {
     test('plugin HTTPS proxy challenge with $password credentials', () async {
       final certificate = await File('packages/plugin_host_network/test/fixtures/http_cert.pem')
           .readAsBytes();
-      final key = await File('packages/plugin_host_network/test/fixtures/http_key.pem').readAsBytes();
+      final key = await File('packages/plugin_host_network/test/fixtures/http_key.pem')
+          .readAsBytes();
       final context = SecurityContext()
         ..useCertificateChainBytes(certificate)
         ..usePrivateKeyBytes(key);
@@ -200,7 +201,10 @@ void main() {
             ..statusCode = HttpStatus.proxyAuthenticationRequired
             ..contentLength = 0
             ..persistentConnection = false;
-          request.response.headers.set(HttpHeaders.proxyAuthenticateHeader, 'Basic realm="fixture"');
+          request.response.headers.set(
+            HttpHeaders.proxyAuthenticateHeader,
+            'Basic realm="fixture"',
+          );
           await request.response.close();
           return;
         }
@@ -210,8 +214,16 @@ void main() {
         sockets.add(upstream);
         socket
           ..add(ascii.encode('HTTP/1.1 200 Connection Established\r\n\r\n'))
-          ..listen(upstream.add, onDone: upstream.destroy, onError: (Object _) => upstream.destroy());
-        upstream.listen(socket.add, onDone: socket.destroy, onError: (Object _) => socket.destroy());
+          ..listen(
+            upstream.add,
+            onDone: upstream.destroy,
+            onError: (Object _) => upstream.destroy(),
+          );
+        upstream.listen(
+          socket.add,
+          onDone: socket.destroy,
+          onError: (Object _) => socket.destroy(),
+        );
       });
       final trusted = SecurityContext()..setTrustedCertificatesBytes(certificate);
       final policy = ProxyHttpOverrides(const SystemProxySettings())

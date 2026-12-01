@@ -145,12 +145,17 @@ final class LibraryApplication {
   });
 
   /// Transfers without merging or rewriting any personal value or checkpoint URL.
+  /// When supplied, [expectedOrigin] must match the binding captured before acquisition.
   Future<void> transfer(
     String id,
     LibraryKey destination, {
+    LibraryKey? expectedOrigin,
     PluginCancellationToken? cancellation,
   }) => _admit(() async {
     final binding = await _repository.binding(id);
+    if (expectedOrigin != null && binding.key != expectedOrigin) {
+      throw LibraryOriginChanged(expectedOrigin, binding.key);
+    }
     final snapshot = await _fetch(destination, cancellation);
     await _repository.replaceSource(
       id,

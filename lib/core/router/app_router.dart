@@ -46,6 +46,14 @@ class AppRouter extends RootStackRouter {
     AutoRoute(page: SearchRoute.page, path: '/search'),
     AutoRoute(page: LoggerRoute.page, path: '/logger'),
     AutoRoute(page: TitleDetailRoute.page, path: '/title'),
+    AutoRoute(
+      page: SourceTransferRoute.page,
+      path: '/source-transfer',
+      children: [
+        AutoRoute(page: TransferSearchRoute.page, initial: true),
+        AutoRoute(page: TransferCandidateRoute.page),
+      ],
+    ),
     AutoRoute(page: MetadataEditorRoute.page, path: '/library/:id/edit'),
     AutoRoute(page: WebviewReaderRoute.page, path: '/reader'),
     AutoRoute(page: SettingsAdBlockerRoute.page, path: '/adblocker-settings'),

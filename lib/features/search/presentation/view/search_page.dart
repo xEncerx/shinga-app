@@ -10,6 +10,7 @@ import 'package:shinga/features/search/presentation/widgets/filters/search_filte
 import 'package:shinga/features/search/presentation/widgets/search_app_bar.dart';
 import 'package:shinga/features/search/presentation/widgets/search_history.dart';
 import 'package:shinga/features/search/presentation/widgets/search_results.dart';
+import 'package:shinga/features/titles/titles.dart';
 import 'package:shinga/i18n/i18n.dart';
 import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
@@ -26,24 +27,79 @@ class SearchPage extends StatelessWidget {
   /// Executed query passed by source-group navigation.
   final String? initialQuery;
   @override
+  Widget build(BuildContext context) => SearchSurface(
+    source: source,
+    initialQuery: initialQuery,
+    executeInitialQuery: true,
+    onTitle: (item) =>
+        context.router.push(TitleDetailRoute(target: TitleDetailTarget.source(item.reference))),
+    onSource: (source, query) =>
+        context.router.push(SearchRoute(source: source, initialQuery: query)),
+  );
+}
+
+/// A retained search entry with caller-owned navigation intents.
+class SearchSurface extends StatelessWidget {
+  /// Seeds an optional draft separately from executing it.
+  const SearchSurface({
+    required this.onTitle,
+    required this.onSource,
+    this.source,
+    this.initialQuery,
+    this.executeInitialQuery = false,
+    super.key,
+  });
+
+  /// Optional source scope.
+  final SourceReference? source;
+
+  /// Suggested or executed initial query.
+  final String? initialQuery;
+
+  /// Whether to execute the initial query immediately.
+  final bool executeInitialQuery;
+
+  /// Activates a title selected from results.
+  final void Function(CatalogTitlePreview) onTitle;
+
+  /// Opens a source group using its executed query.
+  final void Function(SourceReference, String?) onSource;
+
+  @override
   Widget build(BuildContext context) => BlocProvider<SearchCubit>(
     create: (_) {
       final deps = context.deps;
       final owner = source == null
           ? GlobalSearchCubit(deps.sourceCatalog, deps.searchHistory)
           : SourceSearchCubit(deps.sourceCatalog, deps.searchHistory, source!);
-      if (initialQuery?.trim().isNotEmpty ?? false) owner.observe(owner.submit(initialQuery));
+      if (executeInitialQuery && (initialQuery?.trim().isNotEmpty ?? false)) {
+        owner.observe(owner.submit(initialQuery));
+      } else if (initialQuery != null) {
+        owner.prefill(initialQuery!);
+      }
       return owner;
     },
-    child: _SearchBody(source: source, initialQuery: initialQuery),
+    child: _SearchBody(
+      source: source,
+      initialQuery: initialQuery,
+      onTitle: onTitle,
+      onSource: onSource,
+    ),
   );
 }
 
 class _SearchBody extends StatefulWidget {
-  const _SearchBody({required this.source, required this.initialQuery});
+  const _SearchBody({
+    required this.source,
+    required this.initialQuery,
+    required this.onTitle,
+    required this.onSource,
+  });
 
   final SourceReference? source;
   final String? initialQuery;
+  final void Function(CatalogTitlePreview) onTitle;
+  final void Function(SourceReference, String?) onSource;
 
   @override
   State<_SearchBody> createState() => _SearchBodyState();
@@ -82,7 +138,10 @@ class _SearchBodyState extends State<_SearchBody> {
     await context.router.maybePop();
   }
 
-  void _captureBeforeNavigation() => unawaited(_owner.capture());
+  void _activate(CatalogTitlePreview item) {
+    unawaited(_owner.capture());
+    widget.onTitle(item);
+  }
 
   Future<void> _filters() async {
     if (_openingFilters || _owner is! SourceSearchCubit) return;
@@ -194,7 +253,7 @@ class _SearchBodyState extends State<_SearchBody> {
                       ? GlobalSearchResults(
                           state: state,
                           controller: _scroll,
-                          capture: _captureBeforeNavigation,
+                          onActivate: _activate,
                           sourceName: (source) =>
                               context.deps.pluginManager.installed
                                   .where((plugin) => plugin.reference == source)
@@ -202,19 +261,15 @@ class _SearchBodyState extends State<_SearchBody> {
                                   ?.manifest
                                   .name ??
                               source.pluginId,
-                          openSource: (source, query) => _owner.observe(() async {
+                          openSource: (source, query) {
                             unawaited(_owner.capture());
-                            if (context.mounted) {
-                              await context.router.push(
-                                SearchRoute(source: source, initialQuery: query),
-                              );
-                            }
-                          }()),
+                            widget.onSource(source, query);
+                          },
                         )
                       : LocalSearchResults(
                           state: state,
                           controller: _scroll,
-                          capture: _captureBeforeNavigation,
+                          onActivate: _activate,
                           loadMore: _owner.loadMore,
                         );
                 },

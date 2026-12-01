@@ -87,6 +87,9 @@ abstract class SearchCubit extends Cubit<SearchViewState> {
   /// Updates editing state; subclasses decide whether edits execute.
   void edit(String query) => _publish(query: query);
 
+  /// Seeds an initial draft without scheduling a search.
+  void prefill(String query) => _publish(query: query);
+
   /// Cancels any delayed realtime intent before explicit submission.
   Future<void> submit([String? query]) {
     _debounce?.cancel();

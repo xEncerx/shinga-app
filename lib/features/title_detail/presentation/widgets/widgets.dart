@@ -10,6 +10,7 @@ export 'title_detail_immersive_cover.dart';
 export 'title_detail_localizable_name.dart';
 export 'title_detail_narrow_info_section.dart';
 export 'title_detail_personal_sections.dart';
+export 'title_detail_placeholder.dart';
 export 'title_detail_rating_badge.dart';
 export 'title_detail_rating_section.dart';
 export 'title_detail_read_button.dart';

@@ -231,7 +231,7 @@ extension AppFailureI18n on AppFailure {
         title: failures.libraryTargetOccupied.title,
         description: failures.libraryTargetOccupied.description,
       ),
-      'LibraryBindingChanged' => FailureMessage(
+      'LibraryBindingChanged' || 'LibraryOriginChanged' => FailureMessage(
         title: failures.libraryBindingChanged.title,
         description: failures.libraryBindingChanged.description,
       ),

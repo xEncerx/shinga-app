@@ -116,6 +116,13 @@ class _HomeBody extends StatelessWidget {
                                             : row - 1 < state.groups[kind]!.length
                                             ? CatalogTitleButton(
                                                 item: state.groups[kind]![row - 1],
+                                                onActivate: (item) => context.router.push(
+                                                  TitleDetailRoute(
+                                                    target: TitleDetailTarget.source(
+                                                      item.reference,
+                                                    ),
+                                                  ),
+                                                ),
                                                 tile: true,
                                               )
                                             : const SizedBox.shrink(),
@@ -137,7 +144,14 @@ class _HomeBody extends StatelessWidget {
                                   spacing: AppSpacing.s,
                                   children: [
                                     SaText(kind.i18n, style: AppTextStyle.title),
-                                    CatalogTitleCarousel(items: state.groups[kind]!),
+                                    CatalogTitleCarousel(
+                                      items: state.groups[kind]!,
+                                      onActivate: (item) => context.router.push(
+                                        TitleDetailRoute(
+                                          target: TitleDetailTarget.source(item.reference),
+                                        ),
+                                      ),
+                                    ),
                                   ],
                                 ),
                               );

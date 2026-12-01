@@ -42,6 +42,18 @@ final class LibraryTargetOccupied extends LibraryFailure {
   final LibraryKey key;
 }
 
+/// A transfer's confirmed logical source no longer matches the binding.
+final class LibraryOriginChanged extends LibraryFailure {
+  /// Records the expected and current logical identities.
+  const LibraryOriginChanged(this.expected, this.actual) : super(code: 'LibraryOriginChanged');
+
+  /// Origin confirmed by the caller.
+  final LibraryKey expected;
+
+  /// Origin captured at operation start.
+  final LibraryKey actual;
+}
+
 /// A source result became stale after membership transfer or refresh.
 final class LibraryBindingChanged extends LibraryFailure {
   /// Retains both generations needed to explain a rejected publication.

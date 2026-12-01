@@ -1,4 +1,31 @@
 {
+    "transfer": {
+        "change": "Change source",
+        "use": "Use this source",
+        "transferDialog": {
+            "title": "Transfer title?",
+            "current": "Current source",
+            "destination": "New source",
+            "preserved": "Your bookmark, reading progress, rating, note, saved URL and metadata changes will be preserved.",
+            "userData": "Your data",
+            "warning": "Your data stays with this title",
+            "bookmark": "Bookmark",
+            "progress": "Progress",
+            "rating": "Rating",
+            "note": "Note",
+            "overrides": "Metadata changes",
+            "none": "None",
+            "present": "Present",
+            "chapter": "Chapter",
+            "volume": "Volume",
+            "changes": "$count changed fields"
+        },
+        "occupied": "This title is already in your library.",
+        "same": "This is the current source.",
+        "missing": "This title is no longer in your library.",
+        "failed": "Could not change source. Please try again.",
+        "loading": "Checking availability…"
+    },
     "editError": "Could not save. Your changes are still here; try again.",
     "bookmarkDialog": {
         "title": "Change bookmark",

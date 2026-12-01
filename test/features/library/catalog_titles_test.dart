@@ -102,7 +102,7 @@ void main() {
           home: Scaffold(
             body: CatalogTitles(
               items: [preview],
-              child: CatalogTitleButton(item: preview, tile: true),
+              child: CatalogTitleButton(item: preview, tile: true, onActivate: (_) {}),
             ),
           ),
         ),

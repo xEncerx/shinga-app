@@ -85,11 +85,11 @@ class _EditorState extends State<_Editor> {
           content: SaText(t.library.metadataEditor.discardDialog.description),
           actions: [
             SaTextButton(
-              onPressed: () => Navigator.pop(context, false),
+              onPressed: () => Navigator.of(context).pop(false),
               child: SaText(t.common.cancel),
             ),
             SaTextButton(
-              onPressed: () => Navigator.pop(context, true),
+              onPressed: () => Navigator.of(context).pop(true),
               child: SaText(t.library.metadataEditor.discardDialog.confirm),
             ),
           ],
@@ -163,11 +163,11 @@ class _EditorState extends State<_Editor> {
         ),
         actions: [
           SaTextButton(
-            onPressed: () => Navigator.pop(context, false),
+            onPressed: () => Navigator.of(context).pop(false),
             child: SaText(t.common.cancel),
           ),
           SaTextButton(
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: () => Navigator.of(context).pop(true),
             child: SaText(t.library.metadataEditor.resetDialog.apply),
           ),
         ],

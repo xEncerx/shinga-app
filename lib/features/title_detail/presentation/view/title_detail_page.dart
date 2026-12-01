@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:plugin_protocol/plugin_values.dart' show LocaleTag;
 import 'package:shinga/core/core.dart';
+import 'package:shinga/features/library/library.dart';
 import 'package:shinga/features/title_detail/presentation/presentation.dart';
 import 'package:shinga/features/titles/titles.dart';
 import 'package:shinga/i18n/i18n.dart';
@@ -88,56 +90,82 @@ class _TitleDetailBody extends StatelessWidget {
     child: BlocSelector<TitleDetailCubit, TitleDetailState, TitleDetailData?>(
       selector: (state) => state.data,
       builder: (context, data) {
-        if (data == null) return _TitleDetailEmpty(onRetry: () => _retry(context));
+        if (data == null) {
+          return BlocBuilder<TitleDetailCubit, TitleDetailState>(
+            buildWhen: (a, b) => a.error != b.error || a.status != b.status,
+            builder: (context, state) {
+              final t = Translations.of(context);
+              final message = state.error?.toMessage(t);
+              return message == null
+                  ? const TitleDetailPlaceholder.loading()
+                  : TitleDetailPlaceholder.error(
+                      title: message.title,
+                      description: message.description,
+                      retryLabel: t.common.refresh,
+                      onRetry: () => _retry(context),
+                    );
+            },
+          );
+        }
         final entry = data.entry;
+        final t = Translations.of(context);
+        final title = data.metadata.value(
+          LibraryField.title,
+          LocaleTag.tryParse(t.$meta.locale.languageTag)!,
+        )!;
+        final headerAction = entry == null
+            ? null
+            : SaIconButton(
+                tooltip: t.titleDetail.transfer.change,
+                onPressed: () =>
+                    context.router.push(SourceTransferRoute(id: entry.id, query: title)),
+                icon: const SaIcon(
+                  icon: SaIconSource.huge(HugeIconsStrokeRounded.arrowDataTransferVertical),
+                ),
+              );
         void edit() => context.router.push(MetadataEditorRoute(id: entry!.id));
         return context.isTabletOrLarger
             ? TitleDetailWideLayout(
                 data: data.metadata,
-                onBookmarkPressed: () => _bookmark(context),
+                refreshAction: BlocSelector<TitleDetailCubit, TitleDetailState, bool>(
+                  selector: (state) => state.status == TitleDetailStatus.loading,
+                  builder: (context, loading) => SaIconButton(
+                    tooltip: t.common.refresh,
+                    onPressed: loading ? null : () => _retry(context),
+                    icon: const SaIcon(
+                      icon: SaIconSource.huge(HugeIconsStrokeRounded.refresh04, strokeWidth: 2),
+                    ),
+                  ),
+                ),
+                sideActions: Column(
+                  children: [
+                    TitleDetailReadingSection(title: title),
+                    SaTextButton(
+                      onPressed: () => _bookmark(context),
+                      child: SaText(t.titleDetail.bookmarkDialog.title),
+                    ),
+                  ],
+                ),
+                rating: TitleDetailPersonalRating(
+                  wide: true,
+                  rating: data.metadata.sourceDetails.rating,
+                  scoredBy: data.metadata.sourceDetails.scoredBy,
+                ),
+                note: const TitleDetailNoteSection(),
                 onEdit: entry == null ? null : edit,
+                headerAction: headerAction,
               )
             : TitleDetailNarrowLayout(
                 data: data.metadata,
                 onMenuPressed: () => _menu(context),
                 onEdit: entry == null ? null : edit,
+                headerAction: headerAction,
+                onRefresh: () => _retry(context),
+                personalRating: const TitleDetailPersonalRating(),
+                reading: TitleDetailReadingSection(title: title),
+                note: const TitleDetailNoteSection(),
               );
       },
-    ),
-  );
-}
-
-class _TitleDetailEmpty extends StatelessWidget {
-  const _TitleDetailEmpty({required this.onRetry});
-
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(leading: const SaBackButton()),
-    body: Center(
-      child: BlocBuilder<TitleDetailCubit, TitleDetailState>(
-        buildWhen: (a, b) => a.error != b.error || a.status != b.status,
-        builder: (context, state) {
-          final t = Translations.of(context);
-          final message = state.error?.toMessage(t);
-          return message == null
-              ? Column(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: AppSpacing.m,
-                  children: [
-                    const SizedBox(width: 160, child: SaProgressIndicator()),
-                    SaText(t.common.loading, style: AppTextStyle.body),
-                  ],
-                )
-              : SaStateMessage.error(
-                  title: message.title,
-                  description: message.description,
-                  buttonText: t.common.refresh,
-                  onPressed: onRetry,
-                );
-        },
-      ),
     ),
   );
 }

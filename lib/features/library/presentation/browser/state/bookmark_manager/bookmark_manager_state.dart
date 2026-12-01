@@ -123,7 +123,7 @@ final class BookmarkMutation$ReorderFailure extends BookmarkMutation$Failure {
 
   /// Attempted item order.
   final List<String> order;
-  
+
   @override
   List<Object?> get props => [session, failure, order];
 }
