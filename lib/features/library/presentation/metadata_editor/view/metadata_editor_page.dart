@@ -215,6 +215,14 @@ class _EditorState extends State<_Editor> {
             leading: SaBackButton(
               onPressed: state.saving ? null : _exit,
             ),
+            actions: [
+              SaIconButton(
+                icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.save)),
+                onPressed: state.saving ? null : _save,
+                tooltip: t.common.save,
+              ),
+            ],
+            actionsPadding: const EdgeInsets.only(right: AppSpacing.s),
           ),
           body: SafeArea(
             child: !state.loaded
@@ -395,14 +403,6 @@ class _EditorState extends State<_Editor> {
                             if (state.invalid) SaText(t.library.metadataEditor.invalid),
                             if (state.failure != null || state.unexpectedFailure)
                               SaText(t.library.metadataEditor.failed),
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: SaPrimaryButton(
-                                onPressed: state.saving ? null : _save,
-                                isLoading: state.saving,
-                                child: SaText(t.common.save),
-                              ),
-                            ),
                           ],
                         ),
                       ),
