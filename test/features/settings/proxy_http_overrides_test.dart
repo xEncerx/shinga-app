@@ -3,6 +3,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:plugin_host_network/plugin_host_network.dart';
+import 'package:plugin_protocol/plugin_http.dart';
+import 'package:plugin_protocol/plugin_protocol.dart';
+import 'package:plugin_runtime/plugin_runtime.dart';
+import 'package:plugin_runtime/src/execution/plugin_host_bridge.dart' show PluginHttpReply;
 import 'package:shinga/core/network/proxy_http_overrides.dart';
 import 'package:system_proxy_reader/system_proxy_reader.dart';
 
@@ -166,6 +171,109 @@ void main() {
       await server.close(force: true);
     }
   });
+
+  for (final password in ['pass', 'wrong']) {
+    test('plugin HTTPS proxy challenge with $password credentials', () async {
+      final certificate = await File('packages/plugin_host_network/test/fixtures/http_cert.pem')
+          .readAsBytes();
+      final key = await File('packages/plugin_host_network/test/fixtures/http_key.pem').readAsBytes();
+      final context = SecurityContext()
+        ..useCertificateChainBytes(certificate)
+        ..usePrivateKeyBytes(key);
+      final origin = await HttpServer.bindSecure(InternetAddress.loopbackIPv4, 0, context);
+      var originRequests = 0;
+      origin.listen((request) async {
+        originRequests++;
+        request.response.write('through authenticated tunnel');
+        await request.response.close();
+      }, onError: (Object _) {});
+      final proxy = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final sockets = <Socket>[];
+      final seen = <String?>[];
+      final expected = 'Basic ${base64Encode(utf8.encode('user:pass'))}';
+      proxy.listen((request) async {
+        expect(request.method, 'CONNECT');
+        final authorization = request.headers.value(HttpHeaders.proxyAuthorizationHeader);
+        seen.add(authorization);
+        if (authorization != expected) {
+          request.response
+            ..statusCode = HttpStatus.proxyAuthenticationRequired
+            ..contentLength = 0
+            ..persistentConnection = false;
+          request.response.headers.set(HttpHeaders.proxyAuthenticateHeader, 'Basic realm="fixture"');
+          await request.response.close();
+          return;
+        }
+        final socket = await request.response.detachSocket(writeHeaders: false);
+        sockets.add(socket);
+        final upstream = await Socket.connect(InternetAddress.loopbackIPv4, origin.port);
+        sockets.add(upstream);
+        socket
+          ..add(ascii.encode('HTTP/1.1 200 Connection Established\r\n\r\n'))
+          ..listen(upstream.add, onDone: upstream.destroy, onError: (Object _) => upstream.destroy());
+        upstream.listen(socket.add, onDone: socket.destroy, onError: (Object _) => socket.destroy());
+      });
+      final trusted = SecurityContext()..setTrustedCertificatesBytes(certificate);
+      final policy = ProxyHttpOverrides(const SystemProxySettings())
+        ..useCustom('http://user:$password@127.0.0.1:${proxy.port}');
+      var directConnections = 0;
+      final service = PluginNetworkService(
+        resolver: (_) async {
+          directConnections++;
+          return [InternetAddress.loopbackIPv4];
+        },
+      );
+      final host = NetworkHostPattern.tryParse('api.example.com')!;
+      final session = service.bindInstallation(
+        'a' * 32,
+        requestedHosts: [host],
+        grantedHosts: [host],
+      );
+      PluginHttpCommand command(String host) => PluginHttpCommand.fromNative({
+        'method': 'GET',
+        'url': 'https://$host/',
+        'responseKind': 'text',
+        'followRedirects': true,
+        'query': <Object?>[],
+        'defaults': <String, String>{},
+        'headers': <String, String>{},
+        'timeoutMicros': 5000000,
+        'body': null,
+      });
+      try {
+        await HttpOverrides.runZoned(() async {
+          final denied = await session.execute(command('other.example.com'), null);
+          expect((denied as PluginHttpFailure).error, PluginHttpErrorCode.denied);
+          expect(seen, isEmpty);
+          final result = await session.execute(command('api.example.com'), null);
+          if (password == 'pass') {
+            expect(result, isA<PluginHttpSuccess>());
+            final success = result as PluginHttpSuccess;
+            expect(success.status, HttpStatus.ok);
+            expect(
+              PluginHttpReply('fixture', 1, success).decode()['body'],
+              'through authenticated tunnel',
+            );
+            expect(originRequests, 1);
+          } else {
+            expect(result, isA<PluginHttpFailure>());
+            expect((result as PluginHttpFailure).error, PluginHttpErrorCode.transportFailed);
+            expect(originRequests, 0);
+          }
+        }, createHttpClient: (_) => policy.createHttpClient(trusted));
+        expect(seen, [null, 'Basic ${base64Encode(utf8.encode('user:$password'))}']);
+        expect(directConnections, 0);
+      } finally {
+        await service.dispose();
+        for (final socket in sockets) {
+          socket.destroy();
+        }
+        await proxy.close(force: true);
+        await origin.close(force: true);
+        await service.deferredCleanup;
+      }
+    });
+  }
 
   test('custom proxy routing does not expose credentials and can be changed', () {
     final policy = ProxyHttpOverrides(const SystemProxySettings());

@@ -164,7 +164,17 @@ final class PluginNetworkSession implements PluginHttpSession {
 
   Future<ConnectionTask<Socket>> _connect(Uri uri, String? proxyHost, int? proxyPort) async {
     final work = Zone.current[_workKey]! as _RequestWork..check();
-    _require(uri);
+    // Authentication can reopen CONNECT with a scheme-less internal URI.
+    // Plugin authority always belongs to the current logical destination.
+    _require(work.destination);
+    if (proxyHost != null && !uri.hasScheme) {
+      // Dart can resend rejected proxy credentials without another auth callback.
+      // Permit the challenge retry, but never loop until the request deadline.
+      if (work.proxyAuthenticationRetried) {
+        throw const PluginNetworkException(PluginHttpErrorCode.transportFailed);
+      }
+      work.proxyAuthenticationRetried = true;
+    }
     ConnectionTask<Socket> task;
     if (proxyHost != null) {
       // The device proxy is trusted to resolve the ultimate origin. Do not
@@ -188,7 +198,7 @@ final class PluginNetworkSession implements PluginHttpSession {
       work
         ..socket = connection
         ..check();
-      _require(uri);
+      _require(work.destination);
       if (proxyHost == null && uri.scheme == 'https') {
         // Upgrade the physically pinned socket while checking the logical TLS
         // hostname. SecureSocket.secure does not perform another DNS lookup.
@@ -306,6 +316,7 @@ final class PluginNetworkSession implements PluginHttpSession {
     for (var redirects = 0; ; redirects++) {
       work
         ..destination = uri
+        ..proxyAuthenticationRetried = false
         ..check();
       _require(uri);
       final outgoing = await _getClient().openUrl(method, uri);
@@ -655,6 +666,7 @@ final class _RequestWork {
   _RequestWork(this.destination);
 
   Uri destination;
+  bool proxyAuthenticationRetried = false;
   ConnectionTask<Socket>? task;
   Socket? socket;
   HttpClientRequest? request;
