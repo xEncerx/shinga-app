@@ -12,7 +12,7 @@ import 'package:shinga_plugin_sdk/shinga_plugin_sdk.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  // This case reads host-side example files; device storage is exercised below.
+  // This case reads host-side fixtures; device storage is exercised below.
   testWidgets(
     'minimal source completes the full production Plugin API-v1 flow',
     (tester) async {
@@ -24,7 +24,9 @@ void main() {
         catalog: catalog,
       );
       final inspected = await inspector.inspect(
-        DirectoryPluginPackageReader(Directory('examples/plugins/minimal_source')),
+        DirectoryPluginPackageReader(
+          Directory('packages/plugin_runtime_d4rt/integration_test/fixtures/minimal_source'),
+        ),
       );
       expect(
         inspected,

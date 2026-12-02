@@ -1,0 +1,8 @@
+{
+  "manifestVersion": 1,
+  "id": "dev.example.minimal",
+  "name": "Minimal Source",
+  "version": "1.0.0",
+  "pluginApiVersion": ">=1.0.0 <2.0.0",
+  "entry": "index.dart"
+}

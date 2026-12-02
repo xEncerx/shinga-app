@@ -230,7 +230,7 @@ void main() {
     'legal structural-looking range and multi IDs survive runtime admission and interpretation',
     () async {
       final original = await File(
-        '../../examples/plugins/minimal_source/index.dart',
+        'integration_test/fixtures/minimal_source/index.dart',
       ).readAsString();
       for (final id in ['directions', 'sort', 'cover', 'canonical']) {
         for (final kind in ['range', 'multiChoice']) {
@@ -316,7 +316,9 @@ void main() {
   }, timeout: const Timeout(Duration(minutes: 2)));
 
   test('invalid author defaults remain plugin failures rather than selection failures', () async {
-    final source = await File('../../examples/plugins/minimal_source/index.dart').readAsString();
+    final source = await File(
+      'integration_test/fixtures/minimal_source/index.dart',
+    ).readAsString();
     final runtime = await _openExample(
       source: source.replaceFirst('defaultValue: NumberValue(0)', 'defaultValue: NumberValue(-1)'),
     );
@@ -371,11 +373,13 @@ Future<_ExampleRuntime> _openExample({String? source}) async {
         catalog: catalog,
       ).inspect(
         source == null
-            ? DirectoryPluginPackageReader(Directory('../../examples/plugins/minimal_source'))
+            ? DirectoryPluginPackageReader(
+                Directory('integration_test/fixtures/minimal_source'),
+              )
             : MemoryPluginPackageReader(
                 files: {
                   pluginManifestPath: await File(
-                    '../../examples/plugins/minimal_source/manifest.json',
+                    'integration_test/fixtures/minimal_source/manifest.json',
                   ).readAsBytes(),
                   'index.dart': utf8.encode(source),
                 },
