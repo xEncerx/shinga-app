@@ -10,7 +10,7 @@ on:
       - completed
 
 env:
-  FLUTTER_VERSION: '3.47.0'
+  FLUTTER_VERSION: '3.50.1'
   JAVA_VERSION: '17'
   PUB_CACHE: D:\a\_temp\pub-cache
   GRADLE_USER_HOME: D:\a\_temp\gradle
@@ -19,8 +19,10 @@ jobs:
   release:
     name: Build and publish release
     runs-on: windows-2022
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
-
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     permissions:
       contents: write
 
@@ -186,6 +188,21 @@ jobs:
         if: ${{ steps.release_info.outputs.should_build == 'true' }}
         run: dart run slang
 
+      - name: Generate plugin protocol bridges
+        if: ${{ steps.release_info.outputs.should_build == 'true' }}
+        working-directory: packages/plugin_protocol
+        run: dart run build_runner build --delete-conflicting-outputs
+
+      - name: Generate plugin SDK bridges
+        if: ${{ steps.release_info.outputs.should_build == 'true' }}
+        working-directory: packages/shinga_plugin_sdk
+        run: dart run build_runner build --delete-conflicting-outputs
+
+      - name: Generate plugin persistence database
+        if: ${{ steps.release_info.outputs.should_build == 'true' }}
+        working-directory: packages/plugin_host_persistence
+        run: dart run build_runner build --delete-conflicting-outputs
+
       - name: Generate code
         if: ${{ steps.release_info.outputs.should_build == 'true' }}
         run: dart run build_runner build --delete-conflicting-outputs
@@ -197,16 +214,12 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          BASE_URL: ${{ secrets.BASE_URL }}
-          API_BASE_URL: ${{ secrets.API_BASE_URL }}
         run: |
           $requiredSecrets = @(
             "KEYSTORE_BASE64",
             "KEYSTORE_PASSWORD",
             "KEY_PASSWORD",
-            "KEY_ALIAS",
-            "BASE_URL",
-            "API_BASE_URL"
+            "KEY_ALIAS"
           )
 
           foreach ($secretName in $requiredSecrets) {
@@ -235,12 +248,7 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          BASE_URL: ${{ secrets.BASE_URL }}
-          API_BASE_URL: ${{ secrets.API_BASE_URL }}
-        run: |
-          flutter build apk --release --split-per-abi `
-            --dart-define "BASE_URL=$env:BASE_URL" `
-            --dart-define "API_BASE_URL=$env:API_BASE_URL"
+        run: flutter build apk --release --split-per-abi
 
       - name: Stop Gradle daemons
         if: ${{ always() && steps.release_info.outputs.should_build == 'true' }}
@@ -259,13 +267,7 @@ jobs:
 
       - name: Build Windows app
         if: ${{ steps.release_info.outputs.should_build == 'true' }}
-        env:
-          BASE_URL: ${{ secrets.BASE_URL }}
-          API_BASE_URL: ${{ secrets.API_BASE_URL }}
-        run: |
-          flutter build windows --release `
-            --dart-define "BASE_URL=$env:BASE_URL" `
-            --dart-define "API_BASE_URL=$env:API_BASE_URL"
+        run: flutter build windows --release
 
       - name: Prepare release artifacts
         if: ${{ steps.release_info.outputs.should_build == 'true' }}

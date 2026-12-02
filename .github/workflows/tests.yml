@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - main
+      - dev
+      - feature/**
+      - release/**
   pull_request:
     branches:
       - main
@@ -12,7 +15,7 @@ on:
       - release/**
 
 env:
-  FLUTTER_VERSION: '3.47.0'
+  FLUTTER_VERSION: '3.50.1'
   PUB_CACHE: D:\a\_temp\pub-cache
 
 jobs:
@@ -56,7 +59,7 @@ jobs:
         run: flutter pub get
 
       - name: Check formatting
-        run: dart format --set-exit-if-changed .
+        run: dart format --output=none --set-exit-if-changed .
 
       - name: Generate translations
         run: dart run slang
@@ -102,6 +105,10 @@ jobs:
         working-directory: packages/plugin_runtime_d4rt
         run: dart test integration_test
 
+      - name: Test plugin network
+        working-directory: packages/plugin_host_network
+        run: dart test
+
       - name: Test interpreted HTTP integration
         working-directory: packages/plugin_host_network
         run: dart test integration_test
@@ -109,3 +116,64 @@ jobs:
       - name: Test plugin persistence
         working-directory: packages/plugin_host_persistence
         run: flutter test
+
+      - name: Test native Windows integration
+        run: flutter test integration_test -d windows
+
+  android-integration:
+    name: Native Android integration
+    runs-on: ubuntu-latest
+    env:
+      PUB_CACHE: /home/runner/.pub-cache
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Generate translations
+        run: dart run slang
+
+      - name: Generate plugin protocol bridges
+        working-directory: packages/plugin_protocol
+        run: dart run build_runner build --delete-conflicting-outputs
+
+      - name: Generate plugin SDK bridges
+        working-directory: packages/shinga_plugin_sdk
+        run: dart run build_runner build --delete-conflicting-outputs
+
+      - name: Generate plugin persistence database
+        working-directory: packages/plugin_host_persistence
+        run: dart run build_runner build --delete-conflicting-outputs
+
+      - name: Generate code
+        run: dart run build_runner build --delete-conflicting-outputs
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Test native Android integration
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_2
+          script: flutter test integration_test -d emulator-5554
