@@ -2,22 +2,45 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// Immediately edits a nullable personal score in a compact rating control.
-class TitleDetailRatingSlider extends StatelessWidget {
+/// Previews a nullable personal score and commits it when interaction ends.
+class TitleDetailRatingSlider extends StatefulWidget {
   /// Uses zero only as the visual reset position.
   const TitleDetailRatingSlider({this.rating, this.onRatingChanged, super.key});
 
   /// Nullable personal score from one through ten.
   final int? rating;
 
-  /// Receives null for reset and a score otherwise.
+  /// Receives null for reset and a score otherwise when interaction ends.
   final ValueChanged<int?>? onRatingChanged;
 
-  void _change(double value) => onRatingChanged?.call(value.round() == 0 ? null : value.round());
+  @override
+  State<TitleDetailRatingSlider> createState() => _TitleDetailRatingSliderState();
+}
+
+class _TitleDetailRatingSliderState extends State<TitleDetailRatingSlider> {
+  double? _draftValue;
+
+  @override
+  void didUpdateWidget(TitleDetailRatingSlider oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.onRatingChanged == null) _draftValue = null;
+  }
+
+  void _preview(double value) {
+    setState(() => _draftValue = value);
+  }
+
+  void _commit(double value) {
+    setState(() => _draftValue = null);
+    final rating = value.round();
+    widget.onRatingChanged?.call(rating == 0 ? null : rating);
+  }
 
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context);
+    final value = _draftValue ?? (widget.rating ?? 0).toDouble();
+    final rating = value.round() == 0 ? null : value.round();
     return SizedBox(
       width: 240,
       height: 48,
@@ -50,11 +73,13 @@ class TitleDetailRatingSlider extends StatelessWidget {
                     child: Slider(
                       max: 10,
                       divisions: 10,
-                      value: (rating ?? 0).toDouble(),
+                      value: value,
                       label: rating?.toString() ?? t.titleDetail.rating.reset,
                       semanticFormatterCallback: (value) =>
                           value == 0 ? t.titleDetail.rating.reset : value.round().toString(),
-                      onChanged: onRatingChanged == null ? null : _change,
+                      onChangeStart: widget.onRatingChanged == null ? null : _preview,
+                      onChanged: widget.onRatingChanged == null ? null : _preview,
+                      onChangeEnd: widget.onRatingChanged == null ? null : _commit,
                     ),
                   ),
                 ),
