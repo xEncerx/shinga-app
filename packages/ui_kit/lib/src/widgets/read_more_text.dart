@@ -443,6 +443,22 @@ class _SaReadMoreTextState extends State<SaReadMoreText> {
             }
         }
 
+        var contentWidth = textPainter.maxIntrinsicWidth.clamp(0.0, maxWidth);
+        if (needsExpansion && widget.isExpandable) {
+          textPainter
+            ..text = TextSpan(
+              text: isCollapsed ? widget.expandButtonLabel : widget.collapseButtonLabel,
+              style: widget.actionButtonStyle ?? AppTextStyle.bodyBold,
+            )
+            ..maxLines = null
+            ..ellipsis = null
+            ..layout(maxWidth: maxWidth);
+          if (textPainter.width > contentWidth) {
+            contentWidth = textPainter.width;
+          }
+        }
+        textPainter.dispose();
+
         Widget richTextResult = RichText(
           text: TextSpan(
             style: effectiveTextStyle,
@@ -481,30 +497,39 @@ class _SaReadMoreTextState extends State<SaReadMoreText> {
           );
         }
 
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AnimatedSize(
-              duration: widget.animationDuration,
-              curve: widget.animationCurve,
-              alignment: Alignment.topCenter,
-              child: Stack(
-                alignment: Alignment.bottomCenter,
-                children: [
-                  richTextResult,
-                  if (needsExpansion &&
-                      widget.isExpandable &&
-                      isCollapsed &&
-                      widget.showExpandableGradient)
-                    _buildExpandButton(context),
-                ],
-              ),
+        return Align(
+          alignment: AlignmentDirectional.topStart,
+          child: SizedBox(
+            width: contentWidth,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AnimatedSize(
+                  duration: widget.animationDuration,
+                  curve: widget.animationCurve,
+                  alignment: Alignment.topCenter,
+                  child: Stack(
+                    alignment: Alignment.bottomCenter,
+                    children: [
+                      SizedBox(
+                        width: double.infinity,
+                        child: richTextResult,
+                      ),
+                      if (needsExpansion &&
+                          widget.isExpandable &&
+                          isCollapsed &&
+                          widget.showExpandableGradient)
+                        _buildExpandButton(context),
+                    ],
+                  ),
+                ),
+                if (needsExpansion &&
+                    widget.isExpandable &&
+                    (!isCollapsed || !widget.showExpandableGradient))
+                  _buildActionButton(),
+              ],
             ),
-            if (needsExpansion &&
-                widget.isExpandable &&
-                (!isCollapsed || !widget.showExpandableGradient))
-              _buildActionButton(),
-          ],
+          ),
         );
       },
     );
