@@ -21,7 +21,7 @@ env:
 jobs:
   test:
     name: Format, analyze, and test
-    runs-on: windows-latest
+    runs-on: windows-2022
 
     defaults:
       run:
