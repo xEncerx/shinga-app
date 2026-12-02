@@ -237,6 +237,16 @@
             "default_dart": null,
             "default_client_dart": null,
             "dsl_features": []
+          },
+          {
+            "name": "plugin_headers",
+            "getter_name": "pluginHeaders",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": "const CustomExpression('\\'null\\'')",
+            "default_client_dart": null,
+            "dsl_features": []
           }
         ],
         "is_virtual": false,
@@ -1184,7 +1194,7 @@
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"app_settings\" (\"id\" INTEGER NOT NULL, \"read_mode\" TEXT NOT NULL, \"title_button_style\" TEXT NOT NULL, \"theme_mode\" TEXT NOT NULL, \"color_scheme\" TEXT NOT NULL, \"language\" TEXT NOT NULL, \"is_ad_blocker_enabled\" INTEGER NOT NULL CHECK (\"is_ad_blocker_enabled\" IN (0, 1)), PRIMARY KEY (\"id\"), CHECK (id = 1));"
+          "sql": "CREATE TABLE IF NOT EXISTS \"app_settings\" (\"id\" INTEGER NOT NULL, \"read_mode\" TEXT NOT NULL, \"title_button_style\" TEXT NOT NULL, \"theme_mode\" TEXT NOT NULL, \"color_scheme\" TEXT NOT NULL, \"language\" TEXT NOT NULL, \"is_ad_blocker_enabled\" INTEGER NOT NULL CHECK (\"is_ad_blocker_enabled\" IN (0, 1)), \"plugin_headers\" TEXT NOT NULL DEFAULT 'null', PRIMARY KEY (\"id\"), CHECK (id = 1));"
         }
       ]
     },
