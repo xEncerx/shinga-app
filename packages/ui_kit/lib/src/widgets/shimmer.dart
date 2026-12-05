@@ -10,7 +10,7 @@ class SaShimmer extends StatelessWidget {
     this.baseColor,
     this.highlightColor,
     this.period = const Duration(seconds: 1),
-    this.loop = 3,
+    this.loop = 10,
     this.child,
   });
 
