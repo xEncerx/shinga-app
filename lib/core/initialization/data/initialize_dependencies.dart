@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:plugin_host_network/plugin_host_network.dart';
@@ -24,7 +23,6 @@ import 'package:shinga/features/settings/data/repositories/app_settings_reposito
 import 'package:shinga/i18n/translations.g.dart';
 import 'package:system_proxy_reader/system_proxy_reader.dart';
 import 'package:talker/talker.dart';
-import 'package:talker_bloc_logger/talker_bloc_logger.dart';
 import 'package:webview_guardian/webview_guardian.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -69,29 +67,14 @@ final Map<String, FutureOr<void> Function($MutableDependencies deps)> _initializ
       if (window == null) {
         throw StateError('The native application window is not available.');
       }
-
       window
-        ..setSize(const Size(450, 700).toNative(), false)
+        ..setSize(const Size(1230, 720).toNative(), false)
         ..isVisibleInTaskbar = true
         ..isAlwaysOnTop = kDebugMode;
     }
   },
   'Initialize logger': (deps) {
-    final talker = Talker();
-    final previousObserver = Bloc.observer;
-    Bloc.observer = TalkerBlocObserver(
-      talker: talker,
-      settings: const TalkerBlocLoggerSettings(
-        printEventFullData: false,
-        printStateFullData: false,
-      ),
-    );
-    final installedObserver = Bloc.observer;
-    deps
-      ..addDisposer(() {
-        if (identical(Bloc.observer, installedObserver)) Bloc.observer = previousObserver;
-      })
-      ..logger = talker;
+    deps.logger = Talker();
   },
 
   'Setup system proxy': (deps) async {

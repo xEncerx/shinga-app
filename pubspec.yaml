@@ -55,7 +55,6 @@ dependencies:
   system_proxy_reader:
     path: packages/system_proxy_reader
   talker: ^5.3.0
-  talker_bloc_logger: ^5.3.0
   talker_dio_logger: ^5.3.0
   talker_flutter: ^5.3.0
   ui_kit:
