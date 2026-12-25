@@ -71,7 +71,12 @@ class _LibraryTabState extends State<LibraryTab> {
       ),
       builder: (_, selection) {
         final cache = selection.$1;
-        if (cache == null) return const Center(child: CircularProgressIndicator());
+        if (cache == null) {
+          return const SafeArea(
+            top: false,
+            child: Center(child: CircularProgressIndicator()),
+          );
+        }
         return Stack(
           children: [
             NotificationListener<ScrollMetricsNotification>(
@@ -94,19 +99,22 @@ class _LibraryTabState extends State<LibraryTab> {
               Positioned(
                 right: AppSpacing.m,
                 bottom: AppSpacing.m,
-                child: ValueListenableBuilder(
-                  valueListenable: _showUp,
-                  builder: (_, show, _) => AnimatedScale(
-                    scale: show ? 1.0 : 0,
-                    duration: const Duration(milliseconds: 200),
-                    curve: Curves.easeOutCubic,
-                    child: SaFloatingActionButton(
-                      onPressed: () => _scroll.animateTo(
-                        0,
-                        duration: const Duration(milliseconds: 300),
-                        curve: Curves.easeOut,
+                child: SafeArea(
+                  top: false,
+                  child: ValueListenableBuilder(
+                    valueListenable: _showUp,
+                    builder: (_, show, _) => AnimatedScale(
+                      scale: show ? 1.0 : 0,
+                      duration: const Duration(milliseconds: 200),
+                      curve: Curves.easeOutCubic,
+                      child: SaFloatingActionButton(
+                        onPressed: () => _scroll.animateTo(
+                          0,
+                          duration: const Duration(milliseconds: 300),
+                          curve: Curves.easeOut,
+                        ),
+                        child: const SaIcon(icon: SaIconSource.material(Icons.arrow_upward)),
                       ),
-                      child: const SaIcon(icon: SaIconSource.material(Icons.arrow_upward)),
                     ),
                   ),
                 ),
@@ -159,6 +167,7 @@ class LibraryTabResults extends StatelessWidget {
     final entries = cache.page?.entries ?? const <LibraryEntry>[];
     final indices = {for (final (index, entry) in entries.indexed) ValueKey(entry.id): index};
     final card = style == TitleButtonStyle.card;
+    final safePadding = MediaQuery.paddingOf(context);
 
     return CustomScrollView(
       key: PageStorageKey(bookmarkId),
@@ -204,7 +213,12 @@ class LibraryTabResults extends StatelessWidget {
             ),
           ),
           findChildIndexCallback: (key) => indices[key],
-          padding: const EdgeInsets.all(AppSpacing.m),
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.m + safePadding.left,
+            AppSpacing.m,
+            AppSpacing.m + safePadding.right,
+            AppSpacing.m + safePadding.bottom,
+          ),
           gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
             maxCrossAxisExtent: card ? TitleCard.defaultWidth : TitleTile.maxWidth,
             mainAxisSpacing: AppSpacing.s,
@@ -224,7 +238,12 @@ class LibraryTabResults extends StatelessWidget {
                 context.router.push(TitleDetailRoute(target: TitleDetailTarget.saved(entry.id)));
             return card
                 ? TitleCard(key: ValueKey(entry.id), cover: cover, previewName: name, onTap: open)
-                : TitleTile(key: ValueKey(entry.id), cover: cover, previewName: name, onTap: open);
+                : TitleTile(
+                    key: ValueKey(entry.id),
+                    cover: cover,
+                    previewName: name,
+                    onTap: open,
+                  );
           },
         ),
       ],

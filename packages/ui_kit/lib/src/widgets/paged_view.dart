@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
@@ -657,12 +658,31 @@ class _SaPagedSliverState<T> extends State<SaPagedSliver<T>> {
           return const SliverToBoxAdapter(child: SizedBox.shrink());
         }
         final horizontal = axisDirectionToAxis(constraints.axisDirection) == Axis.horizontal;
+        final firstPage = widget.items.isEmpty;
+        final double firstPageExtent;
+        if (firstPage) {
+          final padding = widget.padding.resolve(Directionality.of(context));
+          final trailingPadding = switch (applyGrowthDirectionToAxisDirection(
+            constraints.axisDirection,
+            constraints.growthDirection,
+          )) {
+            AxisDirection.up => padding.top,
+            AxisDirection.right => padding.right,
+            AxisDirection.down => padding.bottom,
+            AxisDirection.left => padding.left,
+          };
+          // SliverPadding already deducted the leading padding from the paint
+          // extent, but its trailing padding is still part of the remainder.
+          firstPageExtent = math.max(0, constraints.remainingPaintExtent - trailingPadding);
+        } else {
+          firstPageExtent = 0;
+        }
         final child = Padding(padding: const EdgeInsets.all(AppSpacing.l), child: status);
         return SliverToBoxAdapter(
           child: horizontal
-              ? widget.items.isEmpty
+              ? firstPage
                     ? SizedBox(
-                        width: constraints.viewportMainAxisExtent,
+                        width: firstPageExtent,
                         // Initial messages may outgrow the cross-axis height.
                         child: Center(child: SingleChildScrollView(child: child)),
                       )
@@ -674,7 +694,7 @@ class _SaPagedSliverState<T> extends State<SaPagedSliver<T>> {
                       )
               : ConstrainedBox(
                   constraints: BoxConstraints(
-                    minHeight: widget.items.isEmpty ? constraints.remainingPaintExtent : 0,
+                    minHeight: firstPageExtent,
                   ),
                   child: Center(child: child),
                 ),

@@ -1,0 +1,433 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:ui_kit/ui_kit.dart';
+
+/// A floating horizontal navigation island for compact layouts.
+///
+/// The widget is designed to sit at the bottom of the screen. It paints a
+/// subtle bottom scrim behind the island and lifts the island above the system
+/// navigation inset. Selected destinations expand to show their label when
+/// [showSelectedLabel] is true; otherwise selection is indicated by a pill.
+class SaNavigationBar extends StatelessWidget {
+  /// Creates a floating bottom navigation island.
+  const SaNavigationBar({
+    required this.items,
+    required this.selectedIndex,
+    required this.onSelected,
+    super.key,
+    this.showSelectedLabel = true,
+    this.showScrim = true,
+    this.style,
+  });
+
+  /// Destinations in display order.
+  final List<SaNavigationItem> items;
+
+  /// Index of the currently selected destination.
+  final int selectedIndex;
+
+  /// Called with the destination index when it is activated.
+  final ValueChanged<int> onSelected;
+
+  /// Whether the selected destination expands to show its label.
+  final bool showSelectedLabel;
+
+  /// Whether to paint the bottom scrim behind the island.
+  final bool showScrim;
+
+  /// Optional visual configuration. Defaults follow the active color scheme.
+  final SaNavigationStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final resolved = _ResolvedNavigationStyle.resolve(context, style);
+    final content = Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.m),
+      child: SafeArea(
+        top: false,
+        child: _SaNavigationIsland(
+          items: items,
+          selectedIndex: selectedIndex,
+          onSelected: onSelected,
+          axis: Axis.horizontal,
+          showSelectedLabel: showSelectedLabel,
+          style: resolved,
+        ),
+      ),
+    );
+
+    if (!showScrim) return content;
+
+    final scrim = resolved.scrimColor.withValues(alpha: resolved.scrimOpacity);
+    return SizedBox(
+      width: double.infinity,
+      child: Stack(
+        alignment: Alignment.bottomCenter,
+        clipBehavior: Clip.none,
+        children: <Widget>[
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: resolved.scrimHeight,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: <Color>[
+                      scrim.withValues(alpha: 0),
+                      scrim,
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          content,
+        ],
+      ),
+    );
+  }
+}
+
+/// A floating vertical navigation island for wide layouts.
+///
+/// The island is designed to be placed on the leading edge and centered
+/// vertically by its parent. It shares [SaNavigationItem] and
+/// [SaNavigationStyle] with [SaNavigationBar].
+class SaNavigationRail extends StatelessWidget {
+  /// Creates a floating vertical navigation island.
+  const SaNavigationRail({
+    required this.items,
+    required this.selectedIndex,
+    required this.onSelected,
+    super.key,
+    this.showSelectedLabel = true,
+    this.style,
+  });
+
+  /// Destinations in display order.
+  final List<SaNavigationItem> items;
+
+  /// Index of the currently selected destination.
+  final int selectedIndex;
+
+  /// Called with the destination index when it is activated.
+  final ValueChanged<int> onSelected;
+
+  /// Whether the selected destination expands to show its label.
+  final bool showSelectedLabel;
+
+  /// Optional visual configuration. Defaults follow the active color scheme.
+  final SaNavigationStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final resolved = _ResolvedNavigationStyle.resolve(context, style);
+    return Padding(
+      padding: resolved.margin,
+      child: _SaNavigationIsland(
+        items: items,
+        selectedIndex: selectedIndex,
+        onSelected: onSelected,
+        axis: Axis.vertical,
+        showSelectedLabel: showSelectedLabel,
+        style: resolved,
+      ),
+    );
+  }
+}
+
+class _SaNavigationIsland extends StatelessWidget {
+  const _SaNavigationIsland({
+    required this.items,
+    required this.selectedIndex,
+    required this.onSelected,
+    required this.axis,
+    required this.showSelectedLabel,
+    required this.style,
+  });
+
+  final List<SaNavigationItem> items;
+  final int selectedIndex;
+  final ValueChanged<int> onSelected;
+  final Axis axis;
+  final bool showSelectedLabel;
+  final _ResolvedNavigationStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    assert(items.isNotEmpty, 'SaNavigation widgets require at least one item.');
+    assert(
+      selectedIndex >= 0 && selectedIndex < items.length,
+      'selectedIndex must point to an existing navigation item.',
+    );
+    if (items.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final destinations = <Widget>[
+      for (var index = 0; index < items.length; index++)
+        _SaNavigationDestination(
+          key: ValueKey<int>(index),
+          item: items[index],
+          selected: index == selectedIndex,
+          showSelectedLabel: showSelectedLabel,
+          onTap: () => onSelected(index),
+          style: style,
+        ),
+    ];
+    final list = axis == Axis.horizontal
+        ? Row(mainAxisSize: MainAxisSize.min, children: destinations)
+        : Column(mainAxisSize: MainAxisSize.min, children: destinations);
+
+    return Material(
+      color: style.backgroundColor,
+      elevation: style.elevation,
+      shadowColor: style.shadowColor,
+      surfaceTintColor: Colors.transparent,
+      shape: StadiumBorder(
+        side: BorderSide(color: style.outlineColor, width: 1),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: SingleChildScrollView(
+        primary: false,
+        scrollDirection: axis,
+        physics: const ClampingScrollPhysics(),
+        padding: style.padding,
+        child: list,
+      ),
+    );
+  }
+}
+
+class _SaNavigationDestination extends StatefulWidget {
+  const _SaNavigationDestination({
+    required this.item,
+    required this.selected,
+    required this.showSelectedLabel,
+    required this.onTap,
+    required this.style,
+    super.key,
+  });
+
+  final SaNavigationItem item;
+  final bool selected;
+  final bool showSelectedLabel;
+  final VoidCallback onTap;
+  final _ResolvedNavigationStyle style;
+
+  @override
+  State<_SaNavigationDestination> createState() => _SaNavigationDestinationState();
+}
+
+class _SaNavigationDestinationState extends State<_SaNavigationDestination>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: widget.style.animationDuration,
+      value: widget.selected ? 1 : 0,
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _controller.duration = widget.style.animationDuration;
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      _controller.value = widget.selected ? 1 : 0;
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _SaNavigationDestination oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _controller.duration = widget.style.animationDuration;
+    if (oldWidget.selected == widget.selected) {
+      return;
+    }
+
+    final target = widget.selected ? 1.0 : 0.0;
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (reduceMotion || widget.style.animationDuration == Duration.zero) {
+      _controller.value = target;
+    } else {
+      _controller.animateTo(
+        target,
+        duration: widget.style.animationDuration,
+        curve: widget.style.animationCurve,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
+    final style = widget.style;
+
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        final progress = _controller.value;
+        final background = Color.lerp(
+          Colors.transparent,
+          style.selectedColor,
+          progress,
+        )!;
+        final foreground = Color.lerp(
+          style.foregroundColor,
+          style.selectedForegroundColor,
+          progress,
+        )!;
+        final labelStyle = style.labelStyle.copyWith(color: foreground);
+        final icon = SaIcon(
+          icon: item.icon,
+          size: style.iconSize,
+          color: foreground,
+        );
+        final decoratedIcon = item.decorateIcon?.call(icon) ?? icon;
+
+        return Semantics(
+          container: true,
+          button: true,
+          selected: widget.selected,
+          label: item.semanticsLabel ?? item.label,
+          onTap: widget.onTap,
+          excludeSemantics: true,
+          child: Material(
+            color: background,
+            shape: const StadiumBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: widget.onTap,
+              excludeFromSemantics: true,
+              customBorder: const StadiumBorder(),
+              mouseCursor: SystemMouseCursors.click,
+              splashFactory: NoSplash.splashFactory,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minWidth: style.itemExtent,
+                  minHeight: style.itemExtent,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.m),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      SizedBox(
+                        width: style.iconSize,
+                        height: style.itemExtent,
+                        child: Center(child: decoratedIcon),
+                      ),
+                      if (widget.showSelectedLabel)
+                        ClipRect(
+                          child: Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            widthFactor: progress,
+                            heightFactor: 1,
+                            child: Padding(
+                              padding: const EdgeInsetsDirectional.only(
+                                start: AppSpacing.s,
+                              ),
+                              child: SaText(
+                                item.label,
+                                style: labelStyle,
+                                maxLines: 1,
+                                softWrap: false,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+final class _ResolvedNavigationStyle {
+  const _ResolvedNavigationStyle({
+    required this.backgroundColor,
+    required this.selectedColor,
+    required this.foregroundColor,
+    required this.selectedForegroundColor,
+    required this.outlineColor,
+    required this.scrimColor,
+    required this.scrimOpacity,
+    required this.padding,
+    required this.margin,
+    required this.itemExtent,
+    required this.iconSize,
+    required this.labelStyle,
+    required this.animationDuration,
+    required this.animationCurve,
+    required this.elevation,
+    required this.scrimHeight,
+    required this.shadowColor,
+  });
+
+  factory _ResolvedNavigationStyle.resolve(
+    BuildContext context,
+    SaNavigationStyle? style,
+  ) {
+    final base = style ?? const SaNavigationStyle();
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
+    return _ResolvedNavigationStyle(
+      backgroundColor: base.backgroundColor ?? colors.surfaceContainerHigh,
+      selectedColor: base.selectedColor ?? colors.primary,
+      foregroundColor: base.foregroundColor ?? colors.onSurfaceVariant,
+      selectedForegroundColor: base.selectedForegroundColor ?? colors.onPrimary,
+      outlineColor: base.outlineColor ?? colors.outlineVariant.withValues(alpha: 0.45),
+      scrimColor: base.scrimColor ?? colors.scrim,
+      scrimOpacity: base.scrimOpacity ?? (isDark ? 0.6 : 0.3),
+      padding: base.padding,
+      margin: base.margin,
+      itemExtent: base.itemExtent,
+      iconSize: base.iconSize,
+      labelStyle: base.labelStyle ?? AppTextStyle.buttonS,
+      animationDuration: base.animationDuration,
+      animationCurve: base.animationCurve,
+      elevation: base.elevation,
+      scrimHeight: base.scrimHeight,
+      shadowColor: colors.shadow,
+    );
+  }
+
+  final Color backgroundColor;
+  final Color selectedColor;
+  final Color foregroundColor;
+  final Color selectedForegroundColor;
+  final Color outlineColor;
+  final Color scrimColor;
+  final double scrimOpacity;
+  final EdgeInsetsGeometry padding;
+  final EdgeInsetsGeometry margin;
+  final double itemExtent;
+  final double iconSize;
+  final TextStyle labelStyle;
+  final Duration animationDuration;
+  final Curve animationCurve;
+  final double elevation;
+  final double scrimHeight;
+  final Color shadowColor;
+}

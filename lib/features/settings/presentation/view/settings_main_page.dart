@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/core/core.dart';
 import 'package:shinga/features/settings/settings.dart';
+import 'package:shinga/features/synchronization/synchronization.dart';
 import 'package:shinga/i18n/i18n.dart';
 import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
@@ -17,14 +18,14 @@ class SettingsMainPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Translations.of(context);
 
-    return Scaffold(
+    return SaNavigationScaffold(
       appBar: AppBar(
         title: SaText(t.settings.sectionName),
         actionsPadding: const EdgeInsets.only(right: AppSpacing.s),
       ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpacing.s),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(AppSpacing.s),
+        child: SafeArea(
           child: Column(
             spacing: AppSpacing.s,
             children: [
@@ -56,8 +57,10 @@ class SettingsMainPage extends StatelessWidget {
               ),
               SaListTile(
                 title: SaText(t.settings.plugins.title),
-                leading: const SaDecoratedIcon(
-                  icon: SaIconSource.huge(HugeIconsStrokeRounded.puzzle),
+                leading: const SyncConflictBadge(
+                  child: SaDecoratedIcon(
+                    icon: SaIconSource.huge(HugeIconsStrokeRounded.puzzle),
+                  ),
                 ),
                 trailing: const SaIcon(
                   icon: SaIconSource.huge(HugeIconsStrokeRounded.arrowRight01),

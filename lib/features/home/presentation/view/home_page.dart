@@ -34,7 +34,7 @@ class _HomeBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Translations.of(context);
 
-    return Scaffold(
+    return SaNavigationScaffold(
       appBar: AppBar(
         title: TitleSearchBar(
           onTap: () => context.router.push(SearchRoute()),
@@ -50,22 +50,25 @@ class _HomeBody extends StatelessWidget {
         ),
         builder: (context, state) {
           if (state.status != HomeFeedStatus.content) {
-            return Center(
-              child: switch (state.status) {
-                HomeFeedStatus.loading => const CircularProgressIndicator(),
-                HomeFeedStatus.noSources => SaStateMessage.info(
-                  title: t.home.noSources.title,
-                  description: t.home.noSources.description,
-                ),
-                HomeFeedStatus.unsupported => SaStateMessage.info(title: t.home.unsupported),
-                HomeFeedStatus.empty => SaStateMessage.empty(title: t.home.empty),
-                _ => SaStateMessage.error(
-                  title: t.home.failed,
-                  description: t.home.connectionAdvice,
-                  buttonText: t.common.retry,
-                  onPressed: context.read<HomeFeedCubit>().reload,
-                ),
-              },
+            return SafeArea(
+              top: false,
+              child: Center(
+                child: switch (state.status) {
+                  HomeFeedStatus.loading => const CircularProgressIndicator(),
+                  HomeFeedStatus.noSources => SaStateMessage.info(
+                    title: t.home.noSources.title,
+                    description: t.home.noSources.description,
+                  ),
+                  HomeFeedStatus.unsupported => SaStateMessage.info(title: t.home.unsupported),
+                  HomeFeedStatus.empty => SaStateMessage.empty(title: t.home.empty),
+                  _ => SaStateMessage.error(
+                    title: t.home.failed,
+                    description: t.home.connectionAdvice,
+                    buttonText: t.common.retry,
+                    onPressed: context.read<HomeFeedCubit>().reload,
+                  ),
+                },
+              ),
             );
           }
           return CatalogTitles(
@@ -89,74 +92,81 @@ class _HomeBody extends StatelessWidget {
                     final wide = constraints.maxWidth >= AppBreakpoints.tablet;
                     return CustomScrollView(
                       slivers: [
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: const EdgeInsets.all(AppSpacing.m),
-                            child: HomeTitleCarousel(items: state.carousel),
+                        SliverSafeArea(
+                          top: false,
+                          sliver: SliverMainAxisGroup(
+                            slivers: [
+                              SliverToBoxAdapter(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(AppSpacing.m),
+                                  child: HomeTitleCarousel(items: state.carousel),
+                                ),
+                              ),
+                              if (wide)
+                                SliverPadding(
+                                  padding: const EdgeInsets.all(AppSpacing.m),
+                                  sliver: SliverList.builder(
+                                    itemCount:
+                                        kinds
+                                            .map((kind) => state.groups[kind]!.length)
+                                            .fold<int>(0, (a, b) => a > b ? a : b) +
+                                        1,
+                                    itemBuilder: (context, row) => Row(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        for (final kind in kinds)
+                                          Expanded(
+                                            child: Padding(
+                                              padding: const EdgeInsets.all(AppSpacing.xs),
+                                              child: row == 0
+                                                  ? SaText(kind.i18n, style: AppTextStyle.title)
+                                                  : row - 1 < state.groups[kind]!.length
+                                                  ? CatalogTitleButton(
+                                                      item: state.groups[kind]![row - 1],
+                                                      onActivate: (item) => context.router.push(
+                                                        TitleDetailRoute(
+                                                          target: TitleDetailTarget.source(
+                                                            item.reference,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      tile: true,
+                                                    )
+                                                  : const SizedBox.shrink(),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                )
+                              else
+                                SliverList.builder(
+                                  itemCount: kinds.length,
+                                  itemBuilder: (context, index) {
+                                    final kind = kinds[index];
+                                    return Padding(
+                                      padding: const EdgeInsets.all(AppSpacing.m),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        spacing: AppSpacing.s,
+                                        children: [
+                                          SaText(kind.i18n, style: AppTextStyle.title),
+                                          CatalogTitleCarousel(
+                                            items: state.groups[kind]!,
+                                            onActivate: (item) => context.router.push(
+                                              TitleDetailRoute(
+                                                target: TitleDetailTarget.source(item.reference),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                  },
+                                ),
+                            ],
                           ),
                         ),
-                        if (wide)
-                          SliverPadding(
-                            padding: const EdgeInsets.all(AppSpacing.m),
-                            sliver: SliverList.builder(
-                              itemCount:
-                                  kinds
-                                      .map((kind) => state.groups[kind]!.length)
-                                      .fold<int>(0, (a, b) => a > b ? a : b) +
-                                  1,
-                              itemBuilder: (context, row) => Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  for (final kind in kinds)
-                                    Expanded(
-                                      child: Padding(
-                                        padding: const EdgeInsets.all(AppSpacing.xs),
-                                        child: row == 0
-                                            ? SaText(kind.i18n, style: AppTextStyle.title)
-                                            : row - 1 < state.groups[kind]!.length
-                                            ? CatalogTitleButton(
-                                                item: state.groups[kind]![row - 1],
-                                                onActivate: (item) => context.router.push(
-                                                  TitleDetailRoute(
-                                                    target: TitleDetailTarget.source(
-                                                      item.reference,
-                                                    ),
-                                                  ),
-                                                ),
-                                                tile: true,
-                                              )
-                                            : const SizedBox.shrink(),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          )
-                        else
-                          SliverList.builder(
-                            itemCount: kinds.length,
-                            itemBuilder: (context, index) {
-                              final kind = kinds[index];
-                              return Padding(
-                                padding: const EdgeInsets.all(AppSpacing.m),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  spacing: AppSpacing.s,
-                                  children: [
-                                    SaText(kind.i18n, style: AppTextStyle.title),
-                                    CatalogTitleCarousel(
-                                      items: state.groups[kind]!,
-                                      onActivate: (item) => context.router.push(
-                                        TitleDetailRoute(
-                                          target: TitleDetailTarget.source(item.reference),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              );
-                            },
-                          ),
                       ],
                     );
                   },

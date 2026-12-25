@@ -29,7 +29,7 @@ final class _PluginLibraryView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context);
-    return Scaffold(
+    return SaNavigationScaffold(
       appBar: AppBar(title: SaText(t.plugins.title)),
       floatingActionButton: BlocBuilder<PluginLibraryController, PluginLibraryState>(
         builder: (context, state) => SaFloatingActionButton(
@@ -42,8 +42,11 @@ final class _PluginLibraryView extends StatelessWidget {
         builder: (context, state) {
           final plugins = state.plugins;
           if (plugins.isEmpty) {
-            return Center(
-              child: SaStateMessage.empty(title: t.plugins.pluginListEmpty),
+            return SafeArea(
+              top: false,
+              child: Center(
+                child: SaStateMessage.empty(title: t.plugins.pluginListEmpty),
+              ),
             );
           }
           return LayoutBuilder(
@@ -57,7 +60,12 @@ final class _PluginLibraryView extends StatelessWidget {
               final rowCount = (plugins.length + columnCount - 1) ~/ columnCount;
 
               return ListView.builder(
-                padding: const EdgeInsets.all(spacing),
+                padding: EdgeInsets.fromLTRB(
+                  spacing,
+                  spacing,
+                  spacing,
+                  spacing + MediaQuery.paddingOf(context).bottom,
+                ),
                 itemCount: rowCount,
                 itemBuilder: (_, rowIndex) {
                   final startIndex = rowIndex * columnCount;

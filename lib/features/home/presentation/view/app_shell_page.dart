@@ -35,7 +35,7 @@ class AppShellPage extends StatelessWidget {
         }
 
         return HomeAdaptiveShell(
-          wide: context.isTabletOrLarger,
+          wide: MediaQuery.sizeOf(context).shortestSide >= AppBreakpoints.tablet,
           wideNavigation: HomeWideLayout(
             selectedIndex: tabsRouter.activeIndex,
             onSelected: selectTab,
@@ -59,6 +59,7 @@ class HomeAdaptiveShell extends StatelessWidget {
     required this.wideNavigation,
     required this.narrowNavigation,
     required this.child,
+    this.wideNavigationInset = 96,
     super.key,
   });
 
@@ -71,16 +72,35 @@ class HomeAdaptiveShell extends StatelessWidget {
   /// Navigation used in narrow layouts.
   final Widget narrowNavigation;
 
+  /// Horizontal space reserved for wide navigation.
+  final double wideNavigationInset;
+
   /// Active routed content.
   final Widget child;
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    body: Row(
-      children: [
-        if (wide) wideNavigation else const SizedBox.shrink(),
-        Expanded(child: child),
-      ],
+    extendBody: true,
+    body: Builder(
+      builder: (context) {
+        return SaNavigationInset(
+          bottom: wide ? 0.0 : MediaQuery.paddingOf(context).bottom,
+          leading: wide ? wideNavigationInset : 0.0,
+          child: Row(
+            children: [
+              if (wide)
+                SizedBox(
+                  width: wideNavigationInset,
+                  child: SafeArea(
+                    right: false,
+                    child: Center(child: wideNavigation),
+                  ),
+                ),
+              Expanded(child: child),
+            ],
+          ),
+        );
+      },
     ),
     bottomNavigationBar: wide ? null : narrowNavigation,
   );

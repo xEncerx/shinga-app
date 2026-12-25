@@ -58,7 +58,7 @@ class _LibraryBodyState extends State<_LibraryBody> {
         actionLabel: t.common.retry,
         onAction: () => owner.add(const LibraryRetryRequested()),
       ),
-      child: Scaffold(
+      child: SaNavigationScaffold(
         appBar: AppBar(
           title: SaTextField(
             hintText: t.search.hint,
@@ -235,15 +235,18 @@ class _LibraryTabContentState extends State<_LibraryTabContent> {
                       LibraryTab(key: ValueKey(bookmark.id), id: bookmark.id),
                   ],
                 )
-              : loading
-              ? const Center(child: CircularProgressIndicator())
-              : widget.status == LibraryBookmarksStatus.failure
-              ? SaStateMessage.error(
-                  title: t.library.errors.load,
-                  buttonText: t.common.retry,
-                  onPressed: retry,
-                )
-              : SaStateMessage.empty(title: t.library.screen.empty),
+              : SafeArea(
+                  top: false,
+                  child: loading
+                      ? const Center(child: CircularProgressIndicator())
+                      : widget.status == LibraryBookmarksStatus.failure
+                      ? SaStateMessage.error(
+                          title: t.library.errors.load,
+                          buttonText: t.common.retry,
+                          onPressed: retry,
+                        )
+                      : SaStateMessage.empty(title: t.library.screen.empty),
+                ),
         ),
       ],
     );
