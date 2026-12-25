@@ -57,27 +57,33 @@ final class PluginInformation extends StatelessWidget {
           const SizedBox(height: AppSpacing.m),
           SaText('${t.version}: ${plugin.manifest.version}', style: AppTextStyle.bodyL),
           const SizedBox(height: AppSpacing.s),
-          SaTextButton.icon(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.s),
-            foregroundColor: context.colors.onSurface,
-            iconAlignment: SaIconAlignment.end,
-            icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.info), size: 18),
-            label: SaText(plugin.signer.i18n, style: AppTextStyle.bodyL),
-            onPressed: () => showDialog<void>(
-              context: context,
-              builder: (_) => PluginSignatureDialog(plugin: plugin),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: SaTextButton.icon(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.s),
+              foregroundColor: context.colors.onSurface,
+              iconAlignment: SaIconAlignment.end,
+              icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.info), size: 18),
+              label: SaText(plugin.signer.i18n, style: AppTextStyle.bodyL),
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => PluginSignatureDialog(plugin: plugin),
+              ),
             ),
           ),
-          SaTextButton.icon(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.s),
-            foregroundColor: context.colors.onSurface,
-            iconAlignment: SaIconAlignment.end,
-            icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.info), size: 18),
-            label: SaText(t.permissions.title, style: AppTextStyle.bodyL),
-            onPressed: () => showDialog<void>(
-              context: context,
-              builder: (_) => PluginPermissionsDialog(
-                hosts: plugin.manifest.permissions.network?.hosts ?? const [],
+          Align(
+            alignment: Alignment.centerLeft,
+            child: SaTextButton.icon(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.s),
+              foregroundColor: context.colors.onSurface,
+              iconAlignment: SaIconAlignment.end,
+              icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.info), size: 18),
+              label: SaText(t.permissions.title, style: AppTextStyle.bodyL),
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => PluginPermissionsDialog(
+                  hosts: plugin.manifest.permissions.network?.hosts ?? const [],
+                ),
               ),
             ),
           ),

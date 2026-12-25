@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:ui_kit/src/widgets/buttons/button_base.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// A text-only button with no background or elevation.
@@ -50,7 +51,8 @@ class SaTextButton extends StatelessWidget {
   /// Defaults to the theme's `primary` color when null.
   final Color? foregroundColor;
 
-  /// The corner radius of the button. Defaults to `12`.
+  /// The corner radius of the button. Defaults to a full pill
+  /// (`AppRadius.button`).
   final BorderRadius? borderRadius;
 
   /// The internal padding of the button.
@@ -76,34 +78,21 @@ class SaTextButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final fg = foregroundColor ?? colors.primary;
+    final foreground = _isEnabled
+        ? foregroundColor ?? colors.primary
+        : colors.onSurface.withValues(alpha: 0.38);
 
-    return Semantics(
-      button: true,
+    return SaButtonBase(
+      shape: RoundedRectangleBorder(borderRadius: _effectiveBorderRadius),
+      backgroundColor: Colors.transparent,
+      foregroundColor: foreground,
       enabled: _isEnabled,
-      child: Material(
-        color: Colors.transparent,
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(borderRadius: _effectiveBorderRadius),
-        child: InkWell(
-          onTap: _isEnabled ? onPressed : null,
-          onLongPress: _isEnabled ? onLongPress : null,
-          focusColor: fg.focusColor(),
-          splashColor: fg.splashColor(),
-          highlightColor: fg.highlightColor(),
-          hoverColor: fg.hoverColor(),
-          mouseCursor: _isEnabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
-          child: Padding(
-            padding: _effectivePadding,
-            child: DefaultTextStyle(
-              style: AppTextStyle.buttonS.copyWith(color: fg),
-              child: IconTheme(
-                data: IconThemeData(color: fg, size: 20),
-                child: child,
-              ),
-            ),
-          ),
-        ),
+      onPressed: onPressed,
+      onLongPress: onLongPress,
+      iconTheme: const IconThemeData(size: 20),
+      child: Padding(
+        padding: _effectivePadding,
+        child: child,
       ),
     );
   }

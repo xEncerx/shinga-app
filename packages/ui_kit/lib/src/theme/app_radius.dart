@@ -30,11 +30,11 @@ abstract final class AppRadius {
   /// 3x extra large radius value (18pt).
   static const xxxl = 18.0;
 
-  /// Full radius value (99pt).
-  static const full = 99.0;
+  /// Full radius value used for pills and circles.
+  static const full = 999.0;
 
-  /// Default button radius value (12pt).
-  static const double button = l;
+  /// Default button radius value: a full pill.
+  static const double button = full;
 
   /// Default card radius value (14pt).
   static const double card = xl;

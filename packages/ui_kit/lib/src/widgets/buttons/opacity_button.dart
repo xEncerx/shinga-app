@@ -1,7 +1,8 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:ui_kit/src/widgets/buttons/button_base.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// A custom button widget that provides an opacity effect.
+/// A tonal button with a translucent background.
 class SaOpacityButton extends StatelessWidget {
   /// Creates a [SaOpacityButton] widget.
   const SaOpacityButton({
@@ -78,7 +79,8 @@ class SaOpacityButton extends StatelessWidget {
   /// The foreground color (text/icon color) of the button.
   final Color? foregroundColor;
 
-  /// The corner radius of the button. Defaults to `12`.
+  /// The corner radius of the button. Defaults to a full pill
+  /// (`AppRadius.button`).
   final BorderRadius? borderRadius;
 
   /// An optional border drawn around the button's perimeter.
@@ -111,42 +113,27 @@ class SaOpacityButton extends StatelessWidget {
 
     final buttonStyle = _resolveStyle(colorScheme, pc);
 
-    return Semantics(
-      button: true,
+    return SaButtonBase(
+      shape: RoundedRectangleBorder(
+        borderRadius: _effectiveBorderRadius,
+        side: border,
+      ),
+      backgroundColor: buttonStyle.bg,
+      foregroundColor: buttonStyle.fg,
       enabled: _isEnabled,
-      child: Material(
-        color: buttonStyle.bg,
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: _effectiveBorderRadius,
-          side: border,
-        ),
-        child: Ink(
-          child: InkWell(
-            onTap: onPressed,
-            onLongPress: onLongPress,
-            focusColor: buttonStyle.fg.focusColor(),
-            splashColor: buttonStyle.fg.splashColor(),
-            highlightColor: buttonStyle.fg.highlightColor(),
-            hoverColor: buttonStyle.fg.hoverColor(),
-            mouseCursor: _isEnabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
-            child: Container(
-              width: width,
-              height: height,
-              padding: _effectivePadding,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                boxShadow: _resolveShadow(pc),
-              ),
-              child: DefaultTextStyle(
-                style: AppTextStyle.buttonS.copyWith(color: buttonStyle.fg),
-                child: IconTheme(
-                  data: IconThemeData(color: buttonStyle.fg, size: 20),
-                  child: child,
-                ),
-              ),
-            ),
-          ),
+      onPressed: onPressed,
+      onLongPress: onLongPress,
+      elevation: _isEnabled ? elevation : 0,
+      shadowColor: colorScheme.shadow,
+      topHighlightColor: colorScheme.surface.withValues(alpha: 0.45),
+      iconTheme: const IconThemeData(size: 20),
+      width: width,
+      height: height,
+      child: Padding(
+        padding: _effectivePadding,
+        child: Stack(
+          alignment: Alignment.center,
+          children: <Widget>[child],
         ),
       ),
     );
@@ -167,17 +154,5 @@ class SaOpacityButton extends StatelessWidget {
       bg: backgroundColor?.withValues(alpha: 0.15) ?? pc.withValues(alpha: 0.15),
       fg: foregroundColor ?? backgroundColor ?? pc,
     );
-  }
-
-  List<BoxShadow>? _resolveShadow(Color shadowColor) {
-    if (elevation <= 0) return null;
-
-    return [
-      BoxShadow(
-        color: shadowColor.withValues(alpha: 0.2),
-        blurRadius: elevation,
-        offset: Offset(0, elevation / 2),
-      ),
-    ];
   }
 }

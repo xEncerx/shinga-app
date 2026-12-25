@@ -1,7 +1,11 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:ui_kit/src/widgets/buttons/button_base.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// A styled icon button that wraps Flutter's [IconButton] with app-specific defaults.
+/// A styled icon button built on the shared ui_kit button surface.
+///
+/// It keeps the default 48×48 layout of a Material [IconButton] while sharing
+/// the hover spotlight and interaction feedback of the other buttons.
 class SaIconButton extends StatelessWidget {
   /// Creates a [SaIconButton] widget.
   const SaIconButton({
@@ -81,24 +85,69 @@ class SaIconButton extends StatelessWidget {
 
   bool get _isEnabled => onPressed != null || onLongPress != null;
 
+  Color _resolveDefaultForeground(BuildContext context) {
+    final colors = context.colors;
+    if (!_isEnabled) {
+      return colors.onSurface.withValues(alpha: 0.38);
+    }
+    if (isSelected ?? false) {
+      return colors.primary;
+    }
+    return colors.onSurfaceVariant;
+  }
+
   @override
   Widget build(BuildContext context) {
-    return IconButton(
+    final colors = context.colors;
+    final states = <WidgetState>{
+      if (!_isEnabled) WidgetState.disabled,
+      if (isSelected ?? false) WidgetState.selected,
+    };
+    final buttonStyle = style;
+    final background = buttonStyle?.backgroundColor?.resolve(states) ?? Colors.transparent;
+    final foreground =
+        buttonStyle?.foregroundColor?.resolve(states) ?? _resolveDefaultForeground(context);
+    final shape =
+        buttonStyle?.shape?.resolve(states) ??
+        RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.button),
+          side: buttonStyle?.side?.resolve(states) ?? BorderSide.none,
+        );
+    final elevation = buttonStyle?.elevation?.resolve(states) ?? 0;
+    final resolvedPadding = padding ?? buttonStyle?.padding?.resolve(states) ?? EdgeInsets.zero;
+    final adjustment = visualDensity?.baseSizeAdjustment ?? Offset.zero;
+    final effectiveConstraints =
+        constraints ??
+        BoxConstraints(
+          minWidth: 48 + adjustment.dx,
+          minHeight: 48 + adjustment.dy,
+        );
+
+    return SaButtonBase(
+      shape: shape,
+      backgroundColor: background,
+      foregroundColor: foreground,
+      enabled: _isEnabled,
       onPressed: onPressed,
       onLongPress: onLongPress,
-      icon: icon,
-      mouseCursor: _isEnabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
-      visualDensity: visualDensity,
-      padding: padding,
-      alignment: alignment,
-      splashRadius: splashRadius,
+      elevation: elevation,
+      shadowColor: colors.shadow,
       focusNode: focusNode,
       autofocus: autofocus,
+      splashRadius: splashRadius,
+      enableFeedback: enableFeedback ?? true,
       tooltip: tooltip,
-      enableFeedback: enableFeedback,
-      constraints: constraints,
-      style: style,
       isSelected: isSelected,
+      constraints: effectiveConstraints,
+      child: Align(
+        alignment: alignment ?? Alignment.center,
+        widthFactor: 1,
+        heightFactor: 1,
+        child: Padding(
+          padding: resolvedPadding,
+          child: icon,
+        ),
+      ),
     );
   }
 }

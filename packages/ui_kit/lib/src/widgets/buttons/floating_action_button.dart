@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:ui_kit/src/widgets/buttons/button_base.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// A circular action button, similar to a [FloatingActionButton].
@@ -72,41 +73,40 @@ class SaFloatingActionButton extends StatelessWidget {
     final pc = backgroundColor ?? colorScheme.primary;
 
     final buttonStyle = _resolveStyle(context, pc);
+    final highlight = Color.alphaBlend(
+      colorScheme.surface.withValues(alpha: 0.55),
+      pc,
+    );
 
-    return Material(
-      type: MaterialType.circle,
-      color: buttonStyle.bg,
+    return SaButtonBase(
+      shape: const CircleBorder(),
+      backgroundColor: buttonStyle.bg,
+      foregroundColor: buttonStyle.fg,
+      enabled: _isEnabled,
+      onPressed: onPressed,
+      onLongPress: onLongPress,
       elevation: _isEnabled ? elevation : 0,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: _isEnabled ? onPressed : null,
-        onLongPress: _isEnabled ? onLongPress : null,
-        splashColor: buttonStyle.fg.splashColor(),
-        highlightColor: buttonStyle.fg.highlightColor(),
-        hoverColor: buttonStyle.fg.hoverColor(),
-        mouseCursor: _isEnabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
-        child: Container(
-          width: size,
-          height: size,
-          padding: padding,
+      shadowColor: colorScheme.shadow,
+      topHighlightColor: highlight,
+      width: size,
+      height: size,
+      child: Padding(
+        padding: padding ?? EdgeInsets.zero,
+        child: Stack(
           alignment: Alignment.center,
-          child: DefaultTextStyle(
-            style: AppTextStyle.buttonS.copyWith(color: buttonStyle.fg),
-            child: IconTheme(
-              data: IconThemeData(color: buttonStyle.fg),
-              child: _isLoading
-                  ? SizedBox(
-                      width: size * 0.4, // Scale progress indicator to button size
-                      height: size * 0.4,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.5,
-                        valueColor: AlwaysStoppedAnimation<Color>(buttonStyle.fg),
-                      ),
-                    )
-                  : child,
-            ),
-          ),
+          children: <Widget>[
+            if (_isLoading)
+              SizedBox(
+                width: size * 0.4,
+                height: size * 0.4,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.5,
+                  valueColor: AlwaysStoppedAnimation<Color>(buttonStyle.fg),
+                ),
+              )
+            else
+              child,
+          ],
         ),
       ),
     );

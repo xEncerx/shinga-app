@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:ui_kit/src/widgets/buttons/button_base.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// A primary action button with a solid background and ink ripple effect.
@@ -86,7 +87,8 @@ class SaPrimaryButton extends StatelessWidget {
   /// a luminance above `0.5` yields a dark foreground; otherwise white.
   final Color? foregroundColor;
 
-  /// The corner radius of the button. Defaults to `12`.
+  /// The corner radius of the button. Defaults to a full pill
+  /// (`AppRadius.button`).
   final BorderRadius? borderRadius;
 
   /// An optional border drawn around the button's perimeter.
@@ -121,61 +123,47 @@ class SaPrimaryButton extends StatelessWidget {
     final pc = backgroundColor ?? colorScheme.primary;
 
     final buttonStyle = _resolveStyle(context, pc);
+    final highlight = Color.alphaBlend(
+      colorScheme.surface.withValues(alpha: 0.55),
+      pc,
+    );
 
-    return Semantics(
-      button: true,
+    return SaButtonBase(
+      shape: RoundedRectangleBorder(
+        borderRadius: _effectiveBorderRadius,
+        side: border,
+      ),
+      backgroundColor: buttonStyle.bg,
+      foregroundColor: buttonStyle.fg,
       enabled: _isEnabled,
-      child: Material(
-        color: buttonStyle.bg,
-        elevation: _isEnabled ? elevation : 0,
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: _effectiveBorderRadius,
-          side: border,
-        ),
-        child: InkWell(
-          onTap: _isEnabled ? onPressed : null,
-          onLongPress: _isEnabled ? onLongPress : null,
-          focusColor: buttonStyle.fg.focusColor(),
-          splashColor: buttonStyle.fg.splashColor(),
-          highlightColor: buttonStyle.fg.highlightColor(),
-          hoverColor: buttonStyle.fg.hoverColor(),
-          mouseCursor: _isEnabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              minWidth: width ?? 0,
-              minHeight: height,
+      onPressed: onPressed,
+      onLongPress: onLongPress,
+      elevation: _isEnabled ? elevation : 0,
+      shadowColor: colorScheme.shadow,
+      topHighlightColor: highlight,
+      width: width,
+      height: height,
+      child: Padding(
+        padding: _effectivePadding,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Opacity(
+              opacity: _isLoading ? 0 : 1,
+              alwaysIncludeSemantics: true,
+              child: child,
             ),
-            child: Padding(
-              padding: _effectivePadding,
-              child: DefaultTextStyle(
-                style: AppTextStyle.buttonS.copyWith(color: buttonStyle.fg),
-                child: IconTheme(
-                  data: IconThemeData(color: buttonStyle.fg),
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Opacity(
-                        opacity: _isLoading ? 0 : 1,
-                        alwaysIncludeSemantics: true,
-                        child: child,
-                      ),
-                      if (_isLoading)
-                        ExcludeSemantics(
-                          child: SizedBox.square(
-                            dimension: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.5,
-                              valueColor: AlwaysStoppedAnimation<Color>(buttonStyle.fg),
-                            ),
-                          ),
-                        ),
-                    ],
+            if (_isLoading)
+              ExcludeSemantics(
+                child: SizedBox.square(
+                  dimension: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.5,
+                    valueColor: AlwaysStoppedAnimation<Color>(buttonStyle.fg),
                   ),
                 ),
               ),
-            ),
-          ),
+          ],
         ),
       ),
     );
