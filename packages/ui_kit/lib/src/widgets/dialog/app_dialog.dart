@@ -134,7 +134,7 @@ class SaAppDialog extends StatelessWidget {
             borderRadius: BorderRadius.circular(AppRadius.xl),
           ),
       alignment: alignment,
-      constraints: constraints,
+      constraints: constraints ?? const BoxConstraints(minWidth: 300, maxWidth: 700),
       scrollable: scrollable,
     );
   }
