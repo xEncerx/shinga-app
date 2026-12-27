@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:shinga/features/synchronization/synchronization.dart';
 import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -42,7 +41,6 @@ class HomeNarrowLayout extends StatelessWidget {
         SaNavigationItem(
           icon: const SaIconSource.huge(HugeIconsStrokeRounded.settings02),
           label: t.settings.sectionName,
-          decorateIcon: (icon) => SyncConflictBadge(child: icon),
         ),
       ],
     );
