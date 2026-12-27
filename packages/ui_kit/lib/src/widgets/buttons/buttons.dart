@@ -1,4 +1,5 @@
 export 'back_button.dart';
+export 'copy_button.dart';
 export 'floating_action_button.dart';
 export 'icon_button.dart';
 export 'opacity_button.dart';

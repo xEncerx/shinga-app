@@ -3,7 +3,6 @@ export 'animated_clip_rect.dart';
 export 'buttons/buttons.dart';
 export 'chip.dart';
 export 'color_picker/color_picker.dart';
-export 'copy_text.dart';
 export 'decorated_icon.dart';
 export 'dialog/dialog.dart';
 export 'divider.dart';
