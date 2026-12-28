@@ -87,11 +87,11 @@ final class LibraryRetryRequested extends LibraryEvent {
 }
 
 final class _BookmarksReceived extends LibraryEvent {
-  const _BookmarksReceived(this.values);
-  final List<LibraryBookmark> values;
+  const _BookmarksReceived(this.directory);
+  final BookmarkDirectory directory;
 
   @override
-  List<Object?> get props => [values];
+  List<Object?> get props => [directory.bookmarks, directory.selected];
 }
 
 final class _DataInvalidated extends LibraryEvent {

@@ -18,6 +18,9 @@
     "manager": {
         "title": "Manage bookmarks",
         "reorder": "Drag to reorder",
+        "tooltips": {
+            "openByDefault": "Open “$name” by default"
+        },
         "deleteTitle": "Delete bookmark",
         "deleteDescription": "Saved titles will be moved to the selected bookmark.",
         "destination": "Move saved titles to"

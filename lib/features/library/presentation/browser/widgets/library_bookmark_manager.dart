@@ -25,6 +25,7 @@ final class LibraryBookmarkManager extends StatefulWidget {
 
 class _LibraryBookmarkManagerState extends State<LibraryBookmarkManager> {
   late BookmarkManagerCubit _owner = BookmarkManagerCubit(widget.library.store);
+  final _defaultSession = Object();
 
   @override
   void didUpdateWidget(LibraryBookmarkManager oldWidget) {
@@ -87,16 +88,29 @@ class _LibraryBookmarkManagerState extends State<LibraryBookmarkManager> {
       builder: (_, state) {
         final ready = state.observation is BookmarkObservation$Ready;
         final values = state.items;
-        final busy = state.mutation is BookmarkMutation$Pending || !ready;
+        final mutation = state.mutation;
+        final busy = mutation is BookmarkMutation$Pending || !ready;
         final hasList = values.isNotEmpty;
         return SaAdaptiveSurface(
           title: t.library.manager.title,
           closeLabel: t.common.close,
           actions: [
+            if (ready &&
+                mutation is BookmarkMutation$Failure &&
+                identical(mutation.session, _defaultSession))
+              Expanded(
+                child: Semantics(
+                  liveRegion: true,
+                  child: SaText(
+                    t.library.errors.saveBookmark,
+                    style: AppTextStyle.body.copyWith(color: context.colors.error),
+                  ),
+                ),
+              ),
             if (state.observation is BookmarkObservation$Failure && hasList)
               SaTextButton(onPressed: _owner.observe, child: SaText(t.common.retry)),
             SaTextButton(
-              onPressed: busy || !ready ? null : _edit,
+              onPressed: busy ? null : _edit,
               child: SaText(t.common.add),
             ),
           ],
@@ -122,6 +136,8 @@ class _LibraryBookmarkManagerState extends State<LibraryBookmarkManager> {
                   onReorderItem: (from, to) => _move(values, from, to),
                   itemBuilder: (context, index) {
                     final bookmark = values[index];
+                    final name = bookmark.i18n(t);
+                    final selected = state.directory?.selected == bookmark.id;
                     return Padding(
                       key: ValueKey(bookmark.id),
                       padding: const EdgeInsets.only(bottom: AppSpacing.s),
@@ -132,7 +148,7 @@ class _LibraryBookmarkManagerState extends State<LibraryBookmarkManager> {
                             spacing: AppSpacing.s,
                             children: [
                               SaIcon(icon: bookmark.icon, color: Color(bookmark.argb)),
-                              Expanded(child: SaText(bookmark.i18n(t), style: AppTextStyle.titleM)),
+                              Expanded(child: SaText(name, style: AppTextStyle.titleM)),
                               Tooltip(
                                 message: t.library.manager.reorder,
                                 child: ReorderableDragStartListener(
@@ -154,6 +170,18 @@ class _LibraryBookmarkManagerState extends State<LibraryBookmarkManager> {
                           Wrap(
                             alignment: WrapAlignment.end,
                             children: [
+                              SaIconButton(
+                                tooltip: t.library.manager.tooltips.openByDefault(name: name),
+                                isSelected: selected,
+                                onPressed: busy
+                                    ? null
+                                    : () => unawaited(
+                                        _owner.selectDefault(_defaultSession, bookmark.id),
+                                      ),
+                                icon: selected
+                                    ? const SaIcon(icon: SaIconSource.material(Icons.star))
+                                    : const SaIcon(icon: SaIconSource.material(Icons.star_border)),
+                              ),
                               SaIconButton(
                                 tooltip: t.common.moveUp,
                                 onPressed: busy || index == 0

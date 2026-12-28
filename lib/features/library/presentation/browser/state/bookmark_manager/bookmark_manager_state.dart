@@ -5,7 +5,7 @@ final class BookmarkManagerState extends Equatable {
   /// Creates a dictionary projection.
   const BookmarkManagerState({
     this.observation = const BookmarkObservation$Loading(),
-    this.committed = const [],
+    this.directory,
     this.optimistic,
     this.mutation = const BookmarkMutation$Idle(),
   });
@@ -13,8 +13,8 @@ final class BookmarkManagerState extends Equatable {
   /// Dictionary observation phase.
   final BookmarkObservation observation;
 
-  /// Latest committed dictionary.
-  final List<LibraryBookmark> committed;
+  /// Live order and effective default from the same observation.
+  final BookmarkDirectory? directory;
 
   /// Optimistic order awaiting observation, if present.
   final List<LibraryBookmark>? optimistic;
@@ -23,24 +23,30 @@ final class BookmarkManagerState extends Equatable {
   final BookmarkMutation mutation;
 
   /// Order currently displayed to the user.
-  List<LibraryBookmark> get items => optimistic ?? committed;
+  List<LibraryBookmark> get items => optimistic ?? directory?.bookmarks ?? const [];
 
   /// Replaces independent components of the projection.
   BookmarkManagerState copyWith({
     BookmarkObservation? observation,
-    List<LibraryBookmark>? committed,
+    BookmarkDirectory? directory,
     List<LibraryBookmark>? optimistic,
     bool clearOptimistic = false,
     BookmarkMutation? mutation,
   }) => BookmarkManagerState(
     observation: observation ?? this.observation,
-    committed: committed ?? this.committed,
+    directory: directory ?? this.directory,
     optimistic: clearOptimistic ? null : optimistic ?? this.optimistic,
     mutation: mutation ?? this.mutation,
   );
 
   @override
-  List<Object?> get props => [observation, committed, optimistic, mutation];
+  List<Object?> get props => [
+    observation,
+    directory?.bookmarks,
+    directory?.selected,
+    optimistic,
+    mutation,
+  ];
 }
 
 /// Dictionary observation phases.

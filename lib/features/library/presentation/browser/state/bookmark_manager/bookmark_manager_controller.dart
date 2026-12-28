@@ -15,6 +15,7 @@ final class BookmarkManagerCubit extends Cubit<BookmarkManagerState> {
     : this.using(
         directory: store.watchDirectory,
         reorderCommand: store.reorderBookmarks,
+        selectCommand: store.selectBookmark,
         create: store.createBookmark,
         edit: store.editBookmark,
         removeCommand: store.deleteBookmark,
@@ -24,6 +25,7 @@ final class BookmarkManagerCubit extends Cubit<BookmarkManagerState> {
   BookmarkManagerCubit.using({
     required this._directory,
     required this._reorderCommand,
+    required this._selectCommand,
     required this._create,
     required this._edit,
     required this._removeCommand,
@@ -33,6 +35,7 @@ final class BookmarkManagerCubit extends Cubit<BookmarkManagerState> {
 
   final Stream<BookmarkDirectory> Function() _directory;
   final Future<void> Function(List<LibraryId>) _reorderCommand;
+  final Future<void> Function(LibraryId) _selectCommand;
   final Future<LibraryId> Function({
     required String label,
     required int color,
@@ -44,7 +47,7 @@ final class BookmarkManagerCubit extends Cubit<BookmarkManagerState> {
   final Future<void> Function(LibraryId, {LibraryId? replacement}) _removeCommand;
   // Cancelled by observe() and close().
   // ignore: cancel_subscriptions
-  StreamSubscription<List<LibraryBookmark>>? _subscription;
+  StreamSubscription<BookmarkDirectory>? _subscription;
   final _cancellations = <Future<void>>{};
   Future<void>? _work;
   bool _closing = false;
@@ -52,6 +55,7 @@ final class BookmarkManagerCubit extends Cubit<BookmarkManagerState> {
 
   /// Restarts failed dictionary observation without discarding useful values.
   void observe() {
+    if (_closing) return;
     final generation = ++_observation;
     final previous = _subscription;
     if (previous != null) {
@@ -60,46 +64,41 @@ final class BookmarkManagerCubit extends Cubit<BookmarkManagerState> {
       unawaited(cancellation.whenComplete(() => _cancellations.remove(cancellation)));
     }
     emit(state.copyWith(observation: const BookmarkObservation$Loading()));
-    _subscription = _directory()
-        .map((value) => value.bookmarks)
-        .listen(
-          (values) {
-            if (_closing || generation != _observation) return;
-            final committed = List<LibraryBookmark>.unmodifiable(values);
-            final optimistic = state.optimistic;
-            final matched =
-                optimistic != null &&
-                optimistic.length == values.length &&
-                Iterable<int>.generate(values.length)
-                    .every((i) => optimistic[i].id == values[i].id);
-            emit(
-              state.copyWith(
-                observation: const BookmarkObservation$Ready(),
-                committed: committed,
-                optimistic: matched
-                    ? null
-                    : optimistic == null
-                    ? null
-                    : _reconcile(optimistic.map((e) => e.id).toList(), committed),
-                clearOptimistic: matched,
-              ),
-            );
-          },
-          onError: (Object error, StackTrace stack) {
-            if (generation != _observation || _closing) return;
-            if (error is Error) addError(error, stack);
-            emit(
-              state.copyWith(
-                observation: BookmarkObservation$Failure(
-                  libraryFailure(error),
-                ),
-              ),
-            );
-          },
+    _subscription = _directory().listen(
+      (directory) {
+        if (_closing || generation != _observation) return;
+        final values = directory.bookmarks;
+        final optimistic = state.optimistic;
+        final matched =
+            optimistic != null &&
+            optimistic.length == values.length &&
+            Iterable<int>.generate(values.length).every((i) => optimistic[i].id == values[i].id);
+        emit(
+          state.copyWith(
+            observation: const BookmarkObservation$Ready(),
+            directory: directory,
+            optimistic: matched || optimistic == null
+                ? null
+                : _reconcile(optimistic.map((e) => e.id).toList(), values),
+            clearOptimistic: matched,
+          ),
         );
+      },
+      onError: (Object error, StackTrace stack) {
+        if (generation != _observation || _closing) return;
+        if (error is Error) addError(error, stack);
+        emit(
+          state.copyWith(
+            observation: BookmarkObservation$Failure(
+              libraryFailure(error),
+            ),
+          ),
+        );
+      },
+    );
   }
 
-  Future<void> _cancel(StreamSubscription<List<LibraryBookmark>> subscription) async {
+  Future<void> _cancel(StreamSubscription<BookmarkDirectory> subscription) async {
     try {
       await subscription.cancel();
     } on Object catch (error, stack) {
@@ -115,56 +114,67 @@ final class BookmarkManagerCubit extends Cubit<BookmarkManagerState> {
     ]);
   }
 
-  Future<void> _track(Future<void> work) {
+  Future<void> _mutate(
+    Object session,
+    Future<void> Function() command, {
+    List<LibraryBookmark>? optimistic,
+  }) {
+    if (_closing || _work != null || state.mutation is BookmarkMutation$Pending) {
+      return Future.value();
+    }
+    emit(state.copyWith(optimistic: optimistic, mutation: BookmarkMutation$Pending(session)));
+    final work = _run(session, command, optimistic);
     _work = work;
     return work.whenComplete(() => _work = null);
   }
 
-  void _failed(Object session, Object error, StackTrace stack, {List<String>? order}) {
-    if (error is Error) addError(error, stack);
-    if (!_closing) {
+  Future<void> _run(
+    Object session,
+    Future<void> Function() command,
+    List<LibraryBookmark>? optimistic,
+  ) async {
+    try {
+      await command();
+      if (!_closing) emit(state.copyWith(mutation: BookmarkMutation$Success(session)));
+    } on Object catch (error, stack) {
+      if (error is Error) addError(error, stack);
+      if (_closing) return;
       final failure = libraryFailure(error);
       emit(
         state.copyWith(
-          clearOptimistic: true,
-          mutation: order == null
+          clearOptimistic: optimistic != null,
+          mutation: optimistic == null
               ? BookmarkMutation$Failure(session, failure)
-              : BookmarkMutation$ReorderFailure(session, failure, order),
+              : BookmarkMutation$ReorderFailure(
+                  session,
+                  failure,
+                  List.unmodifiable(optimistic.map((e) => e.id)),
+                ),
         ),
       );
     }
   }
 
-  /// Applies an optimistic full permutation.
-  Future<void> reorder(List<LibraryBookmark> values) {
-    if (_closing || _work != null || state.mutation is BookmarkMutation$Pending) {
+  /// Changes the opening bookmark without selecting a different browser tab.
+  Future<void> selectDefault(Object session, String id) {
+    if (state.observation is! BookmarkObservation$Ready || state.directory?.selected == id) {
       return Future.value();
     }
-    return _track(_reorder(values));
+    return _mutate(session, () => _selectCommand(LibraryId(id)));
   }
 
-  Future<void> _reorder(List<LibraryBookmark> values) async {
-    final order = values.map((e) => e.id).toList(growable: false);
-    const session = 'reorder';
-    emit(
-      state.copyWith(
-        optimistic: List.unmodifiable(values),
-        mutation: const BookmarkMutation$Pending(session),
-      ),
-    );
-    try {
-      await _reorderCommand(order.map(LibraryId.new).toList());
-      if (!_closing) emit(state.copyWith(mutation: const BookmarkMutation$Success(session)));
-    } on Object catch (error, stack) {
-      _failed(session, error, stack, order: order);
-    }
-  }
+  /// Applies an optimistic full permutation.
+  Future<void> reorder(List<LibraryBookmark> values) => _mutate(
+    'reorder',
+    () => _reorderCommand(values.map((item) => LibraryId(item.id)).toList()),
+    optimistic: List.unmodifiable(values),
+  );
 
   /// Retries a failed reorder against the current dictionary membership.
   Future<void> retryReorder() {
     final mutation = state.mutation;
     if (mutation is! BookmarkMutation$ReorderFailure) return Future.value();
-    return reorder(_reconcile(mutation.order, state.committed));
+    return reorder(_reconcile(mutation.order, state.items));
   }
 
   /// Saves a new or existing bookmark draft.
@@ -173,60 +183,28 @@ final class BookmarkManagerCubit extends Cubit<BookmarkManagerState> {
     required String? name,
     required int argb,
     required BookmarkIcon icon,
-
     LibraryBookmark? bookmark,
-  }) {
-    if (_closing || _work != null || state.mutation is BookmarkMutation$Pending) {
-      return Future.value();
+  }) => _mutate(session, () async {
+    if (bookmark == null) {
+      await _create(label: name!, color: argb, icon: icon.name);
+    } else {
+      await _edit(
+        LibraryId(bookmark.id),
+        label: name == bookmark.nameOverride ? null : (value: name),
+        color: argb == bookmark.argb ? null : argb,
+        icon: icon == bookmark.iconKey ? null : icon.name,
+      );
     }
-    return _track(_save(session, bookmark, name, argb, icon));
-  }
-
-  Future<void> _save(
-    Object session,
-    LibraryBookmark? bookmark,
-    String? name,
-    int argb,
-    BookmarkIcon icon,
-  ) async {
-    emit(state.copyWith(mutation: BookmarkMutation$Pending(session)));
-    try {
-      if (bookmark == null) {
-        await _create(label: name!, color: argb, icon: icon.name);
-      } else {
-        await _edit(
-          LibraryId(bookmark.id),
-          label: name == bookmark.nameOverride ? null : (value: name),
-          color: argb == bookmark.argb ? null : argb,
-          icon: icon == bookmark.iconKey ? null : icon.name,
-        );
-      }
-      if (!_closing) emit(state.copyWith(mutation: BookmarkMutation$Success(session)));
-    } on Object catch (error, stack) {
-      _failed(session, error, stack);
-    }
-  }
+  });
 
   /// Records a replacement and removes a custom bookmark.
-  Future<void> remove(Object session, String id, String? destination) {
-    if (_closing || _work != null || state.mutation is BookmarkMutation$Pending) {
-      return Future.value();
-    }
-    return _track(_remove(session, id, destination));
-  }
-
-  Future<void> _remove(Object session, String id, String? destination) async {
-    emit(state.copyWith(mutation: BookmarkMutation$Pending(session)));
-    try {
-      await _removeCommand(
-        LibraryId(id),
-        replacement: destination == null ? null : LibraryId(destination),
-      );
-      if (!_closing) emit(state.copyWith(mutation: BookmarkMutation$Success(session)));
-    } on Object catch (error, stack) {
-      _failed(session, error, stack);
-    }
-  }
+  Future<void> remove(Object session, String id, String? destination) => _mutate(
+    session,
+    () => _removeCommand(
+      LibraryId(id),
+      replacement: destination == null ? null : LibraryId(destination),
+    ),
+  );
 
   @override
   Future<void> close() async {

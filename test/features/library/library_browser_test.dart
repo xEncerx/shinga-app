@@ -59,6 +59,7 @@ final class _Pages {
   Barrier? readBarrier;
   bool failRead = false;
   int titleReads = 0;
+  String selected = reading;
   void seed(int count) {
     for (var i = 0; i < count; i++) {
       records.add(LibraryCard('item-$i', 'Book $i', null));
@@ -82,7 +83,7 @@ final class _Pages {
   }
 
   Stream<BookmarkDirectory> directory() => Stream.multi((events) {
-    BookmarkDirectory snapshot() => (bookmarks: List.unmodifiable(dictionary), selected: reading);
+    BookmarkDirectory snapshot() => (bookmarks: List.unmodifiable(dictionary), selected: selected);
     events.add(snapshot());
     final updates = labels.stream.listen((_) => events.add(snapshot()));
     events.onCancel = updates.cancel;
@@ -145,6 +146,26 @@ void main() {
     f = _Pages();
     addTearDown(f.close);
   });
+  test('the default selects the first query but never redirects an open tab', () async {
+    f.selected = planning;
+    final control = _ControlledBookmarks(f);
+    final bloc = f.open(control)..add(const LibraryStarted());
+    addTearDown(bloc.close);
+    final initial = await _until(bloc, (s) => _ready(s, planning));
+    expect(initial.tabs.keys, [planning]);
+    expect(initial.tabs[planning]!.loadedLimit, 40);
+    f.selected = reading;
+    f.labels.add(null);
+    await _drain();
+    expect(bloc.state.activeId, planning);
+    control.failCurrent();
+    await _until(bloc, (s) => s.bookmarksStatus == LibraryBookmarksStatus.failure);
+    bloc.add(const LibraryRetryRequested());
+    await _until(bloc, (s) => s.bookmarksStatus == LibraryBookmarksStatus.ready);
+    expect(bloc.state.activeId, planning);
+    expect(f.titleReads, 1);
+  });
+
   test('one lazy owner reads only selected stale caches without watch fanout', () async {
     f.seed(41);
     final before = f.titleReads;

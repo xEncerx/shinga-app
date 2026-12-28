@@ -44,7 +44,7 @@ final class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
   // Cancelled in _close().
   // ignore: cancel_subscriptions
   StreamSubscription<void>? _updates;
-  StreamSubscription<List<LibraryBookmark>>? _bookmarks;
+  StreamSubscription<BookmarkDirectory>? _bookmarks;
   bool _closing = false;
   Future<void>? _closeFuture;
 
@@ -69,13 +69,11 @@ final class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
     _bookmarks = _watchBookmarks();
   }
 
-  StreamSubscription<List<LibraryBookmark>> _watchBookmarks() => _directory()
-      .map((value) => value.bookmarks)
-      .listen(
-        (values) => _addSubscriptionEvent(_BookmarksReceived(values)),
-        onError: (Object error, StackTrace stackTrace) =>
-            _addSubscriptionEvent(_SubscriptionFailed(error, stackTrace, bookmarks: true)),
-      );
+  StreamSubscription<BookmarkDirectory> _watchBookmarks() => _directory().listen(
+    (directory) => _addSubscriptionEvent(_BookmarksReceived(directory)),
+    onError: (Object error, StackTrace stackTrace) =>
+        _addSubscriptionEvent(_SubscriptionFailed(error, stackTrace, bookmarks: true)),
+  );
 
   void _addSubscriptionEvent(LibraryEvent event) {
     if (!_closing && !isClosed) add(event);
@@ -84,15 +82,15 @@ final class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
   void _onBookmarksReceived(_BookmarksReceived event, Emitter<LibraryState> emit) {
     if (_closing || state.bookmarksStatus == LibraryBookmarksStatus.recovering) return;
     final previous = state.activeId;
-    final ids = event.values.map((bookmark) => bookmark.id).toSet();
-    final oldIndex = state.bookmarks.indexWhere((bookmark) => bookmark.id == previous);
+    final (:bookmarks, :selected) = event.directory;
+    final ids = bookmarks.map((bookmark) => bookmark.id).toSet();
     final active = ids.contains(previous)
         ? previous
-        : event.values.isEmpty
+        : bookmarks.isEmpty
         ? null
-        : event.values[oldIndex.clamp(0, event.values.length - 1)].id;
+        : selected;
     final next = state.copyWith(
-      bookmarks: event.values,
+      bookmarks: bookmarks,
       bookmarksStatus: LibraryBookmarksStatus.ready,
       activeId: active,
       clearActive: active == null,

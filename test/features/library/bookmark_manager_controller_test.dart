@@ -25,6 +25,7 @@ void main() {
     final secondRequest = Completer<void>();
     final manager = BookmarkManagerCubit.using(
       directory: () => directory.stream,
+      selectCommand: (id) => fail('Unexpected default change'),
       reorderCommand: (ids) {
         attempts.add(ids.map((id) => id.value).toList());
         return attempts.length == 1 ? firstRequest.future : secondRequest.future;
