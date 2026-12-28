@@ -6,6 +6,7 @@ import 'package:shinga/core/core.dart';
 import 'package:shinga/features/library/application/library_application.dart';
 import 'package:shinga/features/library/domain/domain.dart';
 import 'package:shinga/features/library/extensions/extensions.dart';
+import 'package:shinga/features/library/presentation/widgets/conflict_action.dart';
 import 'package:shinga/features/plugins/domain/source_models.dart';
 import 'package:shinga/features/titles/titles.dart';
 import 'package:shinga/i18n/i18n.dart';
@@ -165,19 +166,9 @@ class CatalogTitleButton extends StatelessWidget {
             bookmarkColor: bookmark == null ? null : Color(bookmark.argb),
           );
     if (membership is! Membership$Ambiguous) return button;
-    return Stack(
-      fit: StackFit.passthrough,
-      children: [
-        button,
-        PositionedDirectional(
-          top: AppSpacing.xs,
-          end: AppSpacing.xs,
-          child: Tooltip(
-            message: t.titleDetail.ambiguous,
-            child: const SaIcon(icon: SaIconSource.material(Icons.warning_rounded)),
-          ),
-        ),
-      ],
+    return ConflictAction(
+      source: SourceKey(item.reference.source.pluginId, item.reference.titleId),
+      child: button,
     );
   }
 }

@@ -98,6 +98,7 @@ sealed class TitleDetailState extends Equatable {
     this.bookmarksLoading = true,
     this.deletion,
     this.blocked,
+    this.conflict,
     this.ratingError,
     this.mutation = const TitleMutation$Idle(),
   });
@@ -123,6 +124,9 @@ sealed class TitleDetailState extends Equatable {
   /// Unavailable source action due to pending or ambiguous membership.
   final Membership? blocked;
 
+  /// Published collision, including when displaying a specific saved UUID.
+  final SourceKey? conflict;
+
   final _RatingIntent? _ratingIntent;
 
   /// Whether the displayed rating is a not-yet-observed intent.
@@ -146,6 +150,7 @@ sealed class TitleDetailState extends Equatable {
     bool? bookmarksLoading,
     Object? deletion = _unchanged,
     Object? blocked = _unchanged,
+    Object? conflict = _unchanged,
     Object? ratingIntent = _unchanged,
     Object? ratingError = _unchanged,
     TitleMutationState? mutation,
@@ -158,6 +163,7 @@ sealed class TitleDetailState extends Equatable {
     bookmarksLoading: bookmarksLoading ?? this.bookmarksLoading,
     deletion: identical(deletion, _unchanged) ? this.deletion : deletion as DeletionSelection?,
     blocked: identical(blocked, _unchanged) ? this.blocked : blocked as Membership?,
+    conflict: identical(conflict, _unchanged) ? this.conflict : conflict as SourceKey?,
     ratingError: identical(ratingError, _unchanged) ? this.ratingError : ratingError as AppFailure?,
     mutation: mutation ?? this.mutation,
   );
@@ -171,6 +177,7 @@ sealed class TitleDetailState extends Equatable {
     bookmarksLoading,
     deletion,
     blocked,
+    conflict,
     _ratingIntent,
     ratingError,
     mutation,
@@ -187,6 +194,7 @@ final class _TitleDetailState extends TitleDetailState {
     super.bookmarksLoading,
     super.deletion,
     super.blocked,
+    super.conflict,
     super.ratingError,
     super.mutation,
   }) : super._();

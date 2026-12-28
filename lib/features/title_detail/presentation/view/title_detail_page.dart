@@ -96,19 +96,27 @@ class _TitleDetailBody extends StatelessWidget {
                 return Scaffold(
                   appBar: AppBar(),
                   body: Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        SaText(
-                          blocked is Membership$Ambiguous
-                              ? t.titleDetail.ambiguous
-                              : t.titleDetail.pending,
-                        ),
-                        SaTextButton(
-                          onPressed: () => _bookmark(context),
-                          child: SaText(t.titleDetail.bookmarkDialog.remove),
-                        ),
-                      ],
+                    child: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SaText(
+                            blocked is Membership$Ambiguous
+                                ? t.titleDetail.ambiguous
+                                : t.titleDetail.pending,
+                          ),
+                          if (state.conflict case final source?)
+                            SaPrimaryButton(
+                              onPressed: () =>
+                                  context.router.root.push(ConflictReviewRoute(source: source)),
+                              child: SaText(t.library.conflicts.review),
+                            ),
+                          SaTextButton(
+                            onPressed: () => _bookmark(context),
+                            child: SaText(t.titleDetail.bookmarkDialog.remove),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 );
@@ -133,13 +141,32 @@ class _TitleDetailBody extends StatelessWidget {
         )!;
         final headerAction = entry == null
             ? null
-            : SaIconButton(
-                tooltip: t.titleDetail.transfer.change,
-                onPressed: () =>
-                    context.router.push(SourceTransferRoute(origin: entry.target, query: title)),
-                icon: const SaIcon(
-                  icon: SaIconSource.huge(HugeIconsStrokeRounded.arrowDataTransferVertical),
-                ),
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  BlocSelector<TitleDetailCubit, TitleDetailState, SourceKey?>(
+                    selector: (state) => state.conflict,
+                    builder: (context, source) => source == null
+                        ? const SizedBox.shrink()
+                        : SaIconButton(
+                            tooltip: t.library.conflicts.review,
+                            icon: const SaIcon(
+                              icon: SaIconSource.material(Icons.difference_outlined),
+                            ),
+                            onPressed: () =>
+                                context.router.root.push(ConflictReviewRoute(source: source)),
+                          ),
+                  ),
+                  SaIconButton(
+                    tooltip: t.titleDetail.transfer.change,
+                    onPressed: () => context.router.push(
+                      SourceTransferRoute(origin: entry.target, query: title),
+                    ),
+                    icon: const SaIcon(
+                      icon: SaIconSource.huge(HugeIconsStrokeRounded.arrowDataTransferVertical),
+                    ),
+                  ),
+                ],
               );
         void edit() =>
             context.router.push(MetadataEditorRoute(id: entry!.id, opened: entry.target));

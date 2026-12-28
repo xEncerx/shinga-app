@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shinga/core/router/app_router.dart';
 import 'package:shinga/features/library/domain/domain.dart';
 import 'package:shinga/features/library/presentation/presentation.dart';
+import 'package:shinga/features/library/presentation/widgets/conflict_action.dart';
 import 'package:shinga/features/settings/settings.dart';
 import 'package:shinga/features/titles/titles.dart';
 import 'package:shinga/i18n/i18n.dart';
@@ -235,14 +236,18 @@ class LibraryTabResults extends StatelessWidget {
             );
             void open() =>
                 context.router.push(TitleDetailRoute(target: TitleDetailTarget.saved(entry.id)));
-            return card
-                ? TitleCard(key: ValueKey(entry.id), cover: cover, previewName: name, onTap: open)
+            final button = card
+                ? TitleCard(cover: cover, previewName: name, onTap: open)
                 : TitleTile(
-                    key: ValueKey(entry.id),
                     cover: cover,
                     previewName: name,
                     onTap: open,
                   );
+            final source = entry.conflict;
+            return KeyedSubtree(
+              key: ValueKey(entry.id),
+              child: source == null ? button : ConflictAction(source: source, child: button),
+            );
           },
         ),
       ],

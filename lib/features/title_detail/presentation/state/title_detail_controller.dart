@@ -114,6 +114,7 @@ final class TitleDetailCubit extends Cubit<TitleDetailState> {
         bookmarksLoading: false,
         deletion: observation.deletion,
         blocked: blocked ? observation.membership : null,
+        conflict: observation.membership is Membership$Ambiguous ? observation.deletion?.key : null,
         ratingIntent: pending ? intent : null,
         ratingError: previous?.entry?.id == entry?.id ? state.ratingError : null,
         status: missing

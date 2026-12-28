@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/core/initialization/model/inherited_dependencies.dart';
 import 'package:shinga/features/library/domain/library_models.dart';
@@ -70,6 +72,18 @@ class _LibraryCoverImageState extends State<LibraryCoverImage> {
   Future<PreparedCover?>? _asset;
   (String, ObjectReference)? _assetId;
   LibraryStore? _assets;
+  StreamSubscription<void>? _repair;
+
+  void _detach() {
+    unawaited(_repair?.cancel());
+    _repair = null;
+  }
+
+  @override
+  void dispose() {
+    _detach();
+    super.dispose();
+  }
 
   @override
   void didChangeDependencies() {
@@ -88,10 +102,12 @@ class _LibraryCoverImageState extends State<LibraryCoverImage> {
       final assets = context.deps.library.store;
       final identity = (widget.entryId!, reference);
       if (_assetId == identity && identical(assets, _assets)) return;
+      _detach();
       _assetId = identity;
       _assets = assets;
       _asset = _read(assets, identity);
     } else {
+      _detach();
       _assetId = null;
       _assets = null;
       _asset = null;
@@ -102,7 +118,25 @@ class _LibraryCoverImageState extends State<LibraryCoverImage> {
     final owner = LibraryId(identity.$1);
     while (mounted && identical(_assets, store) && _assetId == identity) {
       final wait = store.readCapacity;
-      if (wait == null) return await store.readCover(owner, identity.$2);
+      if (wait == null) {
+        final cover = await store.readCover(owner, identity.$2);
+        if (cover == null && mounted && identical(_assets, store) && _assetId == identity) {
+          _repair = store.watchCoverRepair(owner, identity.$2).listen(
+            (_) {
+              if (mounted && identical(_assets, store) && _assetId == identity) {
+                final repaired = _read(store, identity);
+                setState(() {
+                  _asset = repaired;
+                });
+              }
+            },
+            onError: (Object error, StackTrace stack) => FlutterError.reportError(
+              FlutterErrorDetails(exception: error, stack: stack, library: 'library cover repair'),
+            ),
+          );
+        }
+        return cover;
+      }
       await wait;
     }
     return null;
