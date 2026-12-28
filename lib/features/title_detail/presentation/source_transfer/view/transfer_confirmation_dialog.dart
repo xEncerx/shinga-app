@@ -8,27 +8,16 @@ import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Live confirmation of source identity and preserved personal data.
-class TransferConfirmationDialog extends StatefulWidget {
+class TransferConfirmationDialog extends StatelessWidget {
   /// Uses the library's live committed projections.
   const TransferConfirmationDialog({
-    required this.library,
     required this.destination,
     super.key,
   });
 
-  /// Library application owning membership.
-  final LibraryApplication library;
-
   /// Proposed destination.
-  final LibraryKey destination;
-  @override
-  State<TransferConfirmationDialog> createState() => _TransferConfirmationDialogState();
-}
-
-class _TransferConfirmationDialogState extends State<TransferConfirmationDialog> {
-  late final Stream<List<LibraryBookmark>> _bookmarks = widget.library.bookmarks.watch();
-
-  String _sourceName(BuildContext context, LibraryKey key) =>
+  final SourceKey destination;
+  String _sourceName(BuildContext context, SourceKey key) =>
       context.deps.pluginManager.installed
           .where((plugin) => plugin.reference.pluginId == key.pluginId)
           .firstOrNull
@@ -74,8 +63,8 @@ class _TransferConfirmationDialogState extends State<TransferConfirmationDialog>
               ],
               _SourceRow(
                 label: d.destination,
-                name: _sourceName(context, widget.destination),
-                identity: '${widget.destination.pluginId} / ${widget.destination.titleId}',
+                name: _sourceName(context, destination),
+                identity: '${destination.pluginId} / ${destination.titleId}',
               ),
               if (unavailable != null) ...[
                 SaText(unavailable),
@@ -90,14 +79,11 @@ class _TransferConfirmationDialogState extends State<TransferConfirmationDialog>
                 SaSectionCard(
                   headerLabel: SaText(d.userData),
                   headerIcon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.user02)),
-                  child: StreamBuilder<List<LibraryBookmark>>(
-                    stream: _bookmarks,
-                    builder: (context, snapshot) {
+                  child: Builder(
+                    builder: (context) {
                       final user = entry.userState;
-                      final bookmark = snapshot.data
-                          ?.where((item) => item.id == user.bookmarkId)
-                          .firstOrNull;
-                      final count = LibraryField.values
+                      final bookmark = (candidate as CandidateState$Ready).bookmark;
+                      final count = MetadataField.values
                           .where((field) => !entry.metadata.override(field).isInherited)
                           .length;
                       return Column(
@@ -111,7 +97,7 @@ class _TransferConfirmationDialogState extends State<TransferConfirmationDialog>
                             icon: HugeIconsStrokeRounded.bookOpen01,
                             label: d.progress,
                             value:
-                                '${d.chapter} ${user.chapter.isEmpty ? d.none : user.chapter}, ${d.volume} ${user.volume.isEmpty ? d.none : user.volume}',
+                                '${d.chapter} ${user.progress.chapter.isEmpty ? d.none : user.progress.chapter}, ${d.volume} ${user.progress.volume.isEmpty ? d.none : user.progress.volume}',
                           ),
                           _ValueRow(
                             icon: HugeIconsStrokeRounded.star,
@@ -143,7 +129,7 @@ class _TransferConfirmationDialogState extends State<TransferConfirmationDialog>
               child: SaText(t.common.cancel),
             ),
             SaPrimaryButton(
-              onPressed: entry == null || entry.key == widget.destination || unavailable != null
+              onPressed: entry == null || entry.key == destination || unavailable != null
                   ? null
                   : () {
                       final current = context.read<CandidateCubit>().state;

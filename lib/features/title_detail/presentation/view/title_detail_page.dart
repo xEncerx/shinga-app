@@ -24,7 +24,6 @@ class TitleDetailPage extends StatelessWidget {
   TitleDetailCubit _create(BuildContext context) {
     final cubit = TitleDetailCubit(
       library: context.deps.library,
-      catalog: context.deps.sourceCatalog,
     );
     unawaited(cubit.load(target));
     return cubit;
@@ -43,12 +42,13 @@ class _TitleDetailBody extends StatelessWidget {
 
   Future<void> _bookmark(BuildContext context) {
     final owner = context.read<TitleDetailCubit>();
+    final opened = owner.state.data?.entry?.target;
     return showDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (_) => BlocProvider.value(
         value: owner,
-        child: TitleDetailBookmarkDialog(entryId: owner.state.data?.entry?.id),
+        child: TitleDetailBookmarkDialog(target: opened),
       ),
     );
   }
@@ -82,19 +82,37 @@ class _TitleDetailBody extends StatelessWidget {
         listenWhen: (a, b) => b.ratingError != null && a.ratingError != b.ratingError,
         listener: (context, state) => _showError(context, state.ratingError),
       ),
-      BlocListener<TitleDetailCubit, TitleDetailState>(
-        listenWhen: (a, b) => b.bookmarksError != null && a.bookmarksError != b.bookmarksError,
-        listener: (context, state) => _showError(context, state.bookmarksError),
-      ),
     ],
     child: BlocSelector<TitleDetailCubit, TitleDetailState, TitleDetailData?>(
       selector: (state) => state.data,
       builder: (context, data) {
         if (data == null) {
           return BlocBuilder<TitleDetailCubit, TitleDetailState>(
-            buildWhen: (a, b) => a.error != b.error || a.status != b.status,
+            buildWhen: (a, b) =>
+                a.error != b.error || a.status != b.status || a.blocked != b.blocked,
             builder: (context, state) {
               final t = Translations.of(context);
+              if (state.blocked case final blocked?) {
+                return Scaffold(
+                  appBar: AppBar(),
+                  body: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SaText(
+                          blocked is Membership$Ambiguous
+                              ? t.titleDetail.ambiguous
+                              : t.titleDetail.pending,
+                        ),
+                        SaTextButton(
+                          onPressed: () => _bookmark(context),
+                          child: SaText(t.titleDetail.bookmarkDialog.remove),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }
               final message = state.error?.toMessage(t);
               return message == null
                   ? const TitleDetailPlaceholder.loading()
@@ -110,7 +128,7 @@ class _TitleDetailBody extends StatelessWidget {
         final entry = data.entry;
         final t = Translations.of(context);
         final title = data.metadata.value(
-          LibraryField.title,
+          MetadataField.title,
           LocaleTag.tryParse(t.$meta.locale.languageTag)!,
         )!;
         final headerAction = entry == null
@@ -118,12 +136,13 @@ class _TitleDetailBody extends StatelessWidget {
             : SaIconButton(
                 tooltip: t.titleDetail.transfer.change,
                 onPressed: () =>
-                    context.router.push(SourceTransferRoute(id: entry.id, query: title)),
+                    context.router.push(SourceTransferRoute(origin: entry.target, query: title)),
                 icon: const SaIcon(
                   icon: SaIconSource.huge(HugeIconsStrokeRounded.arrowDataTransferVertical),
                 ),
               );
-        void edit() => context.router.push(MetadataEditorRoute(id: entry!.id));
+        void edit() =>
+            context.router.push(MetadataEditorRoute(id: entry!.id, opened: entry.target));
         return context.isTabletOrLarger
             ? TitleDetailWideLayout(
                 data: data.metadata,

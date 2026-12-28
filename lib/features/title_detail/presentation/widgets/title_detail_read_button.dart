@@ -2,6 +2,7 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/core/core.dart';
+import 'package:shinga/features/library/domain/library_models.dart';
 import 'package:shinga/features/settings/settings.dart';
 import 'package:shinga/features/title_detail/presentation/state/title_detail_controller.dart';
 import 'package:shinga/features/title_detail/presentation/widgets/title_detail_edit_dialog.dart';
@@ -32,11 +33,20 @@ class _TitleDetailReadingScopeState extends State<TitleDetailReadingScope> {
     if (_reading) return;
     _reading = true;
     final owner = context.read<TitleDetailCubit>();
-    final membershipId = owner.state.data?.entry?.id;
+    final opened = owner.state.data;
+    if (opened == null) {
+      _reading = false;
+      return;
+    }
     final route = ModalRoute.of(context);
     try {
       final initialUrl = await owner.resolveReadUrl(title);
-      if (initialUrl == null || !mounted || route?.isCurrent != true) return;
+      if (initialUrl == null ||
+          !owner.isCurrentReader(opened) ||
+          !mounted ||
+          route?.isCurrent != true) {
+        return;
+      }
       final mode = context.read<AppSettingsCubit>().state.settings.readMode;
       if (mode == TitleReadMode.externalBrowser) {
         await launchUrl(Uri.parse(initialUrl), mode: LaunchMode.externalApplication);
@@ -50,8 +60,8 @@ class _TitleDetailReadingScopeState extends State<TitleDetailReadingScope> {
           newUrl == initialUrl) {
         return;
       }
-      final id = owner.state.data?.entry?.id;
-      if (id == null || id != membershipId) return;
+      final entry = opened.entry;
+      if (entry == null || !owner.isCurrentReader(opened)) return;
       await showDialog<void>(
         context: context,
         barrierDismissible: false,
@@ -60,7 +70,8 @@ class _TitleDetailReadingScopeState extends State<TitleDetailReadingScope> {
           child: TitleDetailEditDialog(
             kind: TitleDetailEditKind.returnedUrl,
             value: newUrl,
-            membershipId: id,
+            target: entry.target,
+            openedProgress: entry.userState.progress,
           ),
         ),
       );
@@ -88,7 +99,7 @@ class TitleDetailReadButton extends StatefulWidget {
     required this.title,
     super.key,
     this.savedUrl,
-    this.membershipId,
+    this.target,
     this.chapter = '',
     this.volume = '',
   });
@@ -100,7 +111,7 @@ class TitleDetailReadButton extends StatefulWidget {
   final String? savedUrl;
 
   /// Membership captured for personal edits, or null for an unsaved title.
-  final String? membershipId;
+  final EntryTarget? target;
 
   /// Verbatim manual chapter checkpoint.
   final String chapter;
@@ -128,10 +139,10 @@ class _TitleDetailReadButtonState extends State<TitleDetailReadButton> {
                 label: SaText(t.titleDetail.readButton.readTitle),
                 icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.bookOpen02)),
                 onPressed: () => TitleDetailReadingScope.open(context, widget.title),
-                onLongPress: widget.membershipId == null ? null : _openEditLinkDialog,
+                onLongPress: widget.target == null ? null : _openEditLinkDialog,
               ),
             ),
-            if (widget.membershipId != null)
+            if (widget.target != null)
               SaIconButton(
                 icon: const SaIcon(icon: SaIconSource.material(Icons.edit_note_rounded)),
                 tooltip: t.titleDetail.checkpointDialog.title,
@@ -139,7 +150,7 @@ class _TitleDetailReadButtonState extends State<TitleDetailReadButton> {
               ),
           ],
         ),
-        if (widget.membershipId != null)
+        if (widget.target != null)
           SaText(
             t.titleDetail.readButton.longPressAction,
             textAlign: TextAlign.center,
@@ -175,7 +186,7 @@ class _TitleDetailReadButtonState extends State<TitleDetailReadButton> {
         child: TitleDetailEditDialog(
           kind: TitleDetailEditKind.url,
           value: widget.savedUrl ?? '',
-          membershipId: widget.membershipId!,
+          target: widget.target!,
         ),
       ),
     );
@@ -192,7 +203,7 @@ class _TitleDetailReadButtonState extends State<TitleDetailReadButton> {
           kind: TitleDetailEditKind.checkpoint,
           value: widget.chapter,
           volume: widget.volume,
-          membershipId: widget.membershipId!,
+          target: widget.target!,
         ),
       ),
     );

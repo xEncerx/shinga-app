@@ -23,16 +23,16 @@ final class MetadataEditorState extends Equatable {
   final bool loaded;
 
   /// Null is explicit clear; absent fields are untouched.
-  final Map<LibraryField<Object>, String?> draft;
+  final Map<MetadataField<Object>, String?> draft;
 
   /// Fields explicitly reset to inheritance.
-  final Set<LibraryField<Object>> resets;
+  final Set<MetadataField<Object>> resets;
 
   /// Preparation owned by this draft.
   final PreparedCover? cover;
 
   /// Staged URL or inheritance intent for the cover.
-  final LibraryOverride<LibraryCover>? coverEdit;
+  final MetadataEdit<LibraryCover>? coverEdit;
 
   /// Whether the atomic commit is in flight.
   final bool saving;
@@ -41,7 +41,7 @@ final class MetadataEditorState extends Equatable {
   final bool invalid;
 
   /// Most recent expected library failure.
-  final LibraryFailure? failure;
+  final AppFailure? failure;
 
   /// Whether an unexpected failure was reported to the observer.
   final bool unexpectedFailure;
@@ -54,15 +54,15 @@ final class MetadataEditorState extends Equatable {
     LibraryEntry? entry,
     bool clearEntry = false,
     bool? loaded,
-    Map<LibraryField<Object>, String?>? draft,
-    Set<LibraryField<Object>>? resets,
+    Map<MetadataField<Object>, String?>? draft,
+    Set<MetadataField<Object>>? resets,
     PreparedCover? cover,
     bool clearCover = false,
-    LibraryOverride<LibraryCover>? coverEdit,
+    MetadataEdit<LibraryCover>? coverEdit,
     bool clearCoverEdit = false,
     bool? saving,
     bool? invalid,
-    LibraryFailure? failure,
+    AppFailure? failure,
     bool? unexpectedFailure,
     bool clearFailure = false,
   }) => MetadataEditorState(

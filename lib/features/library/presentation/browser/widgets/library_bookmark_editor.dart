@@ -14,7 +14,6 @@ import 'package:ui_kit/ui_kit.dart';
 final class LibraryBookmarkEditor extends StatefulWidget {
   /// Null edits a new custom bookmark; builtins can reset their localized name.
   const LibraryBookmarkEditor({
-    required this.order,
     this.bookmark,
     super.key,
   });
@@ -22,16 +21,13 @@ final class LibraryBookmarkEditor extends StatefulWidget {
   /// Existing dictionary projection, or null for creation.
   final LibraryBookmark? bookmark;
 
-  /// Initial ordering of a newly created bookmark.
-  final int order;
-
   @override
   State<LibraryBookmarkEditor> createState() => _LibraryBookmarkEditorState();
 }
 
 class _LibraryBookmarkEditorState extends State<LibraryBookmarkEditor> {
   late final _name = TextEditingController(text: widget.bookmark?.nameOverride ?? '');
-  late Color _color = Color(widget.bookmark?.argb ?? BuiltinBookmark.reading.initialArgb);
+  late Color _color = Color(widget.bookmark?.argb ?? BuiltinBookmark.reading.argb);
   late BookmarkIcon _icon = widget.bookmark?.iconKey ?? BookmarkIcon.book;
   late bool _builtinName =
       widget.bookmark?.builtinKey != null && widget.bookmark?.nameOverride == null;
@@ -76,7 +72,6 @@ class _LibraryBookmarkEditorState extends State<LibraryBookmarkEditor> {
         name: _builtinName ? null : _name.text,
         argb: _color.toARGB32(),
         icon: _icon,
-        order: widget.order,
       ),
     );
   }

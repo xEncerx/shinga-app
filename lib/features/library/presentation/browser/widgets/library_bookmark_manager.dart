@@ -24,14 +24,14 @@ final class LibraryBookmarkManager extends StatefulWidget {
 }
 
 class _LibraryBookmarkManagerState extends State<LibraryBookmarkManager> {
-  late BookmarkManagerCubit _owner = BookmarkManagerCubit(widget.library.bookmarks);
+  late BookmarkManagerCubit _owner = BookmarkManagerCubit(widget.library.store);
 
   @override
   void didUpdateWidget(LibraryBookmarkManager oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.library, widget.library)) {
       unawaited(_owner.close());
-      _owner = BookmarkManagerCubit(widget.library.bookmarks);
+      _owner = BookmarkManagerCubit(widget.library.store);
     }
   }
 
@@ -41,7 +41,7 @@ class _LibraryBookmarkManagerState extends State<LibraryBookmarkManager> {
     super.dispose();
   }
 
-  Future<void> _edit(List<LibraryBookmark> values, [LibraryBookmark? bookmark]) {
+  Future<void> _edit([LibraryBookmark? bookmark]) {
     final owner = _owner;
     return showSaAdaptiveSurface<void>(
       context: context,
@@ -50,9 +50,6 @@ class _LibraryBookmarkManagerState extends State<LibraryBookmarkManager> {
         value: owner,
         child: LibraryBookmarkEditor(
           bookmark: bookmark,
-          order: values.isEmpty
-              ? 0
-              : values.map((b) => b.order).reduce((a, b) => a > b ? a : b) + 1,
         ),
       ),
     );
@@ -99,7 +96,7 @@ class _LibraryBookmarkManagerState extends State<LibraryBookmarkManager> {
             if (state.observation is BookmarkObservation$Failure && hasList)
               SaTextButton(onPressed: _owner.observe, child: SaText(t.common.retry)),
             SaTextButton(
-              onPressed: busy || !ready ? null : () => _edit(values),
+              onPressed: busy || !ready ? null : _edit,
               child: SaText(t.common.add),
             ),
           ],
@@ -177,7 +174,7 @@ class _LibraryBookmarkManagerState extends State<LibraryBookmarkManager> {
                               ),
                               SaIconButton(
                                 tooltip: t.common.edit,
-                                onPressed: busy ? null : () => _edit(values, bookmark),
+                                onPressed: busy ? null : () => _edit(bookmark),
                                 icon: const SaIcon(
                                   icon: SaIconSource.huge(HugeIconsStrokeRounded.edit03),
                                 ),

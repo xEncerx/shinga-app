@@ -1,44 +1,36 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
+import 'package:plugin_protocol/plugin_values.dart' show LocalizedText;
 import 'package:plugin_runtime/plugin_runtime.dart';
 import 'package:shinga/features/library/application/library_assets.dart';
-import 'package:shinga/features/library/application/library_bookmarks.dart';
-import 'package:shinga/features/library/application/library_edits.dart';
-import 'package:shinga/features/library/domain/library_models.dart';
-import 'package:shinga/features/library/domain/library_repository.dart';
-import 'package:shinga/features/library/domain/library_sources.dart';
+import 'package:shinga/features/library/domain/domain.dart';
 import 'package:shinga/features/plugins/domain/source_models.dart';
 
-/// Orchestrates full source acquisition without holding local publication transactions.
+/// Acquires provider data outside publication and owns the offline store.
 final class LibraryApplication {
-  /// Accepts operation-oriented local APIs, not database or filesystem construction.
-  LibraryApplication({
-    required this._repository,
-    required this._sources,
-    required this.bookmarks,
-    required this.edits,
-    required this.assets,
-    required this._disposeLocal,
-  });
+  LibraryApplication._(this.store, this._sources, this.assets);
 
-  final LibraryRepository _repository;
+  /// Opens the validated host root. Sources and image preparation are borrowed.
+  static Future<LibraryApplication> open(
+    Directory root,
+    LibrarySources sources,
+    LibraryAssets assets,
+  ) async => LibraryApplication._(await LibraryStore.open(root), sources, assets);
+
+  /// Borrowed by screens for local edits and committed observations.
+  final LibraryStore store;
   final LibrarySources _sources;
-  final Future<void> Function() _disposeLocal;
 
-  /// Persisted dictionary application API.
-  final LibraryBookmarks bookmarks;
-
-  /// Atomic field-scoped personal mutations.
-  final LibraryEdits edits;
-
-  /// Immutable local image application API.
+  /// Picker normalization, independent of storage publication.
   final LibraryAssets assets;
-  final Set<Future<void>> _work = {};
-  Future<void>? _disposal;
-  bool _closed = false;
+  final _work = <Future<void>>{};
+  Future<void>? _closing;
 
   Future<T> _admit<T>(Future<T> Function() body) {
-    if (_closed) return Future.error(StateError('Library is closed'));
+    if (_closing != null) return Future.error(WriteFailure.closed);
+    if (_work.length >= 8) return Future.error(WriteFailure.busy);
     final result = Future<T>.sync(body);
     final settled = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
     _work.add(settled);
@@ -46,135 +38,116 @@ final class LibraryApplication {
     return result;
   }
 
-  /// Reads local committed state even when the source is missing or unavailable.
-  Future<LibraryEntry?> get(String id) => _admit(() => _repository.get(id));
+  /// Reads a source without creating membership. Missing installations leave
+  /// already saved entries unaffected.
+  Future<Snapshot> preview(SourceKey key, {PluginCancellationToken? cancellation}) =>
+      _admit(() => _fetch(key, cancellation));
 
-  /// Reads the complete local library without executing a provider.
-  Future<List<LibraryEntry>> getAll() => _admit(_repository.getAll);
-
-  /// Reads bounded local overlays for logical source keys.
-  Future<Map<LibraryKey, LibraryRef>> refs(Iterable<LibraryKey> keys) =>
-      _admit(() => _repository.refs(keys));
-
-  /// Watches only memberships represented by the current catalog dataset.
-  Stream<Map<LibraryKey, String>> watchBookmarkRefs(List<LibraryKey> keys) =>
-      _repository.watchBookmarkRefs(keys);
-
-  /// Watches coherent local commits and terminates with the application lifetime.
-  Stream<List<LibraryEntry>> watch() => _repository.watch();
-
-  /// Watches one committed title without decoding the rest of the library.
-  Stream<LibraryEntry?> watchEntry(String id) => _repository.watchEntry(id);
-
-  /// Watches filtered database pages with coherent loaded/unloaded boundaries.
-  Stream<LibraryPage> watchQuery(LibraryQuery query, {int limit = 40}) =>
-      _repository.watchQuery(query, limit: limit);
-
-  /// Reads one coherent bounded prefix without creating a query subscription.
-  Future<LibraryPage> readQuery(LibraryQuery query, {int limit = 40}) =>
-      _admit(() => _repository.readQuery(query, limit: limit));
-
-  /// Observes native invalidation hints independently of cached tab count.
-  ///
-  /// A rollback may also signal; subsequent reads still return committed state.
-  Stream<void> watchInvalidation() => _repository.watchInvalidation();
-
-  Future<LibrarySnapshot> _fetch(LibraryKey key, PluginCancellationToken? cancellation) async {
-    requireLibraryNotCancelled(cancellation);
+  Future<Snapshot> _fetch(SourceKey key, PluginCancellationToken? cancellation) async {
+    _check(cancellation);
     final result = await _sources.fetch(key, cancellation: cancellation);
-    requireLibraryNotCancelled(cancellation);
-    switch (result) {
-      case SourceSuccess<CatalogTitleDetails>(:final value, :final environment):
-        if (value.preview.reference.titleId != key.titleId ||
-            value.preview.reference.source != environment.source ||
-            environment.source.pluginId != key.pluginId) {
-          throw LibrarySourceIdentityMismatch(key, value.preview.reference, environment.source);
-        }
-        return LibrarySnapshot(
-          id: newLibraryId(),
-          details: value,
-          environment: environment,
-          fetchedAt: DateTime.now().toUtc(),
-        );
-      case SourceFailure<CatalogTitleDetails>(:final reason):
-        throw LibrarySourceFailure(key, reason);
-      case SourceUnsupported<CatalogTitleDetails>():
-        throw LibrarySourceUnsupported(key);
-    }
+    _check(cancellation);
+    return switch (result) {
+      SourceSuccess<CatalogTitleDetails>() => _captureSnapshot(key, result),
+      SourceFailure<CatalogTitleDetails>(:final reason) => throw LibrarySourceFailure(key, reason),
+      SourceUnsupported<CatalogTitleDetails>() => throw LibrarySourceUnsupported(key),
+    };
   }
 
-  /// Obtains full details before asking the local repository to publish membership.
-  Future<String> add(
-    LibraryKey key, {
+  void _check(PluginCancellationToken? token) {
+    if (token?.isCancelled ?? false) throw const LibraryCancelled();
+  }
+
+  /// Publishes only at a vacant key. Cancellation ends at store handoff.
+  Future<EntryTarget> add(
+    SourceKey key, {
     required String bookmarkId,
     PluginCancellationToken? cancellation,
   }) => _admit(() async {
-    await _repository.requireBookmark(bookmarkId);
-    final snapshot = await _fetch(key, cancellation);
-    return await _repository.add(key, snapshot, bookmarkId, cancellation: cancellation);
-  });
-
-  /// Creates membership or changes only its bookmark when another writer added it.
-  Future<String> addOrBookmark(LibraryKey key, {required String bookmarkId}) => _admit(() async {
-    final existing = (await _repository.refs([key]))[key];
-    if (existing != null) {
-      await edits.bookmark(existing.id, bookmarkId);
-      return existing.id;
+    final bookmark = LibraryId(bookmarkId);
+    if (!(await store.bookmarkSelection()).order.contains(bookmark)) {
+      throw WriteFailure.bookmarkMissing;
     }
-    try {
-      return await add(key, bookmarkId: bookmarkId);
-    } on LibraryDuplicateEntry {
-      final winner = (await _repository.refs([key]))[key];
-      if (winner == null) rethrow;
-      await edits.bookmark(winner.id, bookmarkId);
-      return winner.id;
-    }
+    final source = await _fetch(key, cancellation);
+    _check(cancellation);
+    return await store.add(key, source, bookmark);
   });
 
-  /// Refreshes only source data and rejects stale binding generations.
-  Future<void> refresh(String id, {PluginCancellationToken? cancellation}) => _admit(() async {
-    final binding = await _repository.binding(id);
-    final snapshot = await _fetch(binding.key, cancellation);
-    await _repository.replaceSource(
-      id,
-      binding.revision,
-      binding.key,
-      snapshot,
-      cancellation: cancellation,
-    );
-  });
+  /// Rechecks the displayed incarnation after acquiring its current installation.
+  Future<EntryTarget> refresh(EntryTarget target, {PluginCancellationToken? cancellation}) =>
+      _admit(() async {
+        final source = await _fetch(target.key, cancellation);
+        _check(cancellation);
+        return await store.refresh(target, source);
+      });
 
-  /// Transfers without merging or rewriting any personal value or checkpoint URL.
-  /// When supplied, [expectedOrigin] must match the binding captured before acquisition.
-  Future<void> transfer(
-    String id,
-    LibraryKey destination, {
-    LibraryKey? expectedOrigin,
+  /// Publishes a new binding only if the confirmed origin is still current.
+  Future<EntryTarget> transfer(
+    EntryTarget origin,
+    SourceKey destination, {
     PluginCancellationToken? cancellation,
   }) => _admit(() async {
-    final binding = await _repository.binding(id);
-    if (expectedOrigin != null && binding.key != expectedOrigin) {
-      throw LibraryOriginChanged(expectedOrigin, binding.key);
-    }
-    final snapshot = await _fetch(destination, cancellation);
-    await _repository.replaceSource(
-      id,
-      binding.revision,
-      destination,
-      snapshot,
-      cancellation: cancellation,
-    );
+    final source = await _fetch(destination, cancellation);
+    _check(cancellation);
+    return await store.transfer(origin, destination, source);
   });
 
-  /// Removes membership and its dependent user intent through the atomic local API.
-  Future<void> remove(String id, {PluginCancellationToken? cancellation}) =>
-      _admit(() => _repository.remove(id, cancellation: cancellation));
+  /// Resolves the installed provider for a logical source, not historical execution.
+  Future<SourceResult<Uri>> readUrl(SourceKey key, PluginCancellationToken cancellation) =>
+      _admit(() => _sources.readUrl(key, cancellation));
 
-  /// Drains admitted source/local work before plugin/database owners may close.
-  Future<void> dispose() => _disposal ??= _dispose();
+  /// Drains admitted acquisition before releasing storage and plugin borrowers.
+  Future<void> dispose() => _closing ??= _dispose();
   Future<void> _dispose() async {
-    _closed = true;
     await Future.wait(_work.toList());
-    await _disposeLocal();
+    await store.dispose();
   }
+}
+
+/// Checks execution identity and captures only portable source attribution.
+Snapshot _captureSnapshot(SourceKey key, SourceSuccess<CatalogTitleDetails> result) {
+  final environment = result.environment;
+  final value = result.value;
+  final preview = value.preview;
+  if (preview.reference.titleId != key.titleId ||
+      preview.reference.source != environment.source ||
+      environment.source.pluginId != key.pluginId) {
+    throw LibrarySourceIdentityMismatch(key, preview.reference, environment.source);
+  }
+  Map<String, String> labels(LocalizedText text) => {
+    for (final item in text.values.entries) item.key.value: item.value,
+  };
+  final cover = preview.cover;
+  return Snapshot(
+    key: key,
+    fetchedAt: DateTime.now(),
+    locale: environment.locale.value,
+    // Registry signatures use unpadded base64url, portable digests use hex.
+    pluginDigest: base64Url
+        .decode(base64Url.normalize(environment.digest))
+        .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+        .join(),
+    title: labels(preview.title),
+    alternativeTitles: value.altNames,
+    authors: value.authors,
+    genres: value.genres.map(labels).toList(),
+    categories: value.categories.map(labels).toList(),
+    description: value.description == null ? null : labels(value.description!),
+    type: value.type == null ? null : labels(value.type!),
+    publicationStatus: preview.status == null ? null : labels(preview.status!),
+    publicationStart: value.releasedAt,
+    publicationEnd: value.endedAt,
+    chapterCount: value.chapters,
+    volumeCount: value.volumes,
+    views: value.views,
+    favorites: value.favorites,
+    rating: value.rating,
+    scoredBy: value.scoredBy,
+    cover: cover == null
+        ? null
+        : SourceCover(
+            original: cover.originalUrl?.toString(),
+            thumbnail: cover.thumbnailUrl?.toString(),
+          ),
+  );
 }

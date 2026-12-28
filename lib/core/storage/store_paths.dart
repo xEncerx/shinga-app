@@ -42,8 +42,14 @@ final class StorePaths {
         "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
       );
       const expected = {'app_settings', 'search_history_table', 'ad_blocker_filter_subscriptions'};
+      final marker = database.select('PRAGMA application_id').single.values.single;
+      if (marker == 0 &&
+          database.userVersion == 0 &&
+          database.select('SELECT 1 FROM sqlite_schema LIMIT 1').isEmpty) {
+        return paths;
+      }
       if (database.userVersion != 1 ||
-          database.select('PRAGMA application_id').single.values.single != applicationId ||
+          marker != applicationId ||
           tables.length != expected.length ||
           !tables.every((row) => expected.contains(row['name']))) {
         throw const IncompatibleAppStore();

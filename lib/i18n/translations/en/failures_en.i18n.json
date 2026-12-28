@@ -1,4 +1,7 @@
 {
+    "libraryBusy": {"title":"Library busy", "description":"Wait for the current operation to finish and try again."},
+    "libraryCommitted": {"title":"Change saved", "description":"Cleanup failed. Do not repeat the edit."},
+    "libraryInvalid": {"title":"Invalid library data", "description":"Check the values and their lengths."},
     "unauthorized": {
         "title": "Session Expired",
         "description": "Your session has expired. Please log in again."
@@ -259,13 +262,9 @@
         "title": "Bookmark Not Found",
         "description": "The selected bookmark no longer exists. Choose another bookmark."
     },
-    "libraryDuplicateEntry": {
-        "title": "Title Already Saved",
-        "description": "This title is already in your library. Open the saved title instead."
-    },
     "libraryTargetOccupied": {
-        "title": "Transfer Destination Already Saved",
-        "description": "The destination title already belongs to your library. Choose a different destination."
+        "title": "Title Already Saved",
+        "description": "This title already belongs to your library or is waiting for saved content."
     },
     "libraryBindingChanged": {
         "title": "Saved Title Changed",
@@ -278,30 +277,6 @@
     "libraryBookmarkReplacementRequired": {
         "title": "Replacement Bookmark Required",
         "description": "Choose a bookmark for the saved titles before deleting this bookmark."
-    },
-    "libraryBookmarkReplacementInvalid": {
-        "title": "Invalid Replacement Bookmark",
-        "description": "Choose a different existing bookmark as the replacement."
-    },
-    "libraryFieldRequired": {
-        "title": "Required Title Field",
-        "description": "This field cannot be cleared. Enter a value or restore the source value."
-    },
-    "libraryCoverMustInherit": {
-        "title": "Restore the Source Cover",
-        "description": "Use the inherit option to restore the source cover instead of saving it as a custom cover."
-    },
-    "libraryCountInvalid": {
-        "title": "Invalid Chapter or Volume Count",
-        "description": "Chapter and volume counts must be zero or greater."
-    },
-    "libraryRatingInvalid": {
-        "title": "Invalid Personal Rating",
-        "description": "Choose a whole-number rating from 1 to 10, or clear the rating."
-    },
-    "libraryAssetMissing": {
-        "title": "Cover File Unavailable",
-        "description": "The saved cover file is unavailable. Select the file again or restore the source cover."
     },
     "libraryImageByteLengthInvalid": {
         "title": "Invalid Cover File Size",

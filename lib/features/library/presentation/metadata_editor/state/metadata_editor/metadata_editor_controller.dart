@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:equatable/equatable.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:plugin_protocol/plugin_values.dart' show LocaleTag;
+import 'package:shinga/core/failures/app_failure.dart';
 import 'package:shinga/features/library/application/application.dart';
 import 'package:shinga/features/library/domain/domain.dart';
 
@@ -12,15 +12,29 @@ part 'metadata_editor_state.dart';
 /// Owns the editor draft and its prepared cover until commit or close.
 final class MetadataEditorCubit extends Cubit<MetadataEditorState> {
   /// Starts observing one local membership without contacting its source.
-  MetadataEditorCubit(this._library, this.id, this.locale) : super(const MetadataEditorState()) {
-    _subscription = _library
-        .watchEntry(id)
+  MetadataEditorCubit(this._library, this.id, this.locale, {EntryTarget? opened})
+    : super(const MetadataEditorState()) {
+    final LibraryId identity;
+    try {
+      identity = LibraryId(id);
+    } on FormatException {
+      emit(const MetadataEditorState(loaded: true));
+      return;
+    }
+    if (opened != null && opened.id != identity) {
+      emit(const MetadataEditorState(loaded: true));
+      return;
+    }
+    _target = opened;
+    _subscription = _library.store
+        .watchEntry(identity)
         .listen(
           (entry) {
             if (entry != null && _baseline == null) {
+              _target ??= entry.target;
               _baseline = {
-                for (final field in LibraryField.values.where((f) => f != LibraryField.cover))
-                  field: _format(entry.metadata.value(field, locale)),
+                for (final field in MetadataField.values.where((f) => f != MetadataField.cover))
+                  field: _format(entry.metadata.value(field, locale.value)),
               };
             }
             if (!isClosed) {
@@ -28,13 +42,13 @@ final class MetadataEditorCubit extends Cubit<MetadataEditorState> {
             }
           },
           onError: (Object error, StackTrace stack) {
-            addError(error, stack);
+            if (error is Error) addError(error, stack);
             if (!isClosed) {
               emit(
                 state.copyWith(
                   loaded: true,
-                  failure: error is LibraryFailure ? error : null,
-                  unexpectedFailure: error is! LibraryFailure,
+                  failure: libraryFailure(error),
+                  unexpectedFailure: error is Error,
                 ),
               );
             }
@@ -43,17 +57,18 @@ final class MetadataEditorCubit extends Cubit<MetadataEditorState> {
   }
 
   final LibraryApplication _library;
+  EntryTarget? _target;
 
   /// Durable membership identity.
   final String id;
 
   /// Locale used for inherited values in this draft.
   final LocaleTag locale;
-  late final StreamSubscription<LibraryEntry?> _subscription;
+  StreamSubscription<LibraryEntry?>? _subscription;
   bool _closing = false;
   Future<bool>? _savingWork;
-  Map<LibraryField<Object>, String?>? _baseline;
-  final _resetBaseline = <LibraryField<Object>, String?>{};
+  Map<MetadataField<Object>, String?>? _baseline;
+  final _resetBaseline = <MetadataField<Object>, String?>{};
 
   String? _format(Object? value) => switch (value) {
     null => null,
@@ -63,7 +78,7 @@ final class MetadataEditorCubit extends Cubit<MetadataEditorState> {
   };
 
   /// Stages a replacement text or explicit clear.
-  void change(LibraryField<Object> field, String? value) {
+  void change(MetadataField<Object> field, String? value) {
     if (state.saving || _closing) return;
     final draft = {...state.draft};
     final resets = {...state.resets}..remove(field);
@@ -90,11 +105,11 @@ final class MetadataEditorCubit extends Cubit<MetadataEditorState> {
   }
 
   /// Stages inheritance from the latest local source snapshot.
-  void reset(LibraryField<Object> field) {
+  void reset(MetadataField<Object> field) {
     if (state.saving || _closing) return;
     final entry = state.entry;
     if (entry == null) return;
-    _resetBaseline[field] = _format(field.sourceValue(entry.snapshot.details, locale));
+    _resetBaseline[field] = _format(field.sourceValue(entry.snapshot, locale.value));
     final resets = {...state.resets}..remove(field);
     if (state.entry?.metadata.override(field).isInherited == false) resets.add(field);
     emit(
@@ -107,16 +122,12 @@ final class MetadataEditorCubit extends Cubit<MetadataEditorState> {
     );
   }
 
-  /// Accepts cover ownership, releasing any previous preparation.
-  Future<void> setCover({PreparedCover? prepared, LibraryOverride<LibraryCover>? edit}) async {
-    if (state.saving || _closing) {
-      if (prepared != null) await _discardCover(prepared);
-      return;
-    }
-    final previous = state.cover;
+  /// Replaces the in-memory artwork draft.
+  Future<void> setCover({PreparedCover? prepared, MetadataEdit<LibraryCover>? edit}) async {
+    if (state.saving || _closing) return;
     final inheritsAlready =
         edit?.isInherited == true &&
-        state.entry?.metadata.override(LibraryField.cover).isInherited == true;
+        state.entry?.metadata.override(MetadataField.cover).isInherited == true;
     emit(
       state.copyWith(
         cover: prepared,
@@ -126,38 +137,27 @@ final class MetadataEditorCubit extends Cubit<MetadataEditorState> {
         clearFailure: true,
       ),
     );
-    if (previous != null && !identical(previous, prepared)) {
-      await _discardCover(previous);
-    }
   }
 
-  Future<void> _discardCover(PreparedCover cover) async {
-    try {
-      await _library.assets.discardCover(cover);
-    } on Object catch (error, stack) {
-      FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stack));
-    }
-  }
-
-  Object _parse(LibraryField<Object> field, String text) {
-    if (field == LibraryField.title) {
+  Object _parse(MetadataField<Object> field, String text) {
+    if (field == MetadataField.title) {
       if (text.trim().isEmpty) throw const FormatException('Title is required');
       return text;
     }
-    if (field == LibraryField.alternativeTitles ||
-        field == LibraryField.authors ||
-        field == LibraryField.genres ||
-        field == LibraryField.categories) {
+    if (field == MetadataField.alternativeTitles ||
+        field == MetadataField.authors ||
+        field == MetadataField.genres ||
+        field == MetadataField.categories) {
       return List<String>.unmodifiable(
         text.split('\n').map((v) => v.trim()).where((v) => v.isNotEmpty),
       );
     }
-    if (field == LibraryField.chapterCount || field == LibraryField.volumeCount) {
+    if (field == MetadataField.chapterCount || field == MetadataField.volumeCount) {
       final value = int.tryParse(text);
       if (value == null || value < 0) throw const FormatException('Invalid count');
       return value;
     }
-    if (field == LibraryField.publicationStart || field == LibraryField.publicationEnd) {
+    if (field == MetadataField.publicationStart || field == MetadataField.publicationEnd) {
       if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(text)) {
         throw const FormatException('Invalid date');
       }
@@ -181,24 +181,26 @@ final class MetadataEditorCubit extends Cubit<MetadataEditorState> {
 
   Future<bool> _save() async {
     if (state.saving || state.entry == null || _closing) return false;
-    final patch = <LibraryField<Object>, LibraryOverride<Object>>{};
+    final patch = <MetadataField<Object>, MetadataEdit<Object>>{};
     try {
       for (final field in state.resets) {
-        patch[field] = const LibraryOverride.inherit();
+        patch[field] = field.inherit();
       }
       for (final item in state.draft.entries) {
         patch[item.key] = item.value == null
-            ? const LibraryOverride.clear()
-            : LibraryOverride.replace(_parse(item.key, item.value!));
+            ? item.key.clear()
+            : item.key.replace(_parse(item.key, item.value!));
       }
-      if (state.coverEdit case final edit?) patch[LibraryField.cover] = edit;
+      if (state.coverEdit case final edit?) patch[MetadataField.cover] = edit;
     } on FormatException {
       emit(state.copyWith(invalid: true));
       return false;
     }
     emit(state.copyWith(saving: true, invalid: false, clearFailure: true));
     try {
-      await _library.edits.metadataPatch(id, patch, cover: state.cover);
+      if (patch.isNotEmpty || state.cover != null) {
+        await _library.store.metadata(_target!, patch.values.toList(), cover: state.cover);
+      }
       if (!isClosed) {
         emit(
           state.copyWith(
@@ -212,13 +214,27 @@ final class MetadataEditorCubit extends Cubit<MetadataEditorState> {
       }
       return true;
     } on Object catch (error, stack) {
-      addError(error, stack);
+      if (error is Error) addError(error, stack);
       if (!isClosed) {
+        final committed = error is LibraryStorageFailure && error.committed;
+        if (committed) {
+          for (final item in state.draft.entries) {
+            _baseline![item.key] = item.value;
+          }
+          for (final field in state.resets) {
+            _baseline![field] = _resetBaseline[field];
+          }
+          _resetBaseline.clear();
+        }
         emit(
           state.copyWith(
             saving: false,
-            failure: error is LibraryFailure ? error : null,
-            unexpectedFailure: error is! LibraryFailure,
+            draft: committed ? {} : state.draft,
+            resets: committed ? {} : state.resets,
+            clearCover: committed,
+            clearCoverEdit: committed,
+            failure: libraryFailure(error),
+            unexpectedFailure: error is Error,
           ),
         );
       }
@@ -231,14 +247,9 @@ final class MetadataEditorCubit extends Cubit<MetadataEditorState> {
     _closing = true;
     try {
       await _savingWork;
-      await _subscription.cancel();
+      await _subscription?.cancel();
     } finally {
-      try {
-        final cover = state.cover;
-        if (cover != null) await _library.assets.discardCover(cover);
-      } finally {
-        await super.close();
-      }
+      await super.close();
     }
   }
 }

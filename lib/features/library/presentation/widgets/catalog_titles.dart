@@ -31,15 +31,13 @@ class CatalogTitles extends StatefulWidget {
 }
 
 class _CatalogTitlesState extends State<CatalogTitles> {
-  Set<LibraryKey> _keys = {};
-  Map<LibraryKey, String> _refs = {};
-  List<LibraryBookmark> _bookmarks = [];
+  Set<SourceKey> _keys = {};
+  Map<SourceKey, Membership> _refs = {};
+
   // Cancelled in _close().
   // ignore: cancel_subscriptions
-  StreamSubscription<Map<LibraryKey, String>>? _memberships;
-  // Cancelled in _close().
-  // ignore: cancel_subscriptions
-  StreamSubscription<List<LibraryBookmark>>? _dictionary;
+  StreamSubscription<Map<SourceKey, Membership>>? _memberships;
+
   int _generation = 0;
   LibraryApplication? _library;
 
@@ -67,17 +65,10 @@ class _CatalogTitlesState extends State<CatalogTitles> {
       _library = library;
       _generation++;
       _cancel(_memberships);
-      _cancel(_dictionary);
+
       _memberships = null;
       _keys = {};
       _refs = {};
-      _bookmarks = [];
-      _dictionary = library.bookmarks.watch().listen(
-        (bookmarks) {
-          if (mounted && identical(_library, library)) setState(() => _bookmarks = bookmarks);
-        },
-        onError: _report,
-      );
     }
     _watch();
   }
@@ -90,14 +81,14 @@ class _CatalogTitlesState extends State<CatalogTitles> {
 
   void _watch() {
     final keys = widget.items
-        .map((item) => LibraryKey(item.reference.source.pluginId, item.reference.titleId))
+        .map((item) => SourceKey(item.reference.source.pluginId, item.reference.titleId))
         .toSet();
     if (setEquals(keys, _keys)) return;
     _keys = keys;
     final generation = ++_generation;
     _cancel(_memberships);
     _refs = {};
-    _memberships = _library!.watchBookmarkRefs(keys.toList()).listen((refs) {
+    _memberships = _library!.store.watchMemberships(keys).listen((refs) {
       if (mounted && generation == _generation) setState(() => _refs = refs);
     }, onError: _report);
   }
@@ -106,16 +97,13 @@ class _CatalogTitlesState extends State<CatalogTitles> {
   void dispose() {
     _generation++;
     _cancel(_memberships);
-    _cancel(_dictionary);
+
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => _CatalogBookmarks(
-    bookmarks: {
-      for (final entry in _refs.entries)
-        entry.key: ?_bookmarks.where((b) => b.id == entry.value).firstOrNull,
-    },
+    bookmarks: _refs,
     child: widget.child,
   );
 }
@@ -123,7 +111,7 @@ class _CatalogTitlesState extends State<CatalogTitles> {
 class _CatalogBookmarks extends InheritedWidget {
   const _CatalogBookmarks({required this.bookmarks, required super.child});
 
-  final Map<LibraryKey, LibraryBookmark> bookmarks;
+  final Map<SourceKey, Membership> bookmarks;
 
   @override
   bool updateShouldNotify(_CatalogBookmarks oldWidget) =>
@@ -152,15 +140,16 @@ class CatalogTitleButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context);
-    final bookmark = context
+    final membership = context
         .dependOnInheritedWidgetOfExactType<_CatalogBookmarks>()
-        ?.bookmarks[LibraryKey(item.reference.source.pluginId, item.reference.titleId)];
+        ?.bookmarks[SourceKey(item.reference.source.pluginId, item.reference.titleId)];
+    final bookmark = membership is Membership$Unique ? membership.bookmark : null;
     final url = item.cover?.thumbnailUrl ?? item.cover?.originalUrl;
     final cover = url == null
         ? const SaImageSource.asset('assets/images/404_placeholder.png')
         : SaImageSource.network(url, useCache: false);
 
-    return tile
+    final button = tile
         ? TitleTile(
             previewCover: cover,
             previewName: item.title.resolveLocale(t),
@@ -175,6 +164,21 @@ class CatalogTitleButton extends StatelessWidget {
             onTap: () => onActivate(item),
             bookmarkColor: bookmark == null ? null : Color(bookmark.argb),
           );
+    if (membership is! Membership$Ambiguous) return button;
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        button,
+        PositionedDirectional(
+          top: AppSpacing.xs,
+          end: AppSpacing.xs,
+          child: Tooltip(
+            message: t.titleDetail.ambiguous,
+            child: const SaIcon(icon: SaIconSource.material(Icons.warning_rounded)),
+          ),
+        ),
+      ],
+    );
   }
 }
 

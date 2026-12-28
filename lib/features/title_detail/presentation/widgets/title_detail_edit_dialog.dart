@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shinga/features/library/domain/library_models.dart';
 import 'package:shinga/features/title_detail/presentation/state/title_detail_controller.dart';
 import 'package:shinga/i18n/i18n.dart';
 import 'package:shinga/i18n/translations.g.dart';
@@ -27,7 +28,8 @@ class TitleDetailEditDialog extends StatefulWidget {
   /// Creates an editor with a single logical save operation.
   const TitleDetailEditDialog({
     required this.kind,
-    required this.membershipId,
+    required this.target,
+    this.openedProgress,
     this.value = '',
     this.volume = '',
     super.key,
@@ -43,7 +45,10 @@ class TitleDetailEditDialog extends StatefulWidget {
   final String volume;
 
   /// Membership captured when this editing session opened.
-  final String membershipId;
+  final EntryTarget target;
+
+  /// Reader evidence captured before navigation.
+  final Progress? openedProgress;
 
   @override
   State<TitleDetailEditDialog> createState() => _TitleDetailEditDialogState();
@@ -65,15 +70,23 @@ class _TitleDetailEditDialogState extends State<TitleDetailEditDialog> {
 
   void _save() {
     final owner = context.read<TitleDetailCubit>();
-    final id = widget.membershipId;
+    final id = widget.target;
     switch (widget.kind) {
       case TitleDetailEditKind.note:
         unawaited(owner.submitNote(_session, id, _value.text));
       case TitleDetailEditKind.checkpoint:
-        unawaited(owner.submitCheckpoint(_session, id, _value.text, _volume.text));
+        unawaited(
+          owner.submitCheckpoint(
+            _session,
+            id,
+            _value.text == widget.value ? null : _value.text,
+            _volume.text == widget.volume ? null : _volume.text,
+          ),
+        );
       case TitleDetailEditKind.url:
-      case TitleDetailEditKind.returnedUrl:
         unawaited(owner.submitReadUrl(_session, id, _value.text.isEmpty ? null : _value.text));
+      case TitleDetailEditKind.returnedUrl:
+        unawaited(owner.submitReturnedUrl(_session, id, widget.openedProgress!, _value.text));
     }
   }
 
@@ -130,7 +143,7 @@ class _TitleDetailEditDialogState extends State<TitleDetailEditDialog> {
                   ),
                 if (failed)
                   SaText(
-                    t.titleDetail.editError,
+                    mutation.failure.toMessage(t).description,
                     style: AppTextStyle.body.copyWith(color: context.colors.error),
                   ),
               ],

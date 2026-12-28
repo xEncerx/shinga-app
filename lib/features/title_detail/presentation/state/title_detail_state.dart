@@ -2,28 +2,32 @@ part of 'title_detail_controller.dart';
 
 /// Immutable effective metadata, independent of personal editing state.
 final class TitleDetailMetadata {
-  TitleDetailMetadata._(this.sourceDetails, this._saved);
+  TitleDetailMetadata._(this.sourceDetails, this._saved, this.entryId);
+
+  /// Owner for published custom artwork.
+  final String? entryId;
 
   /// Original source metadata before overrides.
-  final CatalogTitleDetails sourceDetails;
-  final LibraryMetadata? _saved;
+  final Snapshot sourceDetails;
+  final EntryMetadata? _saved;
 
   /// Whether the effective metadata belongs to a saved library entry.
   bool get isSaved => _saved != null;
 
   /// Reads a typed effective field.
-  T? value<T>(LibraryField<T> field, LocaleTag locale) =>
-      _saved == null ? field.sourceValue(sourceDetails, locale) : _saved.value(field, locale);
+  T? value<T extends Object>(MetadataField<T> field, LocaleTag locale) => _saved == null
+      ? field.sourceValue(sourceDetails, locale.value)
+      : _saved.value(field, locale.value);
 
   /// A language-labelled title, without fallback to another source language.
   String? titleForLanguage(LocaleTag locale) {
-    final edit = _saved?.override(LibraryField.title);
+    final edit = _saved?.override(MetadataField.title);
     if (edit != null && !edit.isInherited) return edit.value;
-    final values = sourceDetails.preview.title.values;
-    final exact = values[locale];
+    final values = sourceDetails.title.values;
+    final exact = values[locale.value];
     if (exact != null) return exact;
     for (final entry in values.entries) {
-      if (entry.key.language == locale.language) return entry.value;
+      if (entry.key.split('-').first == locale.language) return entry.value;
     }
     return null;
   }
@@ -32,15 +36,15 @@ final class TitleDetailMetadata {
 /// Title metadata with optional committed saved user state.
 final class TitleDetailData {
   /// Uses unsaved source metadata.
-  TitleDetailData.source(CatalogTitleDetails details)
-    : metadata = TitleDetailMetadata._(details, null),
+  TitleDetailData.source(Snapshot details)
+    : metadata = TitleDetailMetadata._(details, null, null),
       entry = null;
 
   /// Retains metadata identity across personal-only commits.
   TitleDetailData.saved(LibraryEntry this.entry, {TitleDetailMetadata? previous})
     : metadata = identical(previous?._saved, entry.metadata)
           ? previous!
-          : TitleDetailMetadata._(entry.snapshot.details, entry.metadata);
+          : TitleDetailMetadata._(entry.snapshot, entry.metadata, entry.id);
 
   /// Metadata shared by isolated presentation selectors.
   final TitleDetailMetadata metadata;
@@ -49,7 +53,7 @@ final class TitleDetailData {
   final LibraryEntry? entry;
 
   /// Original source metadata before user overrides.
-  CatalogTitleDetails get sourceDetails => metadata.sourceDetails;
+  Snapshot get sourceDetails => metadata.sourceDetails;
 }
 
 /// The current stage of source acquisition.
@@ -70,14 +74,17 @@ enum TitleDetailStatus {
 const _unchanged = Object();
 
 final class _RatingIntent {
-  const _RatingIntent(this.membershipId, this.value, {this.committedRevision});
-
-  final String membershipId;
+  const _RatingIntent(this.target, this.value, [this.commit]);
+  final EntryTarget target;
   final int? value;
-  final int? committedRevision;
+  final EntryPosition? commit;
 
-  _RatingIntent committed(int revision) =>
-      _RatingIntent(membershipId, value, committedRevision: revision);
+  bool pendingAt(LibraryEntry entry) {
+    final token = commit;
+    return target.id == entry.target.id &&
+        target.binding == entry.target.binding &&
+        (token == null || token.stream == entry.position.stream && !entry.position.includes(token));
+  }
 }
 
 /// Independently selectable source, dictionary, and personal editing state.
@@ -89,7 +96,8 @@ sealed class TitleDetailState extends Equatable {
     this.error,
     this.bookmarks = const [],
     this.bookmarksLoading = true,
-    this.bookmarksError,
+    this.deletion,
+    this.blocked,
     this.ratingError,
     this.mutation = const TitleMutation$Idle(),
   });
@@ -109,8 +117,11 @@ sealed class TitleDetailState extends Equatable {
   /// Whether the first dictionary projection is pending.
   final bool bookmarksLoading;
 
-  /// Last dictionary observation failure.
-  final AppFailure? bookmarksError;
+  /// Exact current selection, including verified pending additions.
+  final DeletionSelection? deletion;
+
+  /// Unavailable source action due to pending or ambiguous membership.
+  final Membership? blocked;
 
   final _RatingIntent? _ratingIntent;
 
@@ -133,7 +144,8 @@ sealed class TitleDetailState extends Equatable {
     Object? error = _unchanged,
     List<LibraryBookmark>? bookmarks,
     bool? bookmarksLoading,
-    Object? bookmarksError = _unchanged,
+    Object? deletion = _unchanged,
+    Object? blocked = _unchanged,
     Object? ratingIntent = _unchanged,
     Object? ratingError = _unchanged,
     TitleMutationState? mutation,
@@ -142,11 +154,10 @@ sealed class TitleDetailState extends Equatable {
     status: status ?? this.status,
     data: identical(data, _unchanged) ? this.data : data as TitleDetailData?,
     error: identical(error, _unchanged) ? this.error : error as AppFailure?,
-    bookmarks: bookmarks == null ? this.bookmarks : List.unmodifiable(bookmarks),
+    bookmarks: bookmarks ?? this.bookmarks,
     bookmarksLoading: bookmarksLoading ?? this.bookmarksLoading,
-    bookmarksError: identical(bookmarksError, _unchanged)
-        ? this.bookmarksError
-        : bookmarksError as AppFailure?,
+    deletion: identical(deletion, _unchanged) ? this.deletion : deletion as DeletionSelection?,
+    blocked: identical(blocked, _unchanged) ? this.blocked : blocked as Membership?,
     ratingError: identical(ratingError, _unchanged) ? this.ratingError : ratingError as AppFailure?,
     mutation: mutation ?? this.mutation,
   );
@@ -158,7 +169,8 @@ sealed class TitleDetailState extends Equatable {
     error,
     bookmarks,
     bookmarksLoading,
-    bookmarksError,
+    deletion,
+    blocked,
     _ratingIntent,
     ratingError,
     mutation,
@@ -173,7 +185,8 @@ final class _TitleDetailState extends TitleDetailState {
     super.error,
     super.bookmarks,
     super.bookmarksLoading,
-    super.bookmarksError,
+    super.deletion,
+    super.blocked,
     super.ratingError,
     super.mutation,
   }) : super._();

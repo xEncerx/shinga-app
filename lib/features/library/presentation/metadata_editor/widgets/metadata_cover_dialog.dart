@@ -19,7 +19,7 @@ final class MetadataCoverChoice {
   final PreparedCover? prepared;
 
   /// Validated remote URL, when a link was selected.
-  final Uri? url;
+  final CustomCover$Url? url;
 }
 
 /// Edits a cover locally and transfers an accepted preparation to its caller.
@@ -77,17 +77,27 @@ class _MetadataCoverDialogState extends State<MetadataCoverDialog> {
     }
   }
 
+  CustomCover$Url? get _remote {
+    final input = _url.text.trim();
+    if (input.isEmpty) return null;
+    try {
+      return CustomCover$Url(input);
+    } on FormatException {
+      return null;
+    }
+  }
+
   void _apply() {
     final prepared = _owner.state.prepared;
-    final url = Uri.tryParse(_url.text.trim());
-    if (prepared == null &&
-        (url == null || !url.hasAuthority || !const ['http', 'https'].contains(url.scheme))) {
+    final url = _remote;
+    if (prepared == null && url == null) {
       setState(() => _invalid = true);
       return;
     }
     _owner.take();
-    Navigator.of(context)
-        .pop(MetadataCoverChoice(prepared: prepared, url: prepared == null ? url : null));
+    Navigator.of(context).pop(
+      MetadataCoverChoice(prepared: prepared, url: prepared == null ? url : null),
+    );
   }
 
   @override
@@ -96,9 +106,6 @@ class _MetadataCoverDialogState extends State<MetadataCoverDialog> {
     builder: (context, state) {
       final busy = _picking || state is MetadataCover$Pending;
       final t = Translations.of(context);
-      final url = Uri.tryParse(_url.text.trim());
-      final validUrl =
-          url != null && url.hasAuthority && const ['http', 'https'].contains(url.scheme);
 
       return PopScope(
         canPop: !busy,
@@ -117,9 +124,10 @@ class _MetadataCoverDialogState extends State<MetadataCoverDialog> {
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(AppRadius.card),
                     child: LibraryCoverImage(
-                      cover: validUrl ? UrlLibraryCover(url) : null,
+                      cover: _remote,
                       prepared: state.prepared,
                       decodeWidth: 146,
+                      useCache: false,
                     ),
                   ),
                 ),

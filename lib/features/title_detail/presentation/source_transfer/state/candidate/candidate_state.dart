@@ -38,10 +38,13 @@ final class CandidateState$Failure extends CandidateState {
 /// Source metadata and live availability are ready.
 final class CandidateState$Ready extends CandidateState {
   /// Creates a ready projection.
-  const CandidateState$Ready(this.details, this.availability, this.origin);
+  const CandidateState$Ready(this.details, this.availability, this.origin, this.bookmark);
 
   /// Source-only details.
-  final CatalogTitleDetails details;
+  final Snapshot details;
+
+  /// Effective presentation observed with the origin.
+  final LibraryBookmark? bookmark;
 
   /// Current destination eligibility.
   final CandidateAvailability availability;
@@ -50,5 +53,5 @@ final class CandidateState$Ready extends CandidateState {
   final LibraryEntry? origin;
 
   @override
-  List<Object?> get props => [details, availability, origin];
+  List<Object?> get props => [details, availability, origin, bookmark];
 }

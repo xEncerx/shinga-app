@@ -1,5 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shinga/features/library/domain/library_models.dart';
 import 'package:shinga/features/title_detail/presentation/state/title_detail_controller.dart';
 import 'package:shinga/features/title_detail/presentation/widgets/title_detail_edit_dialog.dart';
 import 'package:shinga/features/title_detail/presentation/widgets/title_detail_rating_section.dart';
@@ -18,24 +19,24 @@ class TitleDetailReadingSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      BlocSelector<TitleDetailCubit, TitleDetailState, (String?, String?, String, String)>(
+      BlocSelector<TitleDetailCubit, TitleDetailState, (EntryTarget?, String?, String, String)>(
         selector: (state) {
           final entry = state.data?.entry;
           return (
-            entry?.id,
-            entry?.userState.readUrl,
-            entry?.userState.chapter ?? '',
-            entry?.userState.volume ?? '',
+            entry?.target,
+            entry?.userState.progress.url,
+            entry?.userState.progress.chapter ?? '',
+            entry?.userState.progress.volume ?? '',
           );
         },
         builder: (context, values) {
           return TitleDetailReadButton(
-            key: ValueKey(values.$1),
+            key: ValueKey(values.$1?.id),
             title: title,
             savedUrl: values.$2,
             chapter: values.$3,
             volume: values.$4,
-            membershipId: values.$1,
+            target: values.$1,
           );
         },
       );
@@ -89,7 +90,7 @@ class TitleDetailNoteSection extends StatelessWidget {
         child: TitleDetailEditDialog(
           kind: TitleDetailEditKind.note,
           value: entry.userState.note,
-          membershipId: entry.id,
+          target: entry.target,
         ),
       ),
     );

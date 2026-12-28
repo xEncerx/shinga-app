@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:plugin_protocol/plugin_values.dart' show LocaleTag;
 import 'package:shinga/core/router/app_router.dart';
 import 'package:shinga/features/library/domain/domain.dart';
 import 'package:shinga/features/library/presentation/presentation.dart';
@@ -164,7 +163,7 @@ class LibraryTabResults extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context);
-    final entries = cache.page?.entries ?? const <LibraryEntry>[];
+    final entries = cache.page?.entries ?? const <LibraryCard>[];
     final indices = {for (final (index, entry) in entries.indexed) ValueKey(entry.id): index};
     final card = style == TitleButtonStyle.card;
     final safePadding = MediaQuery.paddingOf(context);
@@ -173,7 +172,7 @@ class LibraryTabResults extends StatelessWidget {
       key: PageStorageKey(bookmarkId),
       controller: scrollController,
       slivers: [
-        SaPagedSliver<LibraryEntry>.grid(
+        SaPagedSliver<LibraryCard>.grid(
           key: ValueKey(cache.dataset),
           items: entries,
           isLoading: cache.loading || (cache.page == null && cache.error == null),
@@ -227,10 +226,10 @@ class LibraryTabResults extends StatelessWidget {
             mainAxisExtent: card ? null : TitleTile.defaultHeight,
           ),
           itemBuilder: (context, entry, _) {
-            final locale = LocaleTag.tryParse(t.$meta.locale.languageTag)!;
-            final name = entry.metadata.value(LibraryField.title, locale)!;
+            final name = entry.title;
             final cover = LibraryCoverImage(
-              cover: entry.metadata.value(LibraryField.cover, locale),
+              cover: entry.cover,
+              entryId: entry.id,
               thumbnailFirst: true,
               borderRadius: BorderRadius.circular(card ? AppRadius.card - AppSpacing.s : 0),
             );

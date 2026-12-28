@@ -2,6 +2,7 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/core/core.dart';
+import 'package:shinga/features/library/domain/library_models.dart';
 import 'package:shinga/features/plugins/plugins.dart';
 import 'package:shinga/features/search/search.dart';
 import 'package:shinga/features/title_detail/presentation/source_transfer/state/transfer/transfer_controller.dart';
@@ -10,16 +11,16 @@ import 'package:shinga/features/title_detail/presentation/source_transfer/state/
 @RoutePage()
 class SourceTransferPage extends StatelessWidget {
   /// Opens a saved membership with a suggested query.
-  const SourceTransferPage({required this.id, required this.query, super.key});
+  const SourceTransferPage({required this.origin, required this.query, super.key});
 
   /// Saved membership UUID.
-  final String id;
+  final EntryTarget origin;
 
   /// Suggested search draft.
   final String query;
   @override
   Widget build(BuildContext context) => BlocProvider(
-    create: (_) => TransferCubit(context.deps.library, id),
+    create: (_) => TransferCubit(context.deps.library, origin),
     child: _TransferScope(query: query, child: const _TransferShell()),
   );
 }

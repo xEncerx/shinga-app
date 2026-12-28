@@ -17,7 +17,9 @@ final class LibraryBrowserPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => BlocProvider(
     create: (_) => LibraryBloc(
-      context.deps.library,
+      directory: context.deps.library.store.watchDirectory,
+      changes: context.deps.library.store.watchInvalidation,
+      read: context.deps.library.store.readQuery,
       locale: LocaleSettings.currentLocale.languageCode,
     )..add(const LibraryStarted()),
     child: const _LibraryBody(),

@@ -49,13 +49,13 @@ class TitleDetailWideLayout extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Translations.of(context);
     final locale = LocaleTag.tryParse(t.$meta.locale.languageTag)!;
-    final cover = data.value(LibraryField.cover, locale);
-    final title = data.value(LibraryField.title, locale)!;
-    final aliases = data.value(LibraryField.alternativeTitles, locale) ?? const <String>[];
-    final genres = data.value(LibraryField.genres, locale) ?? const <String>[];
-    final categories = data.value(LibraryField.categories, locale) ?? const <String>[];
-    final authors = data.value(LibraryField.authors, locale) ?? const <String>[];
-    final description = data.value(LibraryField.description, locale);
+    final cover = data.value(MetadataField.cover, locale);
+    final title = data.value(MetadataField.title, locale)!;
+    final aliases = data.value(MetadataField.alternativeTitles, locale) ?? const <String>[];
+    final genres = data.value(MetadataField.genres, locale) ?? const <String>[];
+    final categories = data.value(MetadataField.categories, locale) ?? const <String>[];
+    final authors = data.value(MetadataField.authors, locale) ?? const <String>[];
+    final description = data.value(MetadataField.description, locale);
     final source = data.sourceDetails;
     return Scaffold(
       extendBodyBehindAppBar: true,
@@ -80,7 +80,11 @@ class TitleDetailWideLayout extends StatelessWidget {
         children: [
           SizedBox(
             height: 300,
-            child: TitleDetailImmersiveCover(cover: cover, useCache: data.isSaved),
+            child: TitleDetailImmersiveCover(
+              cover: cover,
+              entryId: data.entryId,
+              useCache: data.isSaved,
+            ),
           ),
           SafeArea(
             child: SingleChildScrollView(
@@ -95,7 +99,12 @@ class TitleDetailWideLayout extends StatelessWidget {
                     child: Column(
                       spacing: AppSpacing.m,
                       children: [
-                        LibraryCoverImage(cover: cover, decodeWidth: 256, useCache: data.isSaved),
+                        LibraryCoverImage(
+                          cover: cover,
+                          decodeWidth: 256,
+                          entryId: data.entryId,
+                          useCache: data.isSaved,
+                        ),
                         ?sideActions,
                         ?candidateAction,
                       ],
@@ -119,13 +128,13 @@ class TitleDetailWideLayout extends StatelessWidget {
                           ],
                         ),
                         TitleDetailWideInfoSection(
-                          type: data.value(LibraryField.type, locale),
-                          status: data.value(LibraryField.publicationStatus, locale),
-                          chapters: data.value(LibraryField.chapterCount, locale),
-                          volumes: data.value(LibraryField.volumeCount, locale),
+                          type: data.value(MetadataField.type, locale),
+                          status: data.value(MetadataField.publicationStatus, locale),
+                          chapters: data.value(MetadataField.chapterCount, locale),
+                          volumes: data.value(MetadataField.volumeCount, locale),
                           views: source.views,
-                          releasedAt: data.value(LibraryField.publicationStart, locale),
-                          endedAt: data.value(LibraryField.publicationEnd, locale),
+                          releasedAt: data.value(MetadataField.publicationStart, locale),
+                          endedAt: data.value(MetadataField.publicationEnd, locale),
                         ),
                         if (aliases.isNotEmpty) TitleDetailAltNames(names: aliases),
                         if (genres.isNotEmpty) TitleDetailGenres(genres: genres),

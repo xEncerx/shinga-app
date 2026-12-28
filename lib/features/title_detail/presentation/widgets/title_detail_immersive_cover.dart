@@ -6,12 +6,16 @@ class TitleDetailImmersiveCover extends StatelessWidget {
   /// Creates a [TitleDetailImmersiveCover] widget.
   const TitleDetailImmersiveCover({
     required this.cover,
+    required this.entryId,
     required this.useCache,
     super.key,
   });
 
   /// The effective cover used as the page background.
   final LibraryCover? cover;
+
+  /// Owner of saved artwork.
+  final String? entryId;
 
   /// Whether this saved title's remote cover may be cached on disk.
   final bool useCache;
@@ -26,6 +30,7 @@ class TitleDetailImmersiveCover extends StatelessWidget {
         children: [
           LibraryCoverImage(
             cover: cover,
+            entryId: entryId,
             useCache: useCache,
             decodeWidth: 1024,
             aspectRatio: null,

@@ -219,19 +219,15 @@ extension AppFailureI18n on AppFailure {
         title: failures.libraryEntryMissing.title,
         description: failures.libraryEntryMissing.description,
       ),
-      'LibraryBookmarkMissing' || 'LibraryBookmarkReplacementMissing' => FailureMessage(
+      'LibraryBookmarkMissing' => FailureMessage(
         title: failures.libraryBookmarkMissing.title,
         description: failures.libraryBookmarkMissing.description,
-      ),
-      'LibraryDuplicateEntry' => FailureMessage(
-        title: failures.libraryDuplicateEntry.title,
-        description: failures.libraryDuplicateEntry.description,
       ),
       'LibraryTargetOccupied' => FailureMessage(
         title: failures.libraryTargetOccupied.title,
         description: failures.libraryTargetOccupied.description,
       ),
-      'LibraryBindingChanged' || 'LibraryOriginChanged' => FailureMessage(
+      'LibraryBindingChanged' => FailureMessage(
         title: failures.libraryBindingChanged.title,
         description: failures.libraryBindingChanged.description,
       ),
@@ -242,30 +238,6 @@ extension AppFailureI18n on AppFailure {
       'LibraryBookmarkReplacementRequired' => FailureMessage(
         title: failures.libraryBookmarkReplacementRequired.title,
         description: failures.libraryBookmarkReplacementRequired.description,
-      ),
-      'LibraryBookmarkReplacementInvalid' => FailureMessage(
-        title: failures.libraryBookmarkReplacementInvalid.title,
-        description: failures.libraryBookmarkReplacementInvalid.description,
-      ),
-      'LibraryFieldRequired' => FailureMessage(
-        title: failures.libraryFieldRequired.title,
-        description: failures.libraryFieldRequired.description,
-      ),
-      'LibraryCoverMustInherit' => FailureMessage(
-        title: failures.libraryCoverMustInherit.title,
-        description: failures.libraryCoverMustInherit.description,
-      ),
-      'LibraryCountInvalid' => FailureMessage(
-        title: failures.libraryCountInvalid.title,
-        description: failures.libraryCountInvalid.description,
-      ),
-      'LibraryRatingInvalid' => FailureMessage(
-        title: failures.libraryRatingInvalid.title,
-        description: failures.libraryRatingInvalid.description,
-      ),
-      'LibraryAssetMissing' || 'LibraryAssetFileMissing' => FailureMessage(
-        title: failures.libraryAssetMissing.title,
-        description: failures.libraryAssetMissing.description,
       ),
       'LibraryImageByteLengthInvalid' => FailureMessage(
         title: failures.libraryImageByteLengthInvalid.title,
@@ -286,6 +258,18 @@ extension AppFailureI18n on AppFailure {
       'LibrarySourceIdentityMismatch' => FailureMessage(
         title: failures.librarySourceIdentityMismatch.title,
         description: failures.librarySourceIdentityMismatch.description,
+      ),
+      'LibraryBusy' => FailureMessage(
+        title: failures.libraryBusy.title,
+        description: failures.libraryBusy.description,
+      ),
+      'LibraryCommitted' => FailureMessage(
+        title: failures.libraryCommitted.title,
+        description: failures.libraryCommitted.description,
+      ),
+      'LibraryInvalid' => FailureMessage(
+        title: failures.libraryInvalid.title,
+        description: failures.libraryInvalid.description,
       ),
       'LibraryStorageFailure' => FailureMessage(
         title: failures.libraryStorageFailure.title,

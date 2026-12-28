@@ -1,90 +1,76 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
 
 import 'package:drift/drift.dart';
-import 'package:drift/extensions/json1.dart';
-import 'package:drift_flutter/drift_flutter.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:plugin_protocol/plugin_protocol.dart';
-import 'package:shinga/features/library/data/library_bookmark_keys.dart';
-import 'package:shinga/features/library/domain/library_models.dart';
-import 'package:sqlite3/common.dart' show CommonDatabase;
+import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:shinga/core/storage/store_paths.dart';
 
 part 'app_database.g.dart';
 part 'package:shinga/features/settings/data/storage/app_settings_dao.dart';
-part 'package:shinga/features/library/data/storage/library_daos.dart';
 part 'package:shinga/features/search/data/storage/search_history_dao.dart';
 part 'package:shinga/features/settings/data/storage/ad_blocker_filter_subscriptions_table.dart';
 part 'package:shinga/features/settings/data/storage/app_settings_table.dart';
-part 'package:shinga/features/library/data/storage/library_tables.dart';
-part 'package:shinga/features/library/data/storage/library_database_setup.dart';
 
-/// App-owned persistence, independent of plugin-private databases and caches.
+/// Local settings, subscriptions and search history, independent of the library.
 @DriftDatabase(
-  include: {'package:shinga/features/library/data/storage/library_guards.drift'},
-  tables: [
-    AppSettingsTable,
-    AdBlockerFilterSubscriptionsTable,
-    SearchHistoryTable,
-    LibraryBookmarksTable,
-    LibrarySnapshotsTable,
-    LibraryAssetsTable,
-    LibraryEntriesTable,
-    LibraryUserStateTable,
-    LibraryOverridesTable,
-    LibraryChangesTable,
-    LibraryAssetOperationsTable,
-    LibraryAssetRetentionsTable,
-    LibrarySnapshotRetentionsTable,
-  ],
-  daos: [
-    AppSettingsDao,
-    SearchHistoryDao,
-    LibraryEntriesDao,
-    LibraryBookmarksDao,
-    LibraryAssetsDao,
-    LibraryChangesDao,
-  ],
+  tables: [AppSettingsTable, AdBlockerFilterSubscriptionsTable, SearchHistoryTable],
+  daos: [AppSettingsDao, SearchHistoryDao],
 )
 final class AppDatabase extends _$AppDatabase {
-  /// Allows a real SQLite executor without platform-directory discovery.
-  AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
+  /// Takes ownership of the executor, applying the same guards on every path.
+  AppDatabase(super.e);
 
-  /// Shares native connection setup between production and injected executors.
-  ///
-  /// Only scalar names are decoded; filtering, ordering and limiting stay in SQL.
-  static final DriftNativeOptions nativeOptions = DriftNativeOptions(
-    setup: _setupLibraryFunctions,
-    databaseDirectory: () async {
-      final support = await getApplicationSupportDirectory();
-      final directory = Directory.fromUri(support.uri.resolve('shinga/database/'));
-      await directory.create(recursive: true);
-      return directory;
-    },
-  );
+  /// Opens the preflighted application path in a database isolate.
+  factory AppDatabase.open(StorePaths paths) {
+    final file = paths.app;
+    file.parent.createSync(recursive: true);
+    return AppDatabase(NativeDatabase.createBackgroundConnection(file));
+  }
 
   @override
   int get schemaVersion => 1;
 
+  Future<int> _marker() async =>
+      (await customSelect('PRAGMA application_id').getSingle()).read<int>('application_id');
+
+  static Future<List<String>> _schema(GeneratedDatabase db) async {
+    final rows = await db
+        .customSelect("SELECT sql FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' ORDER BY name")
+        .get();
+    return [for (final row in rows) row.read('sql')];
+  }
+
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (migrator) => transaction(() async {
+      if (await _marker() != 0 ||
+          await customSelect('SELECT 1 FROM sqlite_schema LIMIT 1').getSingleOrNull() != null) {
+        throw const IncompatibleAppStore();
+      }
       await migrator.createAll();
-      await _seedLibrary(this);
-      // Drift's later version publication is outside its opening callbacks.
-      // Commit the fresh version with objects/seeds so reopening cannot repeat
-      // non-idempotent schema initialization after a postcommit interruption.
+      await customStatement('PRAGMA application_id = ${StorePaths.applicationId}');
       await customStatement('PRAGMA user_version = 1');
     }),
-    onUpgrade: (_, from, to) async {
-      throw StateError('Unsupported database schema $from -> $to');
+    onUpgrade: (_, _, _) async => throw const IncompatibleAppStore(),
+    beforeOpen: (details) async {
+      if (await _marker() != StorePaths.applicationId) throw const IncompatibleAppStore();
+      if (!details.wasCreated) {
+        final template = _SchemaTemplate();
+        try {
+          if (!listEquals(await _schema(template), await _schema(this))) {
+            throw const IncompatibleAppStore();
+          }
+        } finally {
+          await template.close();
+        }
+      }
+      await customStatement('PRAGMA foreign_keys = ON');
     },
-    beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
   );
+}
 
-  static QueryExecutor _openConnection() => driftDatabase(
-    name: 'shinga',
-    native: nativeOptions,
-  );
+final class _SchemaTemplate extends _$AppDatabase {
+  _SchemaTemplate() : super(NativeDatabase.memory());
+  @override
+  int get schemaVersion => 1;
 }

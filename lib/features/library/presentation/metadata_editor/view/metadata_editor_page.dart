@@ -9,6 +9,7 @@ import 'package:shinga/features/library/domain/domain.dart';
 import 'package:shinga/features/library/presentation/metadata_editor/widgets/metadata_editor_cover.dart';
 import 'package:shinga/features/library/presentation/metadata_editor/widgets/metadata_editor_field.dart';
 import 'package:shinga/features/library/presentation/presentation.dart';
+import 'package:shinga/i18n/i18n.dart';
 import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -18,18 +19,24 @@ class MetadataEditorPage extends StatelessWidget {
   /// Opens an editor for a saved entry UUID.
   const MetadataEditorPage({
     @PathParam('id') required this.id,
+    this.opened,
     super.key,
   });
 
   /// Durable library membership identity.
   final String id;
 
+  /// Incarnation displayed before navigation.
+  final EntryTarget? opened;
+
   @override
   Widget build(BuildContext context) => BlocProvider(
+    key: ValueKey((id, opened)),
     create: (_) => MetadataEditorCubit(
       context.deps.library,
       id,
       LocaleTag.tryParse(Translations.of(context).$meta.locale.languageTag)!,
+      opened: opened,
     ),
     child: const _Editor(),
   );
@@ -42,7 +49,7 @@ class _Editor extends StatefulWidget {
 }
 
 class _EditorState extends State<_Editor> {
-  final _controllers = <LibraryField<Object>, TextEditingController>{};
+  final _controllers = <MetadataField<Object>, TextEditingController>{};
   bool _initialized = false;
   bool _allowPop = false;
   bool _confirming = false;
@@ -57,9 +64,9 @@ class _EditorState extends State<_Editor> {
   void _initialize(LibraryEntry entry, LocaleTag locale) {
     if (_initialized) return;
     _initialized = true;
-    for (final field in LibraryField.values.where((f) => f != LibraryField.cover)) {
+    for (final field in MetadataField.values.where((f) => f != MetadataField.cover)) {
       _controllers[field] = TextEditingController(
-        text: _format(entry.metadata.value(field, locale)),
+        text: _format(entry.metadata.value(field, locale.value)),
       );
     }
   }
@@ -122,29 +129,19 @@ class _EditorState extends State<_Editor> {
       context: context,
       builder: (_) => MetadataCoverDialog(assets: assets),
     );
-    if (choice == null) return;
-    if (!mounted) {
-      if (choice.prepared != null) {
-        try {
-          await assets.discardCover(choice.prepared!);
-        } on Object catch (error, stack) {
-          FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stack));
-        }
-      }
-      return;
-    }
+    if (choice == null || !mounted) return;
     await cubit.setCover(
       prepared: choice.prepared,
-      edit: choice.url == null ? null : LibraryOverride.replace(UrlLibraryCover(choice.url!)),
+      edit: choice.url == null ? null : MetadataField.cover.replace(choice.url!),
     );
   }
 
-  Future<void> _resetField(LibraryField<Object> field) async {
+  Future<void> _resetField(MetadataField<Object> field) async {
     final cubit = context.read<MetadataEditorCubit>();
     final entry = cubit.state.entry;
     if (entry == null || cubit.state.saving) return;
     final t = Translations.of(context);
-    final source = _format(field.sourceValue(entry.snapshot.details, cubit.locale));
+    final source = _format(field.sourceValue(entry.snapshot, cubit.locale.value));
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => SaAppDialog(
@@ -176,7 +173,7 @@ class _EditorState extends State<_Editor> {
     if (!mounted || confirmed != true || cubit.state.saving) return;
     final latest = cubit.state.entry;
     if (latest == null) return;
-    _controllers[field]!.text = _format(field.sourceValue(latest.snapshot.details, cubit.locale));
+    _controllers[field]!.text = _format(field.sourceValue(latest.snapshot, cubit.locale.value));
     cubit.reset(field);
   }
 
@@ -201,8 +198,8 @@ class _EditorState extends State<_Editor> {
           ? null
           : state.coverEdit == null || state.coverEdit!.isInherited
           ? (state.coverEdit?.isInherited == true
-                ? LibraryField.cover.sourceValue(entry.snapshot.details, cubit.locale)
-                : entry.metadata.value(LibraryField.cover, cubit.locale))
+                ? MetadataField.cover.sourceValue(entry.snapshot, cubit.locale.value)
+                : entry.metadata.value(MetadataField.cover, cubit.locale.value))
           : state.coverEdit!.value;
       return PopScope(
         canPop: _allowPop || (!state.dirty && !state.saving),
@@ -218,7 +215,7 @@ class _EditorState extends State<_Editor> {
             actions: [
               SaIconButton(
                 icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.save)),
-                onPressed: state.saving ? null : _save,
+                onPressed: state.saving || entry == null ? null : _save,
                 tooltip: t.common.save,
               ),
             ],
@@ -249,14 +246,19 @@ class _EditorState extends State<_Editor> {
                                   builder: (context, constraints) {
                                     final coverWidget = MetadataEditorCover(
                                       cover: cover,
+                                      entryId: entry.id,
                                       prepared: state.cover,
                                       editLabel: t.library.metadataEditor.editCover,
                                       deleteLabel: t.library.metadataEditor.deleteCover,
+                                      resetLabel: t.library.metadataEditor.reset,
                                       onEdit: state.saving ? null : _editCover,
                                       onDelete: state.saving
                                           ? null
+                                          : () => cubit.setCover(edit: MetadataField.cover.clear()),
+                                      onReset: state.saving
+                                          ? null
                                           : () => cubit.setCover(
-                                              edit: const LibraryOverride.inherit(),
+                                              edit: MetadataField.cover.inherit(),
                                             ),
                                     );
                                     final names = Column(
@@ -265,23 +267,24 @@ class _EditorState extends State<_Editor> {
                                         MetadataEditorField(
                                           label: t.library.metadataEditor.name,
                                           resetTooltip: t.library.metadataEditor.reset,
-                                          controller: _controllers[LibraryField.title]!,
+                                          controller: _controllers[MetadataField.title]!,
                                           enabled: !state.saving,
                                           onChanged: (value) =>
-                                              cubit.change(LibraryField.title, value),
-                                          onReset: () => _resetField(LibraryField.title),
+                                              cubit.change(MetadataField.title, value),
+                                          onReset: () => _resetField(MetadataField.title),
                                         ),
                                         MetadataEditorField(
                                           label: t.library.metadataEditor.aliases,
                                           resetTooltip: t.library.metadataEditor.reset,
-                                          controller: _controllers[LibraryField.alternativeTitles]!,
+                                          controller:
+                                              _controllers[MetadataField.alternativeTitles]!,
                                           enabled: !state.saving,
                                           list: true,
                                           hint: t.library.metadataEditor.listHint,
                                           onChanged: (value) =>
-                                              cubit.change(LibraryField.alternativeTitles, value),
+                                              cubit.change(MetadataField.alternativeTitles, value),
                                           onReset: () =>
-                                              _resetField(LibraryField.alternativeTitles),
+                                              _resetField(MetadataField.alternativeTitles),
                                         ),
                                       ],
                                     );
@@ -310,13 +313,13 @@ class _EditorState extends State<_Editor> {
                                 child: MetadataEditorField(
                                   label: t.library.metadataEditor.description,
                                   resetTooltip: t.library.metadataEditor.reset,
-                                  controller: _controllers[LibraryField.description]!,
+                                  controller: _controllers[MetadataField.description]!,
                                   enabled: !state.saving,
                                   multiline: true,
                                   clearWhenEmpty: true,
                                   onChanged: (value) =>
-                                      cubit.change(LibraryField.description, value),
-                                  onReset: () => _resetField(LibraryField.description),
+                                      cubit.change(MetadataField.description, value),
+                                  onReset: () => _resetField(MetadataField.description),
                                 ),
                               ),
                             ),
@@ -329,25 +332,28 @@ class _EditorState extends State<_Editor> {
                                     runSpacing: AppSpacing.m,
                                     children: [
                                       for (final (field, label) in [
-                                        (LibraryField.type, t.library.metadataEditor.type),
+                                        (MetadataField.type, t.library.metadataEditor.type),
                                         (
-                                          LibraryField.publicationStatus,
+                                          MetadataField.publicationStatus,
                                           t.library.metadataEditor.status,
                                         ),
                                         (
-                                          LibraryField.publicationStart,
+                                          MetadataField.publicationStart,
                                           t.library.metadataEditor.start,
                                         ),
-                                        (LibraryField.publicationEnd, t.library.metadataEditor.end),
                                         (
-                                          LibraryField.chapterCount,
+                                          MetadataField.publicationEnd,
+                                          t.library.metadataEditor.end,
+                                        ),
+                                        (
+                                          MetadataField.chapterCount,
                                           t.library.metadataEditor.chapters,
                                         ),
                                         (
-                                          LibraryField.volumeCount,
+                                          MetadataField.volumeCount,
                                           t.library.metadataEditor.volumes,
                                         ),
-                                        (LibraryField.authors, t.library.metadataEditor.authors),
+                                        (MetadataField.authors, t.library.metadataEditor.authors),
                                       ])
                                         SizedBox(
                                           width: constraints.maxWidth >= AppBreakpoints.desktop
@@ -358,10 +364,10 @@ class _EditorState extends State<_Editor> {
                                             resetTooltip: t.library.metadataEditor.reset,
                                             controller: _controllers[field]!,
                                             enabled: !state.saving,
-                                            list: field == LibraryField.authors,
+                                            list: field == MetadataField.authors,
                                             clearWhenEmpty:
-                                                field.canClear && field != LibraryField.authors,
-                                            hint: field == LibraryField.authors
+                                                field.canClear && field != MetadataField.authors,
+                                            hint: field == MetadataField.authors
                                                 ? t.library.metadataEditor.listHint
                                                 : null,
                                             onChanged: (value) => cubit.change(field, value),
@@ -380,9 +386,9 @@ class _EditorState extends State<_Editor> {
                                   spacing: AppSpacing.m,
                                   children: [
                                     for (final (field, label) in [
-                                      (LibraryField.genres, t.library.metadataEditor.genres),
+                                      (MetadataField.genres, t.library.metadataEditor.genres),
                                       (
-                                        LibraryField.categories,
+                                        MetadataField.categories,
                                         t.library.metadataEditor.categories,
                                       ),
                                     ])
@@ -402,7 +408,10 @@ class _EditorState extends State<_Editor> {
                             ),
                             if (state.invalid) SaText(t.library.metadataEditor.invalid),
                             if (state.failure != null || state.unexpectedFailure)
-                              SaText(t.library.metadataEditor.failed),
+                              SaText(
+                                state.failure?.toMessage(t).description ??
+                                    t.library.metadataEditor.failed,
+                              ),
                           ],
                         ),
                       ),

@@ -21,9 +21,8 @@ class TransferCandidatePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => BlocProvider(
     create: (_) => CandidateCubit(
-      context.deps.sourceCatalog,
       context.deps.library,
-      context.read<TransferCubit>().id,
+      context.read<TransferCubit>().origin,
       reference,
     ),
     child: const _CandidateBody(),
@@ -37,12 +36,11 @@ class _CandidateBody extends StatelessWidget {
     final transfer = context.read<TransferCubit>();
     final candidate = context.read<CandidateCubit>();
     if (!transfer.beginConfirmation()) return;
-    final origin = await showDialog<LibraryKey>(
+    final origin = await showDialog<SourceKey>(
       context: context,
       builder: (_) => BlocProvider.value(
         value: candidate,
         child: TransferConfirmationDialog(
-          library: transfer.library,
           destination: candidate.key,
         ),
       ),
@@ -53,7 +51,7 @@ class _CandidateBody extends StatelessWidget {
         current is CandidateState$Ready &&
         current.availability == CandidateAvailability.available &&
         current.origin?.key == origin) {
-      await transfer.transfer(candidate.key, origin);
+      await transfer.transfer(candidate.key);
     } else if (!transfer.isClosed) {
       transfer.cancelConfirmation();
     }
@@ -66,11 +64,9 @@ class _CandidateBody extends StatelessWidget {
       listener: (context, state) {
         if (state case TransferState$Failure(:final error)) {
           final message = switch (error) {
-            LibraryTargetOccupied() => t.titleDetail.transfer.occupied,
+            WriteFailure.occupied => t.titleDetail.transfer.occupied,
             LibraryEntryMissing() => t.titleDetail.transfer.missing,
-            LibraryOriginChanged failure => failure.toMessage(t).title,
-            LibraryBindingChanged failure => failure.toMessage(t).title,
-            _ => t.titleDetail.transfer.failed,
+            _ => libraryFailure(error).toMessage(t).description,
           };
           ScaffoldMessengerHelper.showMessage(context: context, title: message);
         }

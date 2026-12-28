@@ -1,55 +1,58 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:plugin_runtime/plugin_runtime.dart';
-import 'package:shinga/features/library/application/library_bookmarks.dart';
 import 'package:shinga/features/library/domain/library_models.dart';
 import 'package:shinga/features/library/presentation/browser/state/state.dart';
 
-LibraryBookmark _bookmark(String id) => LibraryBookmark(
-  id: id,
-  builtinKey: null,
-  nameOverride: id,
-  argb: 0xff000000,
-  iconKey: BookmarkIcon.book,
-  order: 0,
-  revision: 1,
-);
-
-final class _Bookmarks implements LibraryBookmarks {
-  final updates = StreamController<List<LibraryBookmark>>.broadcast(sync: true);
-  final attempts = <List<String>>[];
-  @override
-  Stream<List<LibraryBookmark>> watch() => updates.stream;
-  @override
-  Future<void> reorder(List<String> ids, {PluginCancellationToken? cancellation}) async {
-    attempts.add(ids);
-    if (attempts.length == 1) throw StateError('write failed');
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
 void main() {
-  test(
-    'failed optimistic reorder rolls back and retry uses current dictionary membership',
-    () async {
-      final bookmarks = _Bookmarks();
-      final owner = BookmarkManagerCubit(bookmarks);
-      final a = _bookmark('a');
-      final b = _bookmark('b');
-      final c = _bookmark('c');
-      bookmarks.updates.add([a, b]);
-      await owner.reorder([b, a]);
-      expect(owner.state.items.map((item) => item.id), ['a', 'b']);
-      expect(owner.state.mutation, isA<BookmarkMutation$ReorderFailure>());
-      bookmarks.updates.add([a, c]);
-      await owner.retryReorder();
-      expect(bookmarks.attempts.last, ['a', 'c']);
-      expect(owner.state.items.map((item) => item.id), ['a', 'c']);
-      await owner.close();
-      await bookmarks.updates.close();
-    },
-  );
+  test('optimistic retry preserves surviving order and adopts live labels and additions', () async {
+    LibraryBookmark item(int suffix, String name) => LibraryBookmark(
+      id: '00000000-0000-4000-8000-00000000000$suffix',
+      nameOverride: name,
+      builtinKey: null,
+      iconKey: BookmarkIcon.book,
+      argb: 1,
+    );
+    final first = item(5, 'First');
+    final removed = item(6, 'Gone');
+    final last = item(7, 'Last');
+    final renamed = item(7, 'Renamed');
+    final added = item(8, 'New');
+    final directory = StreamController<BookmarkDirectory>(sync: true);
+    addTearDown(directory.close);
+    final attempts = <List<String>>[];
+    final firstRequest = Completer<void>();
+    final secondRequest = Completer<void>();
+    final manager = BookmarkManagerCubit.using(
+      directory: () => directory.stream,
+      reorderCommand: (ids) {
+        attempts.add(ids.map((id) => id.value).toList());
+        return attempts.length == 1 ? firstRequest.future : secondRequest.future;
+      },
+      create: ({required label, required color, required icon}) => fail('Unexpected addition'),
+      edit: (id, {label, color, icon}) => fail('Unexpected edit'),
+      removeCommand: (id, {replacement}) => fail('Unexpected deletion'),
+    );
+    addTearDown(manager.close);
+    directory.add((bookmarks: [first, removed, last], selected: first.id));
+    final work = manager.reorder([last, removed, first]);
+    expect(manager.state.items, [last, removed, first]);
+    directory.add((bookmarks: [first, renamed, added], selected: first.id));
+    expect(manager.state.items, [renamed, first, added]);
+    firstRequest.completeError(WriteFailure.stale);
+    await work;
+    expect(manager.state.items, [first, renamed, added]);
+    expect(manager.state.mutation, isA<BookmarkMutation$ReorderFailure>());
+    final retry = manager.retryReorder();
+    expect(manager.state.items, [renamed, first, added]);
+    directory.add((bookmarks: [renamed, first, added], selected: first.id));
+    secondRequest.complete();
+    await retry;
+    expect(manager.state.optimistic, isNull);
+    expect(manager.state.items, [renamed, first, added]);
+    expect(attempts, [
+      [last.id, removed.id, first.id],
+      [last.id, first.id, added.id],
+    ]);
+  });
 }

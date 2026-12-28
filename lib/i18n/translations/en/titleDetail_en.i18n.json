@@ -31,6 +31,10 @@
         "title": "Change bookmark",
         "remove": "Remove from library"
     },
+    "ambiguous": "Multiple saved copies",
+    "pending": "This title is waiting for saved content.",
+    "copies": "This will permanently delete all matching copies ($count), including their notes, progress and edits.",
+    "changed": "The matching copies changed. Check the selection before confirming again.",
     "removeDialog": {
         "title": "Remove title from library?",
         "description": "The title and all your saved data will be permanently deleted: reading progress, rating, note, and your changes.",

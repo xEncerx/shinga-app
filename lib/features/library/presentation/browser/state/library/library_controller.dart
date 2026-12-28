@@ -4,7 +4,6 @@ import 'package:bloc_concurrency/bloc_concurrency.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shinga/core/failures/app_failure.dart';
-import 'package:shinga/features/library/application/library_application.dart';
 import 'package:shinga/features/library/domain/library_models.dart';
 import 'package:stream_transform/stream_transform.dart';
 
@@ -14,7 +13,12 @@ part 'library_state.dart';
 /// Owns lazy tab intent; one restartable stream owns all actual title reads.
 final class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
   /// Leaves subscription admission to [LibraryStarted].
-  LibraryBloc(this._library, {String locale = 'en'}) : super(_LibraryState(locale: locale)) {
+  LibraryBloc({
+    required this._directory,
+    required this._changes,
+    required this._read,
+    String locale = 'en',
+  }) : super(_LibraryState(locale: locale)) {
     on<LibraryStarted>(_onStarted);
     on<LibraryBookmarkSelected>(_onBookmarkSelected);
     on<LibrarySearchChanged>(
@@ -34,7 +38,9 @@ final class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
     on<_ReadRequested>(_onReadRequested, transformer: restartable());
   }
 
-  final LibraryApplication _library;
+  final Stream<BookmarkDirectory> Function() _directory;
+  final Stream<void> Function() _changes;
+  final Future<LibraryPage> Function(LibraryQuery, {required int limit}) _read;
   // Cancelled in _close().
   // ignore: cancel_subscriptions
   StreamSubscription<void>? _updates;
@@ -55,7 +61,7 @@ final class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
   void _onStarted(LibraryStarted event, Emitter<LibraryState> emit) {
     if (_closing || state.bookmarksStatus != LibraryBookmarksStatus.initial) return;
     emit(state.copyWith(bookmarksStatus: LibraryBookmarksStatus.loading));
-    _updates = _library.watchInvalidation().listen(
+    _updates = _changes().listen(
       (_) => _addSubscriptionEvent(const _DataInvalidated()),
       onError: (Object error, StackTrace stackTrace) =>
           _addSubscriptionEvent(_SubscriptionFailed(error, stackTrace)),
@@ -63,11 +69,13 @@ final class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
     _bookmarks = _watchBookmarks();
   }
 
-  StreamSubscription<List<LibraryBookmark>> _watchBookmarks() => _library.bookmarks.watch().listen(
-    (values) => _addSubscriptionEvent(_BookmarksReceived(values)),
-    onError: (Object error, StackTrace stackTrace) =>
-        _addSubscriptionEvent(_SubscriptionFailed(error, stackTrace, bookmarks: true)),
-  );
+  StreamSubscription<List<LibraryBookmark>> _watchBookmarks() => _directory()
+      .map((value) => value.bookmarks)
+      .listen(
+        (values) => _addSubscriptionEvent(_BookmarksReceived(values)),
+        onError: (Object error, StackTrace stackTrace) =>
+            _addSubscriptionEvent(_SubscriptionFailed(error, stackTrace, bookmarks: true)),
+      );
 
   void _addSubscriptionEvent(LibraryEvent event) {
     if (!_closing && !isClosed) add(event);
@@ -286,31 +294,18 @@ final class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
       // onEach is awaited but also ends on emitter cancellation. Unlike awaiting
       // the SQL Future alone, its finally runs while obsolete SQL is still held.
       await emit.onEach<LibraryPage>(
-        _library
-            .readQuery(
-              LibraryQuery(
-                bookmarkId: query.bookmarkId,
-                text: query.text,
-                locale: query.locale,
-                sort: query.sort,
-              ),
-              limit: request.limit,
-            )
-            .asStream(),
+        _read(
+          LibraryQuery(
+            bookmarkId: query.bookmarkId,
+            text: query.text,
+            locale: query.locale,
+            sort: query.sort,
+          ),
+          limit: request.limit,
+        ).asStream(),
         onData: (page) {
           if (!_ownsRead(loading, emit)) return;
           final previous = loading.data;
-          var coherentPage = page;
-          if (previous != null && previous.request.dataRevision == request.dataRevision) {
-            final old = {for (final entry in previous.page.entries) entry.id: entry};
-            coherentPage = LibraryPage([
-              for (final entry in page.entries)
-                if (old[entry.id] case final retained? when retained.revision == entry.revision)
-                  retained
-                else
-                  entry,
-            ], hasMore: page.hasMore);
-          }
           final replacement =
               previous == null ||
               previous.request.query != request.query ||
@@ -320,7 +315,7 @@ final class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
             query.bookmarkId,
             LibraryTabReady(
               LibraryTabData(
-                page: coherentPage,
+                page: page,
                 request: request,
                 dataset: (previous?.dataset ?? 0) + (replacement ? 1 : 0),
               ),
@@ -353,9 +348,8 @@ final class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
   }
 
   AppFailure _failure(Object error, StackTrace stackTrace) {
-    if (error is AppFailure) return error;
-    addError(error, stackTrace);
-    return const UnknownFailure();
+    if (error is Error) addError(error, stackTrace);
+    return libraryFailure(error);
   }
 
   void _complete(Completer<void>? done) {

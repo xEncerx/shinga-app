@@ -10,9 +10,10 @@ import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:shinga/core/core.dart';
 import 'package:shinga/core/storage/app_database.dart';
 import 'package:shinga/core/storage/storage_exception.dart';
+import 'package:shinga/core/storage/store_paths.dart';
+import 'package:shinga/features/library/application/library_application.dart';
 import 'package:shinga/features/library/data/library_image_files.dart';
 import 'package:shinga/features/library/data/library_sources.dart';
-import 'package:shinga/features/library/data/repositories/library_repository_impl.dart';
 import 'package:shinga/features/plugins/data/plugin_application.dart';
 import 'package:shinga/features/search/data/search_history_repository_impl.dart';
 import 'package:shinga/features/settings/data/ad_blocker_observer.dart';
@@ -92,7 +93,8 @@ final Map<String, FutureOr<void> Function($MutableDependencies deps)> _initializ
   },
 
   'Initialize storages': (deps) async {
-    final database = AppDatabase();
+    final paths = StorePaths.inspect(await getApplicationSupportDirectory());
+    final database = AppDatabase.open(paths);
     deps.addDisposer(database.close);
 
     try {
@@ -107,7 +109,7 @@ final Map<String, FutureOr<void> Function($MutableDependencies deps)> _initializ
     deps
       ..appSettingsRepository = AppSettingsRepositoryImpl(database.appSettingsDao)
       ..searchHistory = SearchHistoryRepositoryImpl(database.searchHistoryDao);
-    deps.context['app_database'] = database;
+    deps.context['paths'] = paths;
   },
 
   'Initialize localization': (deps) async {
@@ -165,11 +167,11 @@ final Map<String, FutureOr<void> Function($MutableDependencies deps)> _initializ
   },
 
   'Initialize local library': (deps) async {
-    final support = await getApplicationSupportDirectory();
-    final library = await openLibrary(
-      database: deps.context.remove('app_database')! as AppDatabase,
-      sources: CatalogLibrarySources(deps.pluginManager, deps.sourceCatalog),
-      files: LibraryImageFiles(Directory.fromUri(support.uri.resolve('shinga/library/assets/'))),
+    final paths = deps.context.remove('paths')! as StorePaths;
+    final library = await LibraryApplication.open(
+      paths.library,
+      CatalogLibrarySources(deps.pluginManager, deps.sourceCatalog),
+      const LibraryImageFiles(),
     );
     deps
       ..library = library

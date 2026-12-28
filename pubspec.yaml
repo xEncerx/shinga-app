@@ -17,7 +17,6 @@ dependencies:
   dio_cache_interceptor: ^4.1.0
   dotted_border: ^3.1.0
   drift: ^2.35.4
-  drift_flutter: ^0.3.1
   equatable: ^3.0.0
 
   file_selector: ^1.1.0
@@ -46,6 +45,8 @@ dependencies:
     path: packages/plugin_runtime
   plugin_runtime_d4rt:
     path: packages/plugin_runtime_d4rt
+  shinga_library:
+    path: ../shinga-cloud/packages/shinga_library
   shinga_plugin_sdk:
     path: packages/shinga_plugin_sdk
   slang: ^4.19.2

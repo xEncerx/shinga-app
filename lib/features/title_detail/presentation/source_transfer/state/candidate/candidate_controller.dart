@@ -11,92 +11,64 @@ part 'candidate_state.dart';
 /// Owns source acquisition and live destination availability.
 final class CandidateCubit extends Cubit<CandidateState> {
   /// Starts source acquisition and membership watches.
-  CandidateCubit(this._catalog, this._library, this.id, this.reference)
+  CandidateCubit(this._library, this.origin, this.reference)
     : super(const CandidateState$Loading()) {
     load();
   }
-  final SourceCatalogApi _catalog;
   final LibraryApplication _library;
 
   /// Original membership UUID.
-  final String id;
+  final EntryTarget origin;
 
   /// Selected source identity.
   final SourceTitleReference reference;
 
   /// Logical destination identity.
-  LibraryKey get key => LibraryKey(reference.source.pluginId, reference.titleId);
-  StreamSubscription<LibraryEntry?>? _entry;
-  StreamSubscription<Map<LibraryKey, String>>? _membership;
+  SourceKey get key => SourceKey(reference.source.pluginId, reference.titleId);
+  StreamSubscription<TransferObservation>? _entry;
   int _watchGeneration = 0;
   PluginCancellationController? _cancellation;
   final Set<Future<void>> _requests = {};
-  CatalogTitleDetails? _details;
-  LibraryEntry? _current;
-  bool _entryReady = false;
-  bool _membershipReady = false;
-  bool _occupied = false;
+  Snapshot? _details;
+  TransferObservation? _current;
   bool _closing = false;
   int _generation = 0;
 
   void _failed(Object error, StackTrace stack) {
     if (_closing || isClosed) return;
-    addError(error, stack);
+    if (error is Error) addError(error, stack);
     emit(const CandidateState$Failure());
   }
 
   void _publish() {
-    if (_closing || isClosed || _details == null || !_entryReady || !_membershipReady) return;
-    final availability = _current == null
+    final current = _current;
+    if (_closing || isClosed || _details == null || current == null) return;
+    final availability = current.entry == null
         ? CandidateAvailability.missing
-        : _current!.key == key
+        : current.entry!.key == key
         ? CandidateAvailability.current
-        : _occupied
+        : current.destination.occupied
         ? CandidateAvailability.occupied
         : CandidateAvailability.available;
-    emit(CandidateState$Ready(_details!, availability, _current));
+    emit(CandidateState$Ready(_details!, availability, current.entry, current.bookmark));
   }
 
   Future<void> _restartWatches() async {
     final generation = ++_watchGeneration;
-    final oldEntry = _entry;
-    final oldMembership = _membership;
-    _entry = null;
-    _membership = null;
-    _entryReady = false;
-    _membershipReady = false;
-    await Future.wait([
-      if (oldEntry != null) oldEntry.cancel(),
-      if (oldMembership != null) oldMembership.cancel(),
-    ]);
+    _current = null;
+    await _entry?.cancel();
     if (_closing || generation != _watchGeneration) return;
-    _entry = _library
-        .watchEntry(id)
+    _entry = _library.store
+        .watchTransfer(origin, key)
         .listen(
           (value) {
             if (_closing || generation != _watchGeneration) return;
             _current = value;
-            _entryReady = true;
             _publish();
           },
           onError: (Object error, StackTrace stack) {
             if (_closing || generation != _watchGeneration) return;
-            _entryReady = false;
-            _failed(error, stack);
-          },
-        );
-    _membership = _library
-        .watchBookmarkRefs([key])
-        .listen(
-          (value) {
-            if (_closing || generation != _watchGeneration) return;
-            _occupied = value.containsKey(key);
-            _membershipReady = true;
-            _publish();
-          },
-          onError: (Object error, StackTrace stack) {
-            if (_closing || generation != _watchGeneration) return;
-            _membershipReady = false;
+            _current = null;
             _failed(error, stack);
           },
         );
@@ -117,14 +89,10 @@ final class CandidateCubit extends Cubit<CandidateState> {
     unawaited(watches.whenComplete(() => _requests.remove(watches)));
     final request = () async {
       try {
-        final result = await _catalog.getTitle(reference, cancellation: token.token);
+        final result = await _library.preview(key, cancellation: token.token);
         if (_closing || generation != _generation) return;
-        if (result case SourceSuccess<CatalogTitleDetails>(:final value)) {
-          _details = value;
-          _publish();
-        } else {
-          emit(const CandidateState$Failure());
-        }
+        _details = result;
+        _publish();
       } on Object catch (error, stack) {
         if (!_closing && generation == _generation) _failed(error, stack);
       }
@@ -140,7 +108,7 @@ final class CandidateCubit extends Cubit<CandidateState> {
     _watchGeneration++;
     await Future.wait([
       if (_entry != null) _entry!.cancel(),
-      if (_membership != null) _membership!.cancel(),
+
       ..._requests,
     ]);
     await super.close();

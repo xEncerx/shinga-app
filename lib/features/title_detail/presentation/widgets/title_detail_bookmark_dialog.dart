@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shinga/features/library/domain/library_models.dart';
 import 'package:shinga/features/library/extensions/extensions.dart';
 import 'package:shinga/features/title_detail/presentation/state/title_detail_controller.dart';
 import 'package:shinga/i18n/i18n.dart';
@@ -12,10 +14,10 @@ import 'package:ui_kit/ui_kit.dart';
 /// Selects one live persisted bookmark and closes only after saving.
 class TitleDetailBookmarkDialog extends StatefulWidget {
   /// Captures the membership targeted by this dialog.
-  const TitleDetailBookmarkDialog({required this.entryId, super.key});
+  const TitleDetailBookmarkDialog({required this.target, super.key});
 
   /// Current library membership, if any.
-  final String? entryId;
+  final EntryTarget? target;
 
   @override
   State<TitleDetailBookmarkDialog> createState() => _TitleDetailBookmarkDialogState();
@@ -23,12 +25,12 @@ class TitleDetailBookmarkDialog extends StatefulWidget {
 
 class _TitleDetailBookmarkDialogState extends State<TitleDetailBookmarkDialog> {
   final _session = Object();
-  late final String? _membershipId = widget.entryId;
+  late final EntryTarget? _target = widget.target;
   bool _confirming = false;
 
   void _cancel() => context.router.pop();
 
-  Future<void> _confirmRemoval(String id) async {
+  Future<void> _confirmRemoval(DeletionSelection selection) async {
     final owner = context.read<TitleDetailCubit>();
     if (owner.state.mutation is TitleMutation$Pending || _confirming) return;
     setState(() => _confirming = true);
@@ -39,7 +41,7 @@ class _TitleDetailBookmarkDialogState extends State<TitleDetailBookmarkDialog> {
       barrierDismissible: false,
       builder: (_) => BlocProvider.value(
         value: owner,
-        child: _RemoveTitleDialog(id: id),
+        child: _RemoveTitleDialog(selection: selection),
       ),
     );
     if (!mounted) return;
@@ -79,32 +81,41 @@ class _TitleDetailBookmarkDialogState extends State<TitleDetailBookmarkDialog> {
                   Padding(
                     padding: const EdgeInsets.only(bottom: AppSpacing.s),
                     child: SaText(
-                      t.titleDetail.editError,
+                      mutation.failure.toMessage(t).description,
                       style: AppTextStyle.body.copyWith(color: context.colors.error),
                     ),
                   ),
                 if (saving || state.bookmarksLoading) const SaProgressIndicator(),
-                for (final bookmark in state.bookmarks)
-                  SaListTile(
-                    enabled: !saving && !_confirming,
-                    tileColor: Colors.transparent,
-                    leading: SaIcon(
-                      icon: bookmark.iconKey.icon,
-                      color: Color(bookmark.argb),
-                    ),
-                    title: SaText(bookmark.i18n(t)),
-                    trailing: state.data?.entry?.userState.bookmarkId == bookmark.id
-                        ? const SaIcon(icon: SaIconSource.material(Icons.check_rounded))
-                        : null,
-                    onTap: () => unawaited(
-                      context.read<TitleDetailCubit>().submitBookmark(
-                        _session,
-                        _membershipId,
-                        bookmark.id,
+                if (state.blocked != null)
+                  SaText(
+                    state.blocked is Membership$Ambiguous
+                        ? t.titleDetail.ambiguous
+                        : t.titleDetail.pending,
+                  ),
+                if (state.blocked == null)
+                  for (final bookmark in state.bookmarks)
+                    SaListTile(
+                      enabled: !saving && !_confirming,
+                      tileColor: Colors.transparent,
+                      leading: SaIcon(
+                        icon: bookmark.icon,
+                        color: Color(bookmark.argb),
+                      ),
+                      title: SaText(bookmark.i18n(t)),
+                      trailing: state.data?.entry?.userState.bookmarkId == bookmark.id
+                          ? const SaIcon(icon: SaIconSource.material(Icons.check_rounded))
+                          : null,
+                      onTap: () => unawaited(
+                        context.read<TitleDetailCubit>().submitBookmark(
+                          _session,
+                          _target,
+                          bookmark.id,
+                        ),
                       ),
                     ),
-                  ),
-                if (_membershipId case final id?) ...[
+                if (state.deletion case final selection?
+                    when _target == null ||
+                        selection.key == _target.key && selection.ids.contains(_target.id)) ...[
                   const Divider(),
                   SaListTile(
                     enabled: !saving && !_confirming,
@@ -117,7 +128,7 @@ class _TitleDetailBookmarkDialogState extends State<TitleDetailBookmarkDialog> {
                       t.titleDetail.bookmarkDialog.remove,
                       style: AppTextStyle.body.copyWith(color: context.colors.error),
                     ),
-                    onTap: () => _confirmRemoval(id),
+                    onTap: () => _confirmRemoval(selection),
                   ),
                 ],
               ],
@@ -136,9 +147,9 @@ class _TitleDetailBookmarkDialogState extends State<TitleDetailBookmarkDialog> {
 }
 
 class _RemoveTitleDialog extends StatefulWidget {
-  const _RemoveTitleDialog({required this.id});
+  const _RemoveTitleDialog({required this.selection});
 
-  final String id;
+  final DeletionSelection selection;
 
   @override
   State<_RemoveTitleDialog> createState() => _RemoveTitleDialogState();
@@ -147,7 +158,21 @@ class _RemoveTitleDialog extends StatefulWidget {
 class _RemoveTitleDialogState extends State<_RemoveTitleDialog> {
   final _session = Object();
 
-  void _remove() => unawaited(context.read<TitleDetailCubit>().submitRemove(_session, widget.id));
+  late DeletionSelection _shown = widget.selection;
+  bool _changed = false;
+  void _remove() {
+    final owner = context.read<TitleDetailCubit>();
+    final current = owner.state.deletion;
+    if (current == null || current.key != _shown.key) return;
+    if (!setEquals(current.ids, _shown.ids)) {
+      setState(() {
+        _shown = current;
+        _changed = true;
+      });
+      return;
+    }
+    unawaited(owner.submitRemove(_session, _shown));
+  }
 
   @override
   Widget build(BuildContext context) => BlocConsumer<TitleDetailCubit, TitleDetailState>(
@@ -173,12 +198,18 @@ class _RemoveTitleDialogState extends State<_RemoveTitleDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SaText(t.titleDetail.removeDialog.description),
+              if (_changed || !setEquals(_shown.ids, state.deletion?.ids))
+                SaText(t.titleDetail.changed),
+              SaText(
+                _shown.ids.length > 1
+                    ? t.titleDetail.copies(count: _shown.ids.length)
+                    : t.titleDetail.removeDialog.description,
+              ),
               if (failed)
                 Padding(
                   padding: const EdgeInsets.only(top: AppSpacing.s),
                   child: SaText(
-                    t.titleDetail.removeDialog.error,
+                    mutation.failure.toMessage(t).description,
                     style: AppTextStyle.body.copyWith(color: context.colors.error),
                   ),
                 ),
@@ -191,7 +222,7 @@ class _RemoveTitleDialogState extends State<_RemoveTitleDialog> {
               child: SaText(t.common.cancel),
             ),
             SaTextButton(
-              onPressed: saving ? null : _remove,
+              onPressed: saving || state.deletion?.key != _shown.key ? null : _remove,
               child: SaText(t.common.delete),
             ),
           ],

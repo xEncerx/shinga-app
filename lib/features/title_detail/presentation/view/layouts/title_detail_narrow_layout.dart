@@ -53,13 +53,13 @@ class TitleDetailNarrowLayout extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Translations.of(context);
     final locale = LocaleTag.tryParse(t.$meta.locale.languageTag)!;
-    final cover = data.value(LibraryField.cover, locale);
-    final title = data.value(LibraryField.title, locale)!;
-    final aliases = data.value(LibraryField.alternativeTitles, locale) ?? const <String>[];
-    final genres = data.value(LibraryField.genres, locale) ?? const <String>[];
-    final categories = data.value(LibraryField.categories, locale) ?? const <String>[];
-    final authors = data.value(LibraryField.authors, locale) ?? const <String>[];
-    final description = data.value(LibraryField.description, locale);
+    final cover = data.value(MetadataField.cover, locale);
+    final title = data.value(MetadataField.title, locale)!;
+    final aliases = data.value(MetadataField.alternativeTitles, locale) ?? const <String>[];
+    final genres = data.value(MetadataField.genres, locale) ?? const <String>[];
+    final categories = data.value(MetadataField.categories, locale) ?? const <String>[];
+    final authors = data.value(MetadataField.authors, locale) ?? const <String>[];
+    final description = data.value(MetadataField.description, locale);
     final source = data.sourceDetails;
     return Scaffold(
       floatingActionButton: onMenuPressed == null
@@ -77,7 +77,11 @@ class TitleDetailNarrowLayout extends StatelessWidget {
                 children: [
                   SizedBox(
                     height: 200,
-                    child: TitleDetailImmersiveCover(cover: cover, useCache: data.isSaved),
+                    child: TitleDetailImmersiveCover(
+                      cover: cover,
+                      entryId: data.entryId,
+                      useCache: data.isSaved,
+                    ),
                   ),
                   Positioned(
                     top: AppSpacing.s,
@@ -137,17 +141,18 @@ class TitleDetailNarrowLayout extends StatelessWidget {
                               cover: cover,
                               height: 220,
                               decodeWidth: 256,
+                              entryId: data.entryId,
                               useCache: data.isSaved,
                             ),
                             Expanded(
                               child: TitleDetailNarrowInfoSection(
-                                type: data.value(LibraryField.type, locale),
-                                status: data.value(LibraryField.publicationStatus, locale),
-                                chapters: data.value(LibraryField.chapterCount, locale),
-                                volumes: data.value(LibraryField.volumeCount, locale),
+                                type: data.value(MetadataField.type, locale),
+                                status: data.value(MetadataField.publicationStatus, locale),
+                                chapters: data.value(MetadataField.chapterCount, locale),
+                                volumes: data.value(MetadataField.volumeCount, locale),
                                 views: source.views,
-                                releasedAt: data.value(LibraryField.publicationStart, locale),
-                                endedAt: data.value(LibraryField.publicationEnd, locale),
+                                releasedAt: data.value(MetadataField.publicationStart, locale),
+                                endedAt: data.value(MetadataField.publicationEnd, locale),
                               ),
                             ),
                           ],

@@ -1,76 +1,55 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:plugin_runtime/plugin_runtime.dart';
+import 'package:image/image.dart' as image;
 import 'package:shinga/features/library/application/library_assets.dart';
 import 'package:shinga/features/library/presentation/metadata_editor/state/state.dart';
 
-final class _Assets implements LibraryAssets {
+final class _Images implements LibraryAssets {
   final pending = Completer<PreparedCover>();
-  final discarded = <PreparedCover>[];
+  final first = PreparedCover(image.WebPEncoder().encode(image.Image(width: 2, height: 2)));
   @override
-  Future<PreparedCover> prepareCover(String path, {PluginCancellationToken? cancellation}) =>
-      pending.future;
-  @override
-  Future<void> discardCover(PreparedCover preparation) async => discarded.add(preparation);
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-final class _ReplacingAssets implements LibraryAssets {
-  final discarded = <PreparedCover>[];
-  final release = Completer<void>();
-  @override
-  Future<PreparedCover> prepareCover(String path, {PluginCancellationToken? cancellation}) async =>
-      PreparedCover(path, Uint8List(0), 1, 1);
-  @override
-  Future<void> discardCover(PreparedCover preparation) async {
-    discarded.add(preparation);
-    if (preparation.id == 'first') await release.future;
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+  Future<PreparedCover> prepareCover(String path) =>
+      path == 'first' ? Future.value(first) : pending.future;
 }
 
 void main() {
-  test('replacement stays pending until previous cleanup completes', () async {
-    final assets = _ReplacingAssets();
-    final owner = MetadataCoverCubit(assets);
+  test('replacement retains the previous selection until ready, and take clears it', () async {
+    final images = _Images();
+    final owner = MetadataCoverCubit(images);
+    addTearDown(owner.close);
     await owner.prepare('first');
-    final replacement = owner.prepare('second');
-    await Future<void>.delayed(Duration.zero);
+    final work = owner.prepare('next');
+    expect(owner.state.prepared, same(images.first));
     expect(owner.state, isA<MetadataCover$Pending>());
-    assets.release.complete();
-    await replacement;
-    expect(owner.state, isA<MetadataCover$Ready>());
-    await owner.prepare('third');
-    expect(owner.state.prepared?.id, 'third');
-    await owner.close();
-  });
-
-  test('a cover acquired after dialog closure is discarded exactly once', () async {
-    final assets = _Assets();
-    final owner = MetadataCoverCubit(assets);
-    final work = owner.prepare('image');
-    final closing = owner.close();
-    final cover = PreparedCover('image', Uint8List(0), 1, 1);
-    assets.pending.complete(cover);
+    final next = PreparedCover(image.WebPEncoder().encode(image.Image(width: 3, height: 2)));
+    images.pending.complete(next);
     await work;
-    await closing;
-    expect(assets.discarded, [same(cover)]);
+    expect(owner.take(), same(next));
+    expect(owner.state.prepared, isNull);
   });
-
-  test('taking a prepared cover transfers cleanup to the recipient', () async {
-    final assets = _Assets();
-    final owner = MetadataCoverCubit(assets);
-    final cover = PreparedCover('image', Uint8List(0), 1, 1);
-    final work = owner.prepare('image');
-    assets.pending.complete(cover);
+  for (final close in [true, false]) {
+    test('late picker result cannot revive dismissed selection, close=$close', () async {
+      final images = _Images();
+      final owner = MetadataCoverCubit(images);
+      final work = owner.prepare('next');
+      final release = close ? owner.close() : owner.clear();
+      images.pending.complete(images.first);
+      await work;
+      await release;
+      expect(owner.state.prepared, isNull);
+      if (!close) await owner.close();
+    });
+  }
+  test('invalid replacement preserves the previous preview', () async {
+    final images = _Images();
+    final owner = MetadataCoverCubit(images);
+    addTearDown(owner.close);
+    await owner.prepare('first');
+    final work = owner.prepare('next');
+    images.pending.completeError(const FormatException());
     await work;
-    expect(owner.take(), same(cover));
-    await owner.close();
-    expect(assets.discarded, isEmpty);
+    expect(owner.state.prepared, same(images.first));
+    expect(owner.state, isA<MetadataCover$Failure>());
   });
 }

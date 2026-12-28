@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:shinga/features/library/application/library_assets.dart';
 import 'package:shinga/features/library/domain/library_models.dart';
 import 'package:shinga/features/library/presentation/widgets/library_cover_image.dart';
 import 'package:ui_kit/ui_kit.dart';
@@ -10,15 +9,21 @@ class MetadataEditorCover extends StatelessWidget {
   const MetadataEditorCover({
     required this.cover,
     required this.prepared,
+    required this.entryId,
     required this.editLabel,
     required this.deleteLabel,
     required this.onEdit,
     required this.onDelete,
+    required this.resetLabel,
+    required this.onReset,
     super.key,
   });
 
   /// Effective saved or inherited cover.
   final LibraryCover? cover;
+
+  /// Owner of saved artwork.
+  final String entryId;
 
   /// Prepared cover, if any.
   final PreparedCover? prepared;
@@ -32,8 +37,14 @@ class MetadataEditorCover extends StatelessWidget {
   /// Opens cover editing.
   final VoidCallback? onEdit;
 
-  /// Restores the source cover.
+  /// Suppresses all artwork including the provider's.
   final VoidCallback? onDelete;
+
+  /// Localized source restoration action.
+  final String resetLabel;
+
+  /// Restores the latest source cover.
+  final VoidCallback? onReset;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -44,7 +55,13 @@ class MetadataEditorCover extends StatelessWidget {
       children: [
         ClipRRect(
           borderRadius: BorderRadius.circular(AppRadius.card),
-          child: LibraryCoverImage(cover: cover, prepared: prepared, decodeWidth: 180),
+          child: LibraryCoverImage(
+            cover: cover,
+            entryId: entryId,
+            prepared: prepared,
+            decodeWidth: 180,
+            useCache: false,
+          ),
         ),
         Positioned(
           top: AppSpacing.xs,
@@ -72,6 +89,11 @@ class MetadataEditorCover extends StatelessWidget {
                 borderRadius: BorderRadius.circular(AppRadius.full),
                 onPressed: onDelete,
                 child: SaText(deleteLabel),
+              ),
+              SaIconButton(
+                tooltip: resetLabel,
+                onPressed: onReset,
+                icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.undo03)),
               ),
             ],
           ),
