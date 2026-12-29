@@ -12,7 +12,8 @@ extension SyncStatusX on SyncStatus {
       SyncStatus.waiting => statusT.waiting,
       SyncStatus.offline => statusT.offline,
       SyncStatus.exchanging => statusT.exchanging,
-      SyncStatus.received => statusT.received,
+      SyncStatus.absent => statusT.absent,
+      SyncStatus.synchronized => statusT.synchronized,
       SyncStatus.blocked => statusT.blocked,
     };
   }

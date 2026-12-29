@@ -298,7 +298,7 @@ class _Status extends StatelessWidget {
                                 HugeIconsStrokeRounded.refreshCwOff,
                               ),
                               SyncStatus.blocked => AppIcons.warning,
-                              SyncStatus.received => AppIcons.success,
+                              SyncStatus.synchronized => AppIcons.success,
                               _ => const SaIconSource.huge(
                                 HugeIconsStrokeRounded.arrowReloadHorizontal,
                               ),
@@ -333,7 +333,7 @@ class _Status extends StatelessWidget {
             const SizedBox(height: AppSpacing.s24),
             SaText(
               transition ?? status.i18n(t),
-              style: AppTextStyle.headlineMedium.emphasized.copyWith(color: foreground),
+              style: AppTextStyle.headlineSmall.emphasized.copyWith(color: foreground),
             ),
             if (last != null)
               SaText(
@@ -354,11 +354,12 @@ class _Links extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.t;
     final syncT = t.sync;
-    final (active, count, failure, issues, review) = context.selectSync((state) {
+    final (active, online, total, failure, issues, review) = context.selectSync((state) {
       final peer = state.failedPeers.firstOrNull;
       return (
         state.member != null,
-        state.devices.length,
+        state.onlineCount,
+        state.remoteCount,
         peer == null ? null : (peer.name, peer.problem!),
         state.issueCount,
         state.conflicts > 0,
@@ -372,20 +373,18 @@ class _Links extends StatelessWidget {
               icon: SaIconSource.huge(HugeIconsStrokeRounded.computerPhoneSync),
             ),
             title: SaText(syncT.devices),
-            subtitle: failure == null
-                ? null
-                : SaText(
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SaText(syncT.onlineCount(online: online, total: total)),
+                if (failure != null)
+                  SaText(
                     '${failure.$1} · ${failure.$2.i18n(t)}',
                     style: AppTextStyle.bodyMedium.copyWith(color: context.colors.error),
                   ),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: AppSpacing.s8,
-              children: [
-                SaText('$count'),
-                const SaIcon(icon: AppIcons.forward),
               ],
             ),
+            trailing: const SaIcon(icon: AppIcons.forward),
             onTap: () => context.router.push(const SyncDevicesRoute()),
           ),
         if (active || review)

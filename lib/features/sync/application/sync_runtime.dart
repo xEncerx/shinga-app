@@ -30,7 +30,6 @@ final class SyncRuntime {
   StreamSubscription<void>? _membership;
   StreamSubscription<ExchangeState>? _exchange;
   String? _member;
-  DateTime? _lastPass;
   DateTime? _nextPoll;
   DateTime? _networkCheck;
   bool _queued = false;
@@ -39,15 +38,11 @@ final class SyncRuntime {
   Future<void> _tail = Future.value();
   bool _joinScreen = false;
 
-  /// Last local successful receipt, never inferred from an open socket.
-  DateTime? get lastPass => _lastPass;
-
-  final _unreachable = <String>{};
   Completer<void>? _refresh;
   Future<void>? _interruption;
 
   /// Single route and storage sample for the current host generation.
-  SyncOutcome get outcome => SyncOutcome.read(session.host, _unreachable);
+  SyncOutcome get outcome => SyncOutcome.read(session.host);
 
   void _interruptRefresh() {
     final signal = _refresh;
@@ -114,7 +109,6 @@ final class SyncRuntime {
     final host = session.host;
     if (host == null) return;
     _membership = host.changes.listen((_) {
-      _unreachable.removeAll(host.connected);
       _observe();
       _notify();
     });
@@ -127,27 +121,21 @@ final class SyncRuntime {
   void _observe() {
     final host = session.host;
     if (host?.member == _member) return;
-    _lastPass = null;
     _member = host?.member;
-    _unreachable.clear();
     unawaited(_exchange?.cancel());
     _exchange = null;
     if (host == null || host.member == null) return;
     final member = host.member;
-    final completed = <String, PeerState>{};
-    _exchange = host.watch().listen((exchange) {
-      if (_member != member || _closing) return;
-      completed.removeWhere((peer, _) => !exchange.peers.containsKey(peer));
-      for (final entry in exchange.peers.entries) {
-        if (entry.value case PeerState$Progress(finished: true, pending: false)) {
-          if (!identical(completed[entry.key], entry.value)) {
-            _lastPass = DateTime.now();
-            completed[entry.key] = entry.value;
-          }
-        }
-      }
-      _notify();
-    });
+    bool current() => _member == member && identical(session.host, host);
+    _exchange = host.watch().listen(
+      (_) {
+        if (current()) _notify();
+      },
+      onError: (Object error, StackTrace stack) {
+        if (error is! Exception) Error.throwWithStackTrace(error, stack);
+        if (current()) _failed(error);
+      },
+    );
   }
 
   void _tick() {
@@ -224,11 +212,6 @@ final class SyncRuntime {
       if (signal.isCompleted) return;
       await host.retry(admission: const Duration(seconds: 12));
       if (signal.isCompleted) return;
-      final live = host.connected;
-      _unreachable
-        ..clear()
-        ..addAll(host.members.keys.where((id) => id != host.member && !live.contains(id)));
-      if (live.isEmpty && _unreachable.isNotEmpty) return;
       await host.refresh(full: full);
     } on Exception {
       if (!signal.isCompleted || lan.foreground && !_closing) rethrow;
@@ -244,7 +227,6 @@ final class SyncRuntime {
   Future<void> release({bool reset = false}) async {
     _nextPoll = null;
     _member = null;
-    _lastPass = null;
     try {
       await Future.wait<void>([?_membership?.cancel(), ?_exchange?.cancel(), lan.close()]);
     } finally {

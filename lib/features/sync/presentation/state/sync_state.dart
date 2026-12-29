@@ -5,17 +5,20 @@ enum SyncStatus {
   /// Disabled by explicit preference.
   off,
 
-  /// Enabled with no reachable devices.
+  /// This is the only group member.
   waiting,
+
+  /// Other members exist but none is connected.
+  absent,
 
   /// No usable link.
   offline,
 
-  /// Receiving through an authenticated channel.
+  /// Sharing changes or awaiting confirmation.
   exchanging,
 
-  /// A peer pass completed with no outstanding sampled obligations.
-  received,
+  /// Current exchanges with all connected devices are confirmed.
+  synchronized,
 
   /// A storage or protocol failure needs attention.
   blocked,
@@ -105,7 +108,7 @@ final class SyncState extends Equatable {
   /// Active invitation deadline, not its secret.
   final DateTime? expires;
 
-  /// Most recent complete local receive pass.
+  /// Last successful bilateral exchange, independent of live state.
   final DateTime? lastPass;
 
   /// Published active membership.
@@ -143,19 +146,28 @@ final class SyncState extends Equatable {
       problem != null &&
       !(member != null && problem == SyncProblem.offline && status == SyncStatus.offline);
 
-  /// Local receive status without claiming that every replica has converged.
+  /// Membership totals never include this device.
+  int get remoteCount => devices.where((row) => row.id != member).length;
+
+  /// Authenticated remote connections only.
+  int get onlineCount => devices.where((row) => row.connected && row.id != member).length;
+
+  /// Local status without claiming that every replica has converged.
   SyncStatus get status {
     if (blocked || problem == SyncProblem.full || problem == SyncProblem.storage) {
       return SyncStatus.blocked;
     }
     if (!enabled) return SyncStatus.off;
-    if (!online) return SyncStatus.offline;
-    if (!devices.any((d) => d.connected)) return SyncStatus.waiting;
-    if (progress) return SyncStatus.exchanging;
-    if (lastPass == null || issueCount > 0 || devices.any((d) => d.problem != null)) {
-      return SyncStatus.waiting;
+    if (problem != null && problem != SyncProblem.offline ||
+        issueCount > 0 ||
+        failedPeers.isNotEmpty) {
+      return SyncStatus.blocked;
     }
-    return SyncStatus.received;
+    if (remoteCount == 0) return SyncStatus.waiting;
+    if (!online) return SyncStatus.offline;
+    if (onlineCount == 0) return SyncStatus.absent;
+    if (progress || operation == SyncOperation.retrying) return SyncStatus.exchanging;
+    return SyncStatus.synchronized;
   }
 
   @override

@@ -55,6 +55,26 @@ enum SyncProblem {
   /// A safe retry is needed.
   interrupted;
 
+  /// Routine absence and retry pressure are not recovery actions. A temporary
+  /// route failure must not hide a prior exchange failure needing correction.
+  static SyncProblem? forPeer(TrustFailure? route, PeerState? exchange) {
+    if (route != null &&
+        route != TrustFailure.disconnected &&
+        route != TrustFailure.capacity &&
+        route != TrustFailure.stopped) {
+      return from(route);
+    }
+    if (exchange is! PeerState$Failed) return null;
+    return switch (exchange.reason) {
+      ExchangeFailure.stopped ||
+      ExchangeFailure.disconnected ||
+      ExchangeFailure.timeout ||
+      ExchangeFailure.busy ||
+      ExchangeFailure.changed => exchange.releaseFailure == null ? null : interrupted,
+      final reason => from(reason),
+    };
+  }
+
   /// Classify storage, protocol and native failures at the host boundary.
   static SyncProblem from(Object failure) {
     var error = failure;
@@ -114,7 +134,7 @@ String get localDevice => Platform.isAndroid
 /// One consistent sample of the host's route and receiving capabilities.
 final class SyncOutcome {
   /// Combines the two lifetimes without treating a socket as a finished pass.
-  factory SyncOutcome.read(SyncHost? host, Set<String> unreachable) {
+  factory SyncOutcome.read(SyncHost? host) {
     if (host == null) return const SyncOutcome._([], false, null);
     final exchange = host.state;
     final connected = host.connected;
@@ -125,27 +145,14 @@ final class SyncOutcome {
     for (final entry in host.members.entries) {
       final peer = exchange?.peers[entry.key];
       final live = connected.contains(entry.key);
-      if (live &&
-          (peer is PeerState$Opening ||
-              peer is PeerState$Progress && (!peer.finished || peer.pending))) {
-        work = true;
-      }
-      final failed =
-          failures[entry.key] ??
-          (peer is PeerState$Failed && peer.reason != ExchangeFailure.stopped ? peer.reason : null);
+      if (live && (peer is! PeerState$Progress || !peer.confirmed)) work = true;
       devices.add((
         id: entry.key,
         name: entry.value,
         type: entry.key == host.member ? localDevice : host.device(entry.key),
         connected: live,
         contact: contacts[entry.key],
-        problem: !host.enabled
-            ? null
-            : failed != null
-            ? SyncProblem.from(failed)
-            : !live && unreachable.contains(entry.key)
-            ? SyncProblem.offline
-            : null,
+        problem: host.enabled ? SyncProblem.forPeer(failures[entry.key], peer) : null,
       ));
     }
     final fault = exchange?.storeFailure;
@@ -155,14 +162,14 @@ final class SyncOutcome {
       fault == null ? null : SyncProblem.from(fault),
     );
   }
-  
-  const SyncOutcome._(this.devices, this.receiving, this.storage);
+
+  const SyncOutcome._(this.devices, this.awaitingConfirmation, this.storage);
 
   /// Current membership with independent peer failures.
   final List<SyncDevice> devices;
 
-  /// A receiving pass still has work.
-  final bool receiving;
+  /// A connected peer still lacks confirmation in one or both directions.
+  final bool awaitingConfirmation;
 
   /// Store-wide failure independent of individual routes.
   final SyncProblem? storage;
