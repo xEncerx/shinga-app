@@ -67,6 +67,7 @@ class _ConflictComparisonState extends State<ConflictComparison> {
     final differences = _rows ??= _differences(review, t, material);
     final index = review.compared;
     final compare = widget.onCompare;
+
     return SingleChildScrollView(
       key: PageStorageKey(review.conflict.key),
       primary: false,
@@ -75,7 +76,7 @@ class _ConflictComparisonState extends State<ConflictComparison> {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: AppSpacing.s12,
         children: [
-          SaText(conflictsT.choose, style: AppTextStyle.titleSmall),
+          SaText(conflictsT.choose, style: AppTextStyle.titleLarge),
           if (review.total > 2)
             Wrap(
               crossAxisAlignment: WrapCrossAlignment.center,
@@ -98,13 +99,14 @@ class _ConflictComparisonState extends State<ConflictComparison> {
           LayoutBuilder(
             builder: (context, constraints) {
               final columns =
-                  constraints.maxWidth >= AppBreakpoints.tablet &&
-                      constraints.maxWidth >= MediaQuery.textScalerOf(context).scale(440)
+                  constraints.maxWidth >=
+                      AppBreakpoints.tablet * MediaQuery.textScalerOf(context).scale(16) / 16
                   ? 2
                   : 1;
               final width = columns == 1
                   ? constraints.maxWidth
                   : (constraints.maxWidth - AppSpacing.s8) / 2;
+
               return Wrap(
                 spacing: AppSpacing.s8,
                 runSpacing: AppSpacing.s8,
@@ -126,7 +128,7 @@ class _ConflictComparisonState extends State<ConflictComparison> {
             },
           ),
           if (review.waiting)
-            SaText(conflictsT.waiting)
+            SaStateMessage.info(title: conflictsT.waiting, compact: true)
           else ...[
             SaCheckboxListTile(
               value: draft.fill,
@@ -141,9 +143,14 @@ class _ConflictComparisonState extends State<ConflictComparison> {
               icon: AppIcons.delete,
               style: AppTextStyle.bodyMedium.copyWith(color: context.colors.error),
             ),
-            SaButton.filled(
-              onPressed: enabled && draft.selected != null ? onKeep : null,
-              label: SaText(conflictsT.keep),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: SaButton.filled(
+                size: SaButtonSize.medium,
+                icon: AppIcons.check,
+                onPressed: enabled && draft.selected != null ? onKeep : null,
+                label: SaText(conflictsT.keep),
+              ),
             ),
           ],
         ],
@@ -161,6 +168,7 @@ class _Copy extends StatelessWidget {
     required this.lines,
     required this.onSelect,
   });
+
   final int index;
   final LibraryEntry entry;
   final bool selected;
@@ -171,58 +179,61 @@ class _Copy extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Translations.of(context);
     final locale = t.$meta.locale.languageTag;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: context.colors.surfaceContainer,
-        borderRadius: BorderRadius.circular(AppRadius.r16),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.s8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: AppSpacing.s8,
-          children: [
-            Semantics(
-              checked: selected,
-              inMutuallyExclusiveGroup: true,
-              child: SaListTile(
-                onTap: onSelect,
-                tileColor: selected
-                    ? context.colors.secondaryContainer
-                    : context.colors.surfaceContainerHighest,
-                contentPadding: const EdgeInsets.all(AppSpacing.s8),
-                leading: LibraryCoverImage(
-                  entryId: entry.id,
-                  cover: entry.metadata.value(MetadataField.cover, locale),
-                  width: 48,
-                  height: 72,
-                ),
-                title: SaText(t.library.conflicts.version(number: index + 1)),
-                subtitle: SaText(entry.metadata.value(MetadataField.title, locale)!),
-                trailing: SaIcon(
-                  icon: selected
-                      ? const SaIconSource.huge(HugeIconsStrokeRounded.radioButton)
-                      : const SaIconSource.huge(HugeIconsStrokeRounded.circle),
-                ),
+
+    return SaCard(
+      color: selected ? context.colors.secondaryContainer : context.colors.surfaceContainer,
+      padding: const EdgeInsets.all(AppSpacing.s12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpacing.s8,
+        children: [
+          Semantics(
+            checked: selected,
+            inMutuallyExclusiveGroup: true,
+            child: SaListTile(
+              onTap: onSelect,
+              tileColor: selected
+                  ? context.colors.secondaryContainer
+                  : context.colors.surfaceContainerHighest,
+              contentPadding: const EdgeInsets.all(AppSpacing.s8),
+              leading: LibraryCoverImage(
+                entryId: entry.id,
+                cover: entry.metadata.value(MetadataField.cover, locale),
+                width: 48,
+                height: 72,
+              ),
+              title: SaText(entry.metadata.value(MetadataField.title, locale)!),
+              subtitle: SaText(t.library.conflicts.version(number: index + 1)),
+              trailing: SaIcon(
+                icon: selected
+                    ? const SaIconSource.huge(HugeIconsStrokeRounded.radioButton)
+                    : const SaIconSource.huge(HugeIconsStrokeRounded.circle),
               ),
             ),
-            for (final (label, value) in lines)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SaText(label, style: AppTextStyle.titleSmall),
-                    SaExpandableText(
-                      value,
-                      expandLabel: t.titleDetail.common.readMoreText,
-                      collapseLabel: t.common.fields.hideLabel,
+          ),
+          for (final (label, value) in lines)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SaText(
+                    label,
+                    style: AppTextStyle.labelMedium.copyWith(
+                      color: selected
+                          ? context.colors.onSecondaryContainer
+                          : context.colors.onSurfaceVariant,
                     ),
-                  ],
-                ),
+                  ),
+                  SaExpandableText(
+                    value,
+                    expandLabel: t.titleDetail.common.readMoreText,
+                    collapseLabel: t.common.fields.hideLabel,
+                  ),
+                ],
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }
@@ -241,6 +252,7 @@ List<List<(String, String)>> _differences(
   final entries = review.entries;
   if (entries.isEmpty) return const [];
   final lines = List.generate(entries.length, (_) => <(String, String)>[]);
+
   String format(Object? value) => switch (value) {
     null || '' => conflictsT.clear,
     bool flag => flag ? t.common.yes : t.common.no,
@@ -252,6 +264,7 @@ List<List<(String, String)>> _differences(
     SourceCover(:final original, :final thumbnail) => [?original, ?thumbnail].join('\n'),
     _ => value.toString(),
   };
+
   void compare(String label, String Function(int) read, {bool distinct = false}) {
     final values = List.generate(entries.length, read);
     if (!distinct && values.every((value) => value == values.first)) return;
@@ -275,9 +288,11 @@ List<List<(String, String)>> _differences(
       distinct: true,
     );
   }
+
   personal(conflictsT.favorite, (p) => p.favorite);
   personal(detailT.rating.my, (p) => p.rating);
   personal(detailT.note.title, (p) => p.note);
+
   if (group.differs((e) => e.personal.progress)) {
     compare(detailT.transfer.transferDialog.progress, (i) {
       final value = group.candidates[i].personal.progress?.value;
@@ -286,6 +301,7 @@ List<List<(String, String)>> _differences(
       return '${checkpointT.chapter}: ${format(value.chapter)}\n${checkpointT.volume}: ${format(value.volume)}\n${conflictsT.savedUrl}: ${value.urlIntent == null ? conflictsT.untouched : format(value.url)}';
     }, distinct: true);
   }
+
   final labels = {
     MetadataField.title: fieldsT.name,
     MetadataField.alternativeTitles: fieldsT.aliases,
@@ -301,6 +317,7 @@ List<List<(String, String)>> _differences(
     MetadataField.chapterCount: fieldsT.chapters,
     MetadataField.volumeCount: fieldsT.volumes,
   };
+
   for (final field in MetadataField.values) {
     final label = labels[field]!;
     if (group.differs((e) => e.overrides[field])) {
@@ -318,10 +335,12 @@ List<List<(String, String)>> _differences(
       (i) => format(field.sourceValue(entries[i].snapshot, locale)),
     );
   }
+
   compare(conflictsT.fetched, (i) => format(entries[i].snapshot.fetchedAt.toLocal()));
   compare(conflictsT.sourceRating, (i) => format(entries[i].snapshot.rating));
   compare(detailT.views, (i) => format(entries[i].snapshot.views));
   compare(t.library.details.sourceFavorites, (i) => format(entries[i].snapshot.favorites));
   compare(conflictsT.scores, (i) => format(entries[i].snapshot.scoredBy));
+
   return lines;
 }

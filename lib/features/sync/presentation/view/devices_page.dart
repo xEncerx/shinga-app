@@ -14,80 +14,124 @@ import 'package:ui_kit/ui_kit.dart';
 class SyncDevicesPage extends StatelessWidget {
   /// Opens the authenticated device roster.
   const SyncDevicesPage({super.key});
+
   @override
   Widget build(BuildContext context) {
     final t = context.t;
     final syncT = t.sync;
     final deviceT = syncT.device;
+    final devices = context.selectSync((state) => state.devices);
+    final (member, blocked, busy, problem) = context.selectSync(
+      (state) => (state.member, state.blocked, state.busy, state.problem != null),
+    );
+    final other = devices.where((row) => row.id != member);
+    final names = <String>{};
+    final duplicates = {
+      for (final row in devices)
+        if (!names.add(row.name)) row.name,
+    };
+    final enabled = !blocked && !busy;
+    final current = SaSection(
+      title: SaText(deviceT.local),
+      child: SaListGroup(
+        children: [
+          for (final row in devices)
+            if (row.id == member)
+              _Device(row, self: true, enabled: enabled, duplicate: duplicates.contains(row.name)),
+        ],
+      ),
+    );
+    // Keyboard insets can temporarily hide the island without changing layout.
+    final floating = SaNavigationInset.leadingOf(context) == 0;
+    void invite() => context.router.push(const SyncInviteRoute());
+    final fab = floating && member != null
+        ? SaFloatingActionButton(
+            tooltip: syncT.invite,
+            onPressed: enabled ? invite : null,
+            child: const SaIcon(icon: AppIcons.add),
+          )
+        : null;
     return SaNavigationScaffold(
       appBar: AppBar(title: SaText(syncT.devices), leading: const SaBackButton()),
-      body: BlocBuilder<SyncCubit, SyncState>(
-        builder: (context, state) {
-          final other = state.devices.where((d) => d.id != state.member);
-          return SyncBody(
-            child: Column(
-              spacing: AppSpacing.s8,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (state.problem != null) SyncAlert(state),
-                if (state.member != null)
-                  SyncColumns(
-                    first: Column(
-                      spacing: AppSpacing.s8,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        SaText(deviceT.local, style: AppTextStyle.titleSmall),
-                        for (final row in state.devices.where((d) => d.id == state.member))
-                          _Device(row, state),
-                        const SizedBox(height: AppSpacing.s8),
-                        SyncAction(
-                          t.common.add,
-                          AppIcons.add,
-                          state.blocked || state.busy
-                              ? null
-                              : () => context.router.push(const SyncInviteRoute()),
-                        ),
-                      ],
-                    ),
-                    second: Column(
-                      spacing: AppSpacing.s8,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (other.isNotEmpty)
-                          SaText(deviceT.others, style: AppTextStyle.titleSmall),
-                        for (final row in other) _Device(row, state),
-                        if (state.failedPeers.isNotEmpty)
-                          SaButton.outlined(
-                            onPressed: state.busy ? null : context.read<SyncCubit>().retry,
-                            label: SaText(t.common.retry),
+      floatingActionButton: fab,
+      body: SyncBody(
+        child: Column(
+          spacing: AppSpacing.s16,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (problem) const SyncAlert(),
+            if (member != null) ...[
+              SyncColumns(
+                first: current,
+                second: SaSection(
+                  title: SaText(deviceT.others),
+                  action: other.any((row) => row.problem != null) && !problem
+                      ? SaIconButton.standard(
+                          tooltip: t.common.retry,
+                          icon: const SaIconSource.huge(HugeIconsStrokeRounded.refresh04),
+                          onPressed: enabled
+                              ? () => reportSync(context, context.read<SyncCubit>().retry())
+                              : null,
+                        )
+                      : null,
+                  child: floating && other.isEmpty
+                      ? SaText(
+                          deviceT.empty,
+                          style: AppTextStyle.bodyMedium.copyWith(
+                            color: context.colors.onSurfaceVariant,
                           ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          );
-        },
+                        )
+                      : SaListGroup(
+                          children: [
+                            for (final row in other)
+                              _Device(
+                                row,
+                                self: false,
+                                enabled: enabled,
+                                duplicate: duplicates.contains(row.name),
+                              ),
+                            if (!floating)
+                              SaListTile(
+                                enabled: enabled,
+                                onTap: enabled ? invite : null,
+                                tileColor: context.colors.secondaryContainer,
+                                title: Center(
+                                  child: SaIconText(
+                                    icon: const SaIcon(icon: AppIcons.add),
+                                    label: SaText(syncT.invite),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                ),
+              ),
+              // The scroll content already accounts for the navigation island.
+              if (fab != null) SizedBox(height: fab.size + kFloatingActionButtonMargin),
+            ],
+          ],
+        ),
       ),
     );
   }
 }
 
 class _Device extends StatelessWidget {
-  const _Device(this.row, this.state);
+  const _Device(this.row, {required this.self, required this.enabled, required this.duplicate});
+
   final SyncDevice row;
-  final SyncState state;
+  final bool self;
+  final bool enabled;
+  final bool duplicate;
+
   @override
   Widget build(BuildContext context) {
     final t = context.t;
     final syncT = t.sync;
     final deviceT = syncT.device;
-    final self = row.id == state.member;
     final sync = context.read<SyncCubit>();
     final type = deviceLabel(t, row.type);
-    final name = state.devices.where((d) => d.name == row.name).length > 1
-        ? '${row.name} · ${row.id.substring(0, 6)}'
-        : row.name;
+    final name = duplicate ? '${row.name} · ${row.id.substring(0, 6)}' : row.name;
     final status =
         row.problem?.i18n(t) ??
         (row.connected
@@ -95,19 +139,29 @@ class _Device extends StatelessWidget {
             : row.contact == null
             ? deviceT.unknown
             : deviceT.seen(time: contactTime(context, row.contact!)));
+
     return SaListTile(
-      leading: SaIcon(icon: deviceIcon(row.type)),
+      leading: SaIcon(
+        icon: deviceIcon(row.type),
+        color: row.problem != null
+            ? context.colors.error
+            : row.connected
+            ? context.appColors.success
+            : null,
+      ),
       title: SaText(name),
       subtitle: SaText(self ? type : '$type · $status'),
       trailing: SaIconButton.standard(
         tooltip: self ? syncT.rename : deviceT.remove,
         icon: self ? AppIcons.edit : const SaIconSource.huge(HugeIconsStrokeRounded.userMinus01),
-        onPressed: state.busy || state.blocked
+        onPressed: !enabled
             ? null
             : () async {
                 if (self) {
                   final changed = await editName(context, row.name);
-                  if (changed != null && changed != row.name) await sync.rename(changed);
+                  if (changed != null && changed != row.name && sync.state.member == row.id) {
+                    if (context.mounted) await reportSync(context, sync.rename(changed));
+                  }
                 } else if (await confirmSync(
                   context,
                   title: deviceT.remove,
@@ -116,7 +170,7 @@ class _Device extends StatelessWidget {
                   icon: const SaIconSource.huge(HugeIconsStrokeRounded.userMinus01),
                   destructive: true,
                 )) {
-                  await sync.remove(row.id);
+                  if (context.mounted) await reportSync(context, sync.remove(row.id));
                 }
               },
       ),

@@ -67,14 +67,7 @@ class _LibraryBodyState extends State<_LibraryBody> {
             prefixIcon: const SaIcon(icon: AppIcons.search),
             onChanged: (text) => owner.add(LibrarySearchChanged(text)),
           ),
-          actions: [
-            SaIconButton.standard(
-              tooltip: t.library.conflicts.title,
-              icon: const SaIconSource.huge(HugeIconsStrokeRounded.gitCompare),
-              onPressed: () => context.router.root.push(ConflictReviewRoute()),
-            ),
-            const LibrarySortMenu(),
-          ],
+          actions: const [LibrarySortMenu()],
           actionsPadding: const EdgeInsets.only(right: AppSpacing.s12),
         ),
         body:

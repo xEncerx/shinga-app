@@ -14,57 +14,73 @@ import 'package:ui_kit/ui_kit.dart';
 class SyncIssuesPage extends StatelessWidget {
   /// Opens bounded localized repair rows.
   const SyncIssuesPage({super.key});
+
   @override
   Widget build(BuildContext context) {
     final t = context.t;
     final syncT = t.sync;
     final damageT = syncT.damage;
-    final sync = context.watch<SyncCubit>();
-    final state = sync.state;
+    final sync = context.read<SyncCubit>();
+    final issues = context.selectSync((state) => state.issues);
+    final (offset, count, busy, enabled, problem, retrying) = context.selectSync(
+      (state) => (
+        state.issueOffset,
+        state.issueCount,
+        state.busy,
+        state.enabled,
+        state.problem != null,
+        state.operation == SyncOperation.retrying,
+      ),
+    );
     return SaNavigationScaffold(
       appBar: AppBar(leading: const SaBackButton(), title: SaText(syncT.issues)),
-      body: ListView(
-        key: ValueKey(state.issueOffset),
-        padding: MediaQuery.paddingOf(context) + const EdgeInsets.all(AppSpacing.s12),
-        children: [
-          if (state.problem != null) SyncAlert(state),
-          if (state.issueCount == 0) Center(child: SaText(damageT.done)),
-          for (final kind in [ObjectKind.cover, ObjectKind.snapshot])
-            if (state.issues.any((issue) => issue.kind == kind)) ...[
-              SaText(
-                kind == ObjectKind.cover ? damageT.cover : damageT.library,
-                style: AppTextStyle.titleSmall,
+      body: SyncBody(
+        key: ValueKey(offset),
+        center: count == 0,
+        child: Column(
+          spacing: AppSpacing.s16,
+          children: [
+            if (problem) const SyncAlert(),
+            if (count == 0) SaStateMessage.success(title: damageT.done),
+            for (final kind in [ObjectKind.cover, ObjectKind.snapshot])
+              if (issues.any((issue) => issue.kind == kind))
+                SaSection(
+                  title: SaText(kind == ObjectKind.cover ? damageT.cover : damageT.library),
+                  child: SaListGroup(
+                    children: [
+                      for (final issue in issues)
+                        if (issue.kind == kind) _Repair(issue, busy: busy, enabled: enabled),
+                    ],
+                  ),
+                ),
+            if (offset != 0 || count > issues.length)
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  SaIconButton.standard(
+                    tooltip: MaterialLocalizations.of(context).previousPageTooltip,
+                    onPressed: offset > 0 ? () => sync.issuePage(next: false) : null,
+                    icon: const SaIconSource.huge(HugeIconsStrokeRounded.arrowLeft01),
+                  ),
+                  SaText('${offset + 1}–${offset + issues.length} / $count'),
+                  SaIconButton.standard(
+                    tooltip: MaterialLocalizations.of(context).nextPageTooltip,
+                    onPressed: offset + issues.length < count
+                        ? () => sync.issuePage(next: true)
+                        : null,
+                    icon: AppIcons.forward,
+                  ),
+                ],
               ),
-              for (final issue in state.issues.where((issue) => issue.kind == kind))
-                _Repair(issue, state),
-            ],
-          if (state.issueOffset != 0 || state.issueCount > state.issues.length)
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                SaIconButton.standard(
-                  tooltip: MaterialLocalizations.of(context).previousPageTooltip,
-                  onPressed: state.issueOffset > 0 ? () => sync.issuePage(next: false) : null,
-                  icon: const SaIconSource.huge(HugeIconsStrokeRounded.arrowLeft01),
-                ),
-                SaText(
-                  '${state.issueOffset + 1}–${state.issueOffset + state.issues.length} / ${state.issueCount}',
-                ),
-                SaIconButton.standard(
-                  tooltip: MaterialLocalizations.of(context).nextPageTooltip,
-                  onPressed: state.issueOffset + state.issues.length < state.issueCount
-                      ? () => sync.issuePage(next: true)
-                      : null,
-                  icon: AppIcons.forward,
-                ),
-              ],
-            ),
-          if (state.enabled && state.issueCount > 0)
-            SaButton.filled(
-              onPressed: state.busy ? null : sync.retry,
-              label: SaText(t.common.retry),
-            ),
-        ],
+            if (enabled && count > 0 && !problem)
+              SaButton.tonal(
+                isLoading: retrying,
+                onPressed: busy ? null : () => reportSync(context, sync.retry()),
+                icon: const SaIconSource.huge(HugeIconsStrokeRounded.refresh04),
+                label: SaText(t.common.retry),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -73,9 +89,12 @@ class SyncIssuesPage extends StatelessWidget {
 enum _RepairAction { retry, replace, restore }
 
 class _Repair extends StatelessWidget {
-  const _Repair(this.issue, this.state);
+  const _Repair(this.issue, {required this.busy, required this.enabled});
+
   final LibraryIssue issue;
-  final SyncState state;
+  final bool busy;
+  final bool enabled;
+
   @override
   Widget build(BuildContext context) {
     final damageT = context.t.sync.damage;
@@ -89,7 +108,7 @@ class _Repair extends StatelessWidget {
       title: SaText(issue.title),
       subtitle: SaText(damageT.missing),
       trailing: cover && issue.target != null ? const SaIcon(icon: AppIcons.forward) : null,
-      onTap: cover && issue.target != null && !state.busy ? () => _choose(context) : null,
+      onTap: cover && issue.target != null && !busy ? () => _choose(context) : null,
     );
   }
 
@@ -98,6 +117,7 @@ class _Repair extends StatelessWidget {
     final damageT = t.sync.damage;
     final sync = context.read<SyncCubit>();
     final assets = context.deps.library.assets;
+
     final action = await showSaAdaptiveSurface<_RepairAction>(
       context: context,
       barrierLabel: t.common.close,
@@ -107,7 +127,7 @@ class _Repair extends StatelessWidget {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (state.enabled)
+            if (enabled)
               SaListTile(
                 title: SaText(t.common.retry),
                 leading: const SaIcon(
@@ -129,9 +149,10 @@ class _Repair extends StatelessWidget {
         ),
       ),
     );
+
     if (action == null || !context.mounted) return;
     if (action == _RepairAction.retry) {
-      await sync.retry();
+      await reportSync(context, sync.retry());
       return;
     }
     final replace = action == _RepairAction.replace;
@@ -147,7 +168,7 @@ class _Repair extends StatelessWidget {
         prepared = await assets.prepareCover(file.path);
       } on Exception {
         if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: SaText(damageT.failed)));
+          ScaffoldMessengerHelper.showError(context: context, title: damageT.failed);
         }
         return;
       }
@@ -160,7 +181,7 @@ class _Repair extends StatelessWidget {
           accept: replace ? damageT.replace : damageT.restore,
           icon: const SaIconSource.huge(HugeIconsStrokeRounded.image01),
         )) {
-      await sync.repair(issue, prepared);
+      if (context.mounted) await reportSync(context, sync.repair(issue, prepared));
     }
   }
 }

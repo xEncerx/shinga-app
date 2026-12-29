@@ -6,24 +6,56 @@ import 'package:shinga/i18n/i18n.dart';
 import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
+/// Subscribe to the part of the shared session displayed by this region.
+extension SyncSelection on BuildContext {
+  /// Only rebuild when the selected projection changes.
+  R selectSync<R>(R Function(SyncState) selectState) =>
+      select<SyncCubit, R>((owner) => selectState(owner.state));
+}
+
+/// Deliver only this attempt's transient result, and only on its original page.
+Future<bool> reportSync(
+  BuildContext context,
+  Future<SyncProblem?> attempt, {
+  bool Function()? current,
+}) async {
+  final failure = await attempt;
+  if (!context.mounted || current?.call() == false) return false;
+  if (failure == null) return true;
+  if (ModalRoute.isCurrentOf(context) == true && TickerMode.valuesOf(context).enabled) {
+    ScaffoldMessengerHelper.showError(context: context, title: failure.i18n(context.t));
+  }
+  return false;
+}
+
 /// Shared compact workspace; keeps the bottom navigation clear while scrolling.
 class SyncBody extends StatelessWidget {
-  /// Uses a single column unless the dashboard supplies a wider constraint.
-  const SyncBody({required this.child, this.width = 920, super.key});
+  /// Uses the shared workspace width unless a focused task needs less space.
+  const SyncBody({required this.child, this.width, this.center = false, super.key});
+
+  /// Vertically center a short, focused task when space permits.
+  final bool center;
 
   /// Body content.
   final Widget child;
 
-  /// Maximum working width.
-  final double width;
+  /// Optional narrower width for a focused task.
+  final double? width;
+
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    child: SafeArea(
-      child: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: width),
-          child: Padding(padding: const EdgeInsets.all(AppSpacing.s12), child: child),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => SingleChildScrollView(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: center ? constraints.maxHeight : 0),
+        child: SafeArea(
+          minimum: const EdgeInsets.all(AppSpacing.s16),
+          child: Align(
+            alignment: center ? Alignment.center : Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: width ?? 880),
+              child: SizedBox(width: double.infinity, child: child),
+            ),
+          ),
         ),
       ),
     ),
@@ -34,7 +66,15 @@ class SyncBody extends StatelessWidget {
 /// The owning route, not a responsive branch, owns the active operation.
 class SyncColumns extends StatelessWidget {
   /// In a compact window the first section precedes the second.
-  const SyncColumns({required this.first, required this.second, super.key});
+  const SyncColumns({
+    required this.first,
+    required this.second,
+    this.alignment = WrapCrossAlignment.start,
+    super.key,
+  });
+
+  /// Vertical alignment of side-by-side content.
+  final WrapCrossAlignment alignment;
 
   /// Local context or the main action.
   final Widget first;
@@ -48,44 +88,17 @@ class SyncColumns extends StatelessWidget {
       final wide =
           constraints.maxWidth >=
           AppBreakpoints.tablet * MediaQuery.textScalerOf(context).scale(16) / 16;
-      if (!wide) {
-        return Column(
-          spacing: AppSpacing.s16,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [first, second],
-        );
-      }
-      return Row(
+      final width = wide ? (constraints.maxWidth - AppSpacing.s16) / 2 : constraints.maxWidth;
+      return Wrap(
         spacing: AppSpacing.s16,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        runSpacing: AppSpacing.s16,
+        crossAxisAlignment: alignment,
         children: [
-          Expanded(child: first),
-          Expanded(child: second),
+          SizedBox(width: width, child: first),
+          SizedBox(width: width, child: second),
         ],
       );
     },
-  );
-}
-
-/// Prominent expressive action with wrapping text.
-class SyncAction extends StatelessWidget {
-  /// Creates a primary action.
-  const SyncAction(this.label, this.icon, this.action, {super.key});
-
-  /// Localized action name.
-  final String label;
-
-  /// Action icon.
-  final SaIconSource icon;
-
-  /// Null while unavailable.
-  final VoidCallback? action;
-  @override
-  Widget build(BuildContext context) => SaButton.filled(
-    onPressed: action,
-    size: SaButtonSize.medium,
-    icon: icon,
-    label: SaText(label),
   );
 }
 
@@ -123,13 +136,19 @@ Future<bool> confirmSync(
 /// Recoverable condition, preserving access to independent local work.
 class SyncAlert extends StatelessWidget {
   /// Shows the problem and only actions consistent with this state.
-  const SyncAlert(this.state, {super.key});
+  const SyncAlert({super.key});
 
-  /// Live host view.
-  final SyncState state;
   @override
   Widget build(BuildContext context) {
-    final problem = state.problem;
+    final (problem, blocked, canRecover, busy, retrying) = context.selectSync((state) {
+      return (
+        state.problem,
+        state.blocked,
+        state.canRecover,
+        state.busy,
+        state.operation == SyncOperation.retrying,
+      );
+    });
     if (problem == null) return const SizedBox.shrink();
     final t = context.t;
     final syncT = t.sync;
@@ -146,17 +165,18 @@ class SyncAlert extends StatelessWidget {
             textAlign: TextAlign.center,
             style: AppTextStyle.bodyMedium.copyWith(color: context.colors.onErrorContainer),
           ),
-          if (state.blocked || state.enabled || state.joining)
+          if (blocked || problem != SyncProblem.excluded)
             Wrap(
               alignment: WrapAlignment.center,
               children: [
                 SaButton.text(
-                  onPressed: state.busy ? null : sync.retry,
+                  isLoading: retrying,
+                  onPressed: busy ? null : () => reportSync(context, sync.retry()),
                   label: SaText(t.common.retry),
                 ),
-                if (state.canRecover && problem == SyncProblem.lost)
+                if (canRecover && problem == SyncProblem.lost)
                   SaButton.text(
-                    onPressed: state.busy
+                    onPressed: busy
                         ? null
                         : () async {
                             if (await confirmSync(
@@ -167,7 +187,7 @@ class SyncAlert extends StatelessWidget {
                               icon: const SaIconSource.huge(HugeIconsStrokeRounded.lockSync01),
                               destructive: true,
                             )) {
-                              await sync.reset();
+                              if (context.mounted) await reportSync(context, sync.reset());
                             }
                           },
                     label: SaText(syncT.reset),
@@ -202,40 +222,47 @@ String contactTime(BuildContext context, DateTime instant) {
 }
 
 /// Edits a friendly name; blank and overlong names never reach the host.
-Future<String?> editName(BuildContext context, String current) => showSaAdaptiveSurface<String>(
+Future<String?> editName(BuildContext context, String current) => showDialog<String>(
   context: context,
-  barrierLabel: context.t.common.close,
   builder: (_) => _EditName(current),
 );
 
 class _EditName extends StatefulWidget {
   const _EditName(this.name);
+
   final String name;
+
   @override
   State<_EditName> createState() => _EditNameState();
 }
 
 class _EditNameState extends State<_EditName> {
   late String _name = widget.name;
+
   @override
   Widget build(BuildContext context) {
     final t = context.t;
     final commonT = t.common;
-    return SaAdaptiveSurface(
-      title: t.sync.rename,
-      closeLabel: commonT.close,
+    final syncT = t.sync;
+    return SaAppDialog(
+      title: SaText(syncT.rename),
+      scrollable: true,
       content: SaFormTextField(
         initialValue: widget.name,
         maxLength: 48,
         autofocus: true,
         textInputAction: TextInputAction.done,
-        labelText: t.sync.name,
+        decoration: InputDecoration(
+          labelText: syncT.name,
+          errorText: _name.isEmpty ? syncT.pair.required : null,
+        ),
         onChanged: (v) => setState(() => _name = v.trim()),
         onSubmitted: (_) {
           if (_name.isNotEmpty) Navigator.pop(context, _name);
         },
       ),
       actions: [
+        SaButton.text(onPressed: () => Navigator.pop(context), label: SaText(commonT.cancel)),
         SaButton.filled(
           onPressed: _name.isEmpty ? null : () => Navigator.pop(context, _name),
           label: SaText(commonT.save),

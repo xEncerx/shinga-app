@@ -17,6 +17,7 @@ final class ConflictReviewPage extends StatelessWidget {
 
   /// Optional logical address from a catalog or saved detail.
   final SourceKey? source;
+
   @override
   Widget build(BuildContext context) => BlocProvider(
     create: (_) => ConflictCubit(context.deps.library.store, source),
@@ -26,6 +27,7 @@ final class ConflictReviewPage extends StatelessWidget {
 
 class _Workspace extends StatefulWidget {
   const _Workspace();
+
   @override
   State<_Workspace> createState() => _WorkspaceState();
 }
@@ -53,14 +55,15 @@ class _WorkspaceState extends State<_Workspace> {
     final t = Translations.of(context);
     final conflictsT = t.library.conflicts;
     final owner = context.read<ConflictCubit>();
+
     return BlocBuilder<ConflictCubit, ConflictState>(
       builder: (context, state) => LayoutBuilder(
         builder: (context, constraints) {
           final wide =
-              constraints.maxWidth >= AppBreakpoints.desktop &&
-              constraints.maxWidth >= MediaQuery.textScalerOf(context).scale(440);
-          final detail = !wide && state.key != null;
+              constraints.maxWidth >=
+              AppBreakpoints.desktop * MediaQuery.textScalerOf(context).scale(16) / 16;
           final page = state.page;
+          final detail = !wide && state.key != null && page?.total != 0;
           final draft = state.draft;
           final loading = state.failed
               ? const SizedBox.shrink()
@@ -68,7 +71,7 @@ class _WorkspaceState extends State<_Workspace> {
           final list = page == null
               ? loading
               : page.total == 0
-              ? SaStateMessage.empty(title: conflictsT.empty)
+              ? _ReviewMessage(conflictsT.empty)
               : _Titles(
                   rows: page.rows,
                   total: page.total,
@@ -87,6 +90,7 @@ class _WorkspaceState extends State<_Workspace> {
                   onFill: (fill) => owner.choose(fill: fill),
                   onKeep: () => owner.keep(draft),
                 );
+
           return PopScope(
             canPop: !detail && !state.busy,
             onPopInvokedWithResult: (popped, result) {
@@ -95,7 +99,7 @@ class _WorkspaceState extends State<_Workspace> {
             child: Scaffold(
               appBar: AppBar(
                 title: SaText(conflictsT.title),
-                leading: detail ? SaBackButton(onPressed: () => owner.open(null)) : null,
+                leading: SaBackButton(onPressed: () => Navigator.maybePop(context)),
                 actions: [
                   if (page != null && page.total > 0)
                     MenuAnchor(
@@ -115,7 +119,10 @@ class _WorkspaceState extends State<_Workspace> {
               body: SafeArea(
                 child: Column(
                   children: [
-                    if (state.busy) const SaProgressIndicator(),
+                    SizedBox(
+                      height: AppSpacing.s4,
+                      child: state.busy ? const SaProgressIndicator() : null,
+                    ),
                     if (state.failed || state.changed)
                       Flexible(
                         child: SingleChildScrollView(
@@ -143,16 +150,22 @@ class _WorkspaceState extends State<_Workspace> {
                       ),
                     Expanded(
                       flex: 4,
-                      child: wide && (page?.total ?? 0) > 0
-                          ? _Split(
-                              list: list,
-                              detail: state.key == null
-                                  ? SaStateMessage.empty(title: conflictsT.select)
-                                  : comparison,
-                            )
-                          : detail
-                          ? comparison
-                          : list,
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: wide ? 1440 : 880),
+                          child: wide && (page?.total ?? 0) > 0
+                              ? _Split(
+                                  list: list,
+                                  detail: state.key == null
+                                      ? _ReviewMessage(conflictsT.select)
+                                      : comparison,
+                                )
+                              : detail
+                              ? comparison
+                              : list,
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -165,16 +178,40 @@ class _WorkspaceState extends State<_Workspace> {
   }
 }
 
+class _ReviewMessage extends StatelessWidget {
+  const _ReviewMessage(this.title);
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.all(AppSpacing.s16),
+      child: SaStateMessage(
+        title: title,
+        icon: const SaIconSource.huge(HugeIconsStrokeRounded.gitBranch),
+      ),
+    ),
+  );
+}
+
 class _Split extends StatelessWidget {
   const _Split({required this.list, required this.detail});
+
   final Widget list;
   final Widget detail;
+
   @override
   Widget build(BuildContext context) => Row(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Expanded(flex: 2, child: list),
-      Expanded(flex: 5, child: detail),
+      SizedBox(width: 320, child: list),
+      Expanded(
+        child: Material(
+          color: context.colors.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(AppRadius.r24),
+          child: detail,
+        ),
+      ),
     ],
   );
 }
@@ -188,25 +225,30 @@ class _Titles extends StatelessWidget {
     required this.onSelect,
     required this.onMore,
   });
+
   final List<ConflictSummary> rows;
   final int total;
   final SourceKey? selected;
   final bool enabled;
   final ValueChanged<SourceKey> onSelect;
   final VoidCallback onMore;
+
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context);
     return ListView.separated(
       key: const PageStorageKey('conflict-list'),
       primary: false,
-      padding: const EdgeInsets.all(AppSpacing.s8),
+      padding: const EdgeInsets.all(AppSpacing.s12),
       itemCount: rows.length + (rows.length < total ? 1 : 0),
       separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.s8),
       itemBuilder: (context, index) {
         if (index == rows.length) {
           return Center(
-            child: SaButton.text(onPressed: onMore, label: SaText(t.common.loadMore)),
+            child: SaButton.text(
+              onPressed: enabled ? onMore : null,
+              label: SaText(t.common.loadMore),
+            ),
           );
         }
         final row = rows[index];
@@ -219,7 +261,8 @@ class _Titles extends StatelessWidget {
             row.key.pluginId;
         return Semantics(
           selected: selected == row.key,
-          child: SaListTile(
+          child: SaListTile.standalone(
+            tileColor: selected == row.key ? context.colors.secondaryContainer : null,
             enabled: enabled,
             contentPadding: const EdgeInsets.all(AppSpacing.s12),
             leading: LibraryCoverImage(
@@ -232,7 +275,9 @@ class _Titles extends StatelessWidget {
             subtitle: SaText(
               t.library.conflicts.copies(source: sourceName, count: row.copies),
             ),
-            trailing: selected == row.key ? const SaIcon(icon: AppIcons.forward) : null,
+            trailing: selected == row.key
+                ? const SaIcon(icon: AppIcons.check)
+                : const SaIcon(icon: AppIcons.forward),
             onTap: () => onSelect(row.key),
           ),
         );
@@ -243,7 +288,9 @@ class _Titles extends StatelessWidget {
 
 class _Confirmation extends StatelessWidget {
   const _Confirmation(this.batch);
+
   final ConflictBatch batch;
+
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context);
@@ -262,6 +309,7 @@ class _Confirmation extends StatelessWidget {
         ),
         if (batch.eligible > 0)
           SaButton.filled(
+            tone: SaButtonTone.destructive,
             onPressed: () => Navigator.of(context).pop(true),
             label: SaText(conflictsT.merge),
           ),

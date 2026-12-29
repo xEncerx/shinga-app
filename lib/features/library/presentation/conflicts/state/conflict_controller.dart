@@ -12,6 +12,7 @@ final class ConflictCubit extends Cubit<ConflictState> {
   ConflictCubit(this._store, SourceKey? source) : super(_View(key: source)) {
     if (source != null) _follow(source);
   }
+
   final LibraryStore _store;
   StreamSubscription<Object?>? _list;
   StreamSubscription<ConflictReview?>? _detail;

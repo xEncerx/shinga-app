@@ -17,7 +17,7 @@ final class SyncCubit extends Cubit<SyncState> {
       ..onChanged = _publish
       ..onFailure = _failure
       ..start();
-    unawaited(_command(_open));
+    unawaited(_command(_open, operation: SyncOperation.opening));
   }
 
   final SyncRuntime _runtime;
@@ -28,7 +28,7 @@ final class SyncCubit extends Cubit<SyncState> {
   static const _pageSize = 24;
   int _offset = 0;
   String? _locale;
-  bool _busy = false;
+  SyncOperation? _operation;
   bool _blocked = false;
   bool _closing = false;
   SyncProblem? _problem;
@@ -36,15 +36,20 @@ final class SyncCubit extends Cubit<SyncState> {
   bool _leaving = false;
 
   /// Only read on the explicit share/display surface.
-  String? get invitation => _runtime.lan.link;
+  String? get invitation =>
+      !state.blocked &&
+          state.member != null &&
+          _runtime.lan.expires?.isAfter(DateTime.now()) == true
+      ? _runtime.lan.link
+      : null;
 
   /// Opens independent library projections even when credentials are locked.
   void localize(String locale) {
     if (_locale == locale) return;
     _locale = locale;
     unawaited(_conflicts?.cancel());
-    _conflicts = _store.watchConflicts(locale, limit: 3).listen((page) {
-      _publish(conflicts: page);
+    _conflicts = _store.watchConflicts(locale, limit: 1).listen((page) {
+      _publish(conflicts: page.total);
     }, onError: _failure);
     _watchIssues();
   }
@@ -76,7 +81,7 @@ final class SyncCubit extends Cubit<SyncState> {
   }
 
   void _publish({
-    ({List<ConflictSummary> rows, int total})? conflicts,
+    int? conflicts,
     ({List<LibraryIssue> rows, int total})? issues,
   }) {
     if (_closing) return;
@@ -96,10 +101,11 @@ final class SyncCubit extends Cubit<SyncState> {
     final lan = _runtime.lan;
     emit(
       SyncState._(
-        busy: _busy,
+        operation: _operation,
         blocked: blocked,
         canRecover: _runtime.session.canRecover,
-        problem: outcome.storage ?? _problem,
+        problem:
+            outcome.storage ?? _problem ?? (blocked && !_leaving ? SyncProblem.interrupted : null),
         member: member,
         enabled: host?.enabled ?? false,
         joining: host?.joining ?? false,
@@ -111,8 +117,7 @@ final class SyncCubit extends Cubit<SyncState> {
         nearby: lan.nearby,
         requests: lan.requests,
         progress: outcome.receiving,
-        conflicts: conflicts?.total ?? state.conflicts,
-        previews: conflicts?.rows ?? state.previews,
+        conflicts: conflicts ?? state.conflicts,
         issues: issues?.rows ?? state.issues,
         issueCount: issues?.total ?? state.issueCount,
         issueOffset: issues == null ? state.issueOffset : _offset,
@@ -130,31 +135,60 @@ final class SyncCubit extends Cubit<SyncState> {
     }
   }
 
-  Future<void> _command(Future<void> Function() task, {bool cleanup = false}) async {
-    if (_closing || _busy && !cleanup) return;
+  // Return transient failures to the initiating interaction. Only session
+  // commands can change persistent recovery, never a local library edit.
+  Future<SyncProblem?> _command(
+    Future<void> Function() task, {
+    SyncOperation operation = SyncOperation.updating,
+    bool cleanup = false,
+  }) async {
+    if (_closing || _operation != null && !cleanup) return null;
     if (!cleanup) {
-      _busy = true;
-      _problem = null;
+      _operation = operation;
       _publish();
     }
+    final previous = _problem;
+    final membership = (state.member, state.joining, state.blocked);
     try {
       await _runtime.run(task);
+      if (!cleanup &&
+          operation != SyncOperation.repairing &&
+          _problem == previous &&
+          (operation == SyncOperation.retrying ||
+              operation == SyncOperation.disabling ||
+              operation == SyncOperation.enabling ||
+              membership != (state.member, state.joining, state.blocked))) {
+        _problem = null;
+      }
     } on Exception catch (error) {
-      if (error != TrustFailure.cancelled) _failure(error);
+      if (error == TrustFailure.cancelled) return null;
+      final problem = SyncProblem.from(error);
+      if (operation == SyncOperation.repairing) return problem;
+      if (cleanup) {
+        _problem ??= problem;
+      } else if (_blocked ||
+          state.blocked ||
+          state.joining ||
+          operation == SyncOperation.retrying && previous != null) {
+        _problem = problem;
+      } else {
+        return problem;
+      }
     } finally {
-      if (!cleanup) _busy = false;
+      if (!cleanup) _operation = null;
       _publish();
     }
+    return null;
   }
 
   /// Creates a disabled group with a fresh member identity.
-  Future<void> create(String name) => _command(() async {
+  Future<SyncProblem?> create(String name) => _command(() async {
     if (_runtime.session.host == null) await _open(provision: true);
     await _host.create(name);
-  });
+  }, operation: SyncOperation.creating);
 
   /// Own nearby observation for the visible Join route only.
-  Future<void> browse(bool value) => _command(() async {
+  Future<SyncProblem?> browse(bool value) => _command(() async {
     if (value && _runtime.session.host == null) await _open(provision: true);
     await _runtime.browse(value);
   }, cleanup: !value);
@@ -163,41 +197,41 @@ final class SyncCubit extends Cubit<SyncState> {
   Future<({int titles, bool deletions})> impact() => _store.mergeImpact();
 
   /// Submit a verified link or an explicitly selected nearby result.
-  Future<void> join(String name, {String? text, NearbyDevice? candidate}) =>
+  Future<SyncProblem?> join(String name, {String? text, NearbyDevice? candidate}) =>
       _command(() => _runtime.join(name, text: text, candidate: candidate));
 
   /// Reconcile cancellation or explicitly abandon an uncertain request.
-  Future<void> cancel({bool abandon = false}) =>
+  Future<SyncProblem?> cancel({bool abandon = false}) =>
       _command(() => _runtime.session.cancel(abandon: abandon));
 
   /// Issue a five-minute invitation.
-  Future<void> invite() => _command(_runtime.lan.invite);
+  Future<SyncProblem?> invite() => _command(_runtime.lan.invite, operation: SyncOperation.inviting);
 
   /// Stop advertising on route exit even when a command is pending.
   Future<void> withdraw() => _command(_runtime.lan.withdraw, cleanup: true);
 
   /// Decide a specific signed prompt.
-  Future<void> decide(JoinRequest request, {required bool accept}) =>
+  Future<SyncProblem?> decide(JoinRequest request, {required bool accept}) =>
       _command(() => _runtime.lan.decide(request, accept: accept));
 
   /// Changes only the durable exchange preference, not membership.
-  Future<void> enable(bool enabled) => _command(() async {
+  Future<SyncProblem?> enable(bool enabled) => _command(() async {
     if (enabled) {
       await _host.resume();
     } else {
       await _host.pause();
     }
     await _runtime.lan.reconcile();
-  });
+  }, operation: enabled ? SyncOperation.enabling : SyncOperation.disabling);
 
   /// Publish this device's signed name.
-  Future<void> rename(String name) => _command(() => _host.rename(name));
+  Future<SyncProblem?> rename(String name) => _command(() => _host.rename(name));
 
   /// Irreversibly remove this exact member.
-  Future<void> remove(String peer) => _command(() => _host.remove(peer));
+  Future<SyncProblem?> remove(String peer) => _command(() => _host.remove(peer));
 
   /// Leave locally without discarding published library history.
-  Future<void> leave() => _command(() async {
+  Future<SyncProblem?> leave() => _command(() async {
     _leaving = true;
     try {
       await _host.leave();
@@ -208,7 +242,7 @@ final class SyncCubit extends Cubit<SyncState> {
   });
 
   /// Retry the blocked capability, never changing the preference.
-  Future<void> retry({bool full = false}) => _command(() async {
+  Future<SyncProblem?> retry({bool full = false}) => _command(() async {
     if (state.blocked) {
       await _runtime.release();
       await _open();
@@ -219,19 +253,19 @@ final class SyncCubit extends Cubit<SyncState> {
     } else {
       await _runtime.lan.reconcile(refresh: true);
     }
-  });
+  }, operation: SyncOperation.retrying);
 
   /// Explicitly fenced recovery, not an ordinary leave or remote revocation.
-  Future<void> reset() => _command(() async {
+  Future<SyncProblem?> reset() => _command(() async {
     if (!state.blocked || !state.canRecover) throw TrustFailure.unauthorized;
     await _runtime.release(reset: true);
     await _open();
   });
 
   /// Guarded edit of the still-damaged cover; null restores the source cover.
-  Future<void> repair(LibraryIssue issue, PreparedCover? replacement) => _command(() async {
+  Future<SyncProblem?> repair(LibraryIssue issue, PreparedCover? replacement) => _command(() async {
     await _store.repairCover(issue, replacement: replacement);
-  });
+  }, operation: SyncOperation.repairing);
 
   @override
   Future<void> close() async {

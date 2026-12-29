@@ -1,7 +1,16 @@
 {
-    "libraryBusy": {"title":"Library busy", "description":"Wait for the current operation to finish and try again."},
-    "libraryCommitted": {"title":"Change saved", "description":"Cleanup failed. Do not repeat the edit."},
-    "libraryInvalid": {"title":"Invalid library data", "description":"Check the values and their lengths."},
+    "libraryBusy": {
+        "title": "Library busy",
+        "description": "Wait for the current operation to finish and try again."
+    },
+    "libraryCommitted": {
+        "title": "Change saved",
+        "description": "Cleanup failed. Do not repeat the edit."
+    },
+    "libraryInvalid": {
+        "title": "Invalid library data",
+        "description": "Check the values and their lengths."
+    },
     "unauthorized": {
         "title": "Session Expired",
         "description": "Your session has expired. Please log in again."

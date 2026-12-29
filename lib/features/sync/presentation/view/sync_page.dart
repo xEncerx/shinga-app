@@ -4,7 +4,6 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/core/core.dart';
-import 'package:shinga/features/sync/application/sync_outcome.dart';
 import 'package:shinga/features/sync/presentation/state/sync_controller.dart';
 import 'package:shinga/features/sync/presentation/widgets/review_badge.dart';
 import 'package:shinga/features/sync/presentation/widgets/sync_controls.dart';
@@ -17,107 +16,118 @@ import 'package:ui_kit/ui_kit.dart';
 class SyncPage extends StatelessWidget {
   /// Opens the local synchronization workspace.
   const SyncPage({super.key});
+
   @override
-  Widget build(BuildContext context) => BlocBuilder<SyncCubit, SyncState>(
-    builder: (context, state) {
-      final active = state.member != null;
-      return SaNavigationScaffold(
-        appBar: AppBar(
-          leading: const SaBackButton(),
-          title: SaText(context.t.sync.title),
-          actions: [
-            if (active && state.enabled && !state.blocked)
-              SaIconButton.standard(
-                tooltip: context.t.common.refresh,
-                icon: const SaIconSource.huge(HugeIconsStrokeRounded.refresh04),
-                onPressed: state.busy ? null : context.read<SyncCubit>().retry,
-              ),
-            if (active && !state.blocked) _Actions(state),
+  Widget build(BuildContext context) {
+    final (active, blocked, opening, joining, alert, local) = context.selectSync((state) {
+      return (
+        state.member != null,
+        state.blocked,
+        state.operation == SyncOperation.opening,
+        state.joining,
+        state.showAlert,
+        state.conflicts > 0 || state.issueCount > 0,
+      );
+    });
+    return SaNavigationScaffold(
+      appBar: AppBar(
+        leading: const SaBackButton(),
+        title: SaText(context.t.sync.title),
+        actions: [if (active && !blocked) const _Actions()],
+      ),
+      body: SyncBody(
+        center: !active,
+        width: active ? null : 400,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: AppSpacing.s24,
+          children: [
+            if (alert) const SyncAlert(),
+            if (opening)
+              const SaLoadingIndicator()
+            else if (active)
+              const SyncColumns(
+                first: _Status(),
+                second: _Links(),
+                alignment: WrapCrossAlignment.center,
+              )
+            else
+              _Start(key: const ValueKey('start'), blocked: blocked, joining: joining),
+            if (!active && local) const _Links(),
           ],
         ),
-        body: SyncBody(
-          width: 920,
-          child: Column(
-            spacing: AppSpacing.s12,
-            children: [
-              if (state.problem != null) SyncAlert(state),
-              if (state.busy) const SaLoadingIndicator(),
-              if (active)
-                _Dashboard(state)
-              else ...[
-                if (!state.blocked) _Start(state),
-                if (state.conflicts > 0 || state.issueCount > 0) _Links(state, expanded: false),
-              ],
-            ],
-          ),
-        ),
-      );
-    },
-  );
+      ),
+    );
+  }
 }
 
 class _Start extends StatefulWidget {
-  const _Start(this.state);
-  final SyncState state;
+  const _Start({required this.blocked, required this.joining, super.key});
+
+  final bool blocked;
+  final bool joining;
+
   @override
   State<_Start> createState() => _StartState();
 }
 
 class _StartState extends State<_Start> {
-  String? _name;
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_name != null) return;
+  late String _name = _suggest();
+
+  String _suggest() {
     final namesT = context.t.sync.names;
     final random = Random();
-    _name =
-        '${namesT.first[random.nextInt(namesT.first.length)]} ${namesT.last[random.nextInt(namesT.last.length)]}';
+    return '${namesT.first[random.nextInt(namesT.first.length)]} ${namesT.last[random.nextInt(namesT.last.length)]}';
   }
 
   @override
   Widget build(BuildContext context) {
     final syncT = context.t.sync;
     final sync = context.read<SyncCubit>();
-    final state = widget.state;
-    if (state.joining) return const PendingJoin();
-    return SyncColumns(
-      first: Column(
-        spacing: AppSpacing.s12,
-        children: [
-          SaIcon(
-            icon: const SaIconSource.huge(HugeIconsStrokeRounded.computerPhoneSync),
-            size: 72,
-            color: context.colors.primary,
+    final operation = context.selectSync((state) => state.operation);
+    if (widget.blocked) return const SizedBox.shrink();
+    if (widget.joining) return const PendingJoin();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: AppSpacing.s12,
+      children: [
+        const Center(
+          child: SaMotif(
+            size: 152,
+            child: SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.computerPhoneSync)),
           ),
-          SaListTile(
-            leading: SaIcon(icon: deviceIcon(localDevice)),
-            title: SaText(_name!),
-            subtitle: SaText('${syncT.device.local} · ${deviceLabel(context.t, localDevice)}'),
-            trailing: const SaIcon(icon: AppIcons.edit),
-            onTap: () async {
-              final name = await editName(context, _name!);
-              if (name != null && mounted) setState(() => _name = name);
-            },
-          ),
-        ],
-      ),
-      second: Column(
-        spacing: AppSpacing.s12,
-        children: [
-          SyncAction(
-            syncT.create,
-            const SaIconSource.huge(HugeIconsStrokeRounded.addTeam),
-            state.busy ? null : () => sync.create(_name!),
-          ),
-          SaButton.tonal(
+        ),
+        Center(
+          child: SaButton.text(
             size: SaButtonSize.medium,
-            onPressed: state.busy ? null : () => context.router.push(SyncJoinRoute(name: _name!)),
-            icon: const SaIconSource.huge(HugeIconsStrokeRounded.qrCodeScan),
-            label: SaText(syncT.join),
+            label: SaText(_name),
+            icon: AppIcons.edit,
+            iconAlignment: SaIconAlignment.end,
+            onPressed: operation != null
+                ? null
+                : () async {
+                    final name = await editName(context, _name);
+                    if (name != null && mounted) setState(() => _name = name);
+                  },
           ),
-        ],
-      ),
+        ),
+        const SizedBox(height: AppSpacing.s4),
+        SaButton.filled(
+          size: SaButtonSize.large,
+          isLoading: operation == SyncOperation.creating,
+          onPressed: operation == null ? () => reportSync(context, sync.create(_name)) : null,
+          icon: const SaIconSource.huge(HugeIconsStrokeRounded.addTeam),
+          label: SaText(syncT.create),
+        ),
+        SaButton.tonal(
+          size: SaButtonSize.large,
+          onPressed: operation == null
+              ? () => context.router.push(SyncJoinRoute(name: _name))
+              : null,
+          icon: const SaIconSource.huge(HugeIconsStrokeRounded.qrCodeScan),
+          label: SaText(syncT.join),
+        ),
+      ],
     );
   }
 }
@@ -126,237 +136,259 @@ class _StartState extends State<_Start> {
 class PendingJoin extends StatelessWidget {
   /// Shows the original request rather than offering another submission.
   const PendingJoin({super.key});
+
   @override
   Widget build(BuildContext context) {
     final t = context.t;
     final pairT = t.sync.pair;
-    final sync = context.watch<SyncCubit>();
-    final state = sync.state;
+    final sync = context.read<SyncCubit>();
+    final (busy, failed) = context.selectSync((state) => (state.busy, state.problem != null));
     return Column(
-      spacing: AppSpacing.s8,
+      spacing: AppSpacing.s16,
       children: [
-        const SaLoadingIndicator(),
-        SaText(pairT.waiting),
-        SaButton.outlined(
-          onPressed: state.busy ? null : sync.cancel,
-          label: SaText(t.common.cancel),
+        if (!failed) const SaLoadingIndicator(),
+        SaText(pairT.waiting, textAlign: TextAlign.center, style: AppTextStyle.titleLarge),
+        SaButtonGroup(
+          children: [
+            SaButton.outlined(
+              onPressed: busy ? null : () => reportSync(context, sync.cancel()),
+              label: SaText(t.common.cancel),
+            ),
+            if (failed)
+              SaButton.text(
+                tone: SaButtonTone.destructive,
+                onPressed: busy
+                    ? null
+                    : () async {
+                        if (await confirmSync(
+                              context,
+                              title: pairT.abandon,
+                              description: pairT.abandonBody,
+                              accept: pairT.abandon,
+                              destructive: true,
+                            ) &&
+                            sync.state.joining &&
+                            context.mounted) {
+                          await reportSync(context, sync.cancel(abandon: true));
+                        }
+                      },
+                label: SaText(pairT.abandon),
+              ),
+          ],
         ),
-        if (state.problem != null)
-          SaButton.text(
-            onPressed: state.busy
-                ? null
-                : () async {
-                    if (await confirmSync(
-                      context,
-                      title: pairT.abandon,
-                      description: pairT.abandonBody,
-                      accept: pairT.abandon,
-                      destructive: true,
-                    )) {
-                      await sync.cancel(abandon: true);
-                    }
-                  },
-            label: SaText(pairT.abandon),
-          ),
       ],
     );
   }
 }
 
+enum _Action { rename, check, leave }
+
 class _Actions extends StatelessWidget {
-  const _Actions(this.state);
-  final SyncState state;
+  const _Actions();
+
   @override
   Widget build(BuildContext context) {
     final t = context.t;
     final syncT = t.sync;
     final sync = context.read<SyncCubit>();
-    return PopupMenuButton<int>(
-      enabled: !state.busy,
-      itemBuilder: (_) => [
-        PopupMenuItem(value: 0, child: SaText(syncT.rename)),
-        if (state.enabled) PopupMenuItem(value: 1, child: SaText(syncT.check)),
-        PopupMenuItem(value: 2, child: SaText(syncT.leave)),
+    final (enabled, operation, member, name, alert) = context.selectSync((state) {
+      return (state.enabled, state.operation, state.member, state.name, state.showAlert);
+    });
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (enabled && !alert)
+          SaIconButton.standard(
+            tooltip: t.common.refresh,
+            isLoading: operation == SyncOperation.retrying,
+            icon: const SaIconSource.huge(HugeIconsStrokeRounded.refresh04),
+            onPressed: operation == null ? () => reportSync(context, sync.retry()) : null,
+          ),
+        PopupMenuButton<_Action>(
+          icon: const SaIcon(icon: AppIcons.more),
+          enabled: operation == null,
+          itemBuilder: (_) => [
+            if (name != null) PopupMenuItem(value: _Action.rename, child: SaText(syncT.rename)),
+            if (enabled) PopupMenuItem(value: _Action.check, child: SaText(syncT.check)),
+            PopupMenuItem(value: _Action.leave, child: SaText(syncT.leave)),
+          ],
+          onSelected: (action) async {
+            switch (action) {
+              case _Action.rename:
+                if (name == null) return;
+                final changed = await editName(context, name);
+                if (changed != null && changed != name && sync.state.member == member) {
+                  if (context.mounted) await reportSync(context, sync.rename(changed));
+                }
+              case _Action.check:
+                if (await confirmSync(
+                      context,
+                      title: syncT.check,
+                      description: syncT.checkBody,
+                      accept: t.common.ok,
+                    ) &&
+                    sync.state.member == member &&
+                    sync.state.enabled) {
+                  if (context.mounted) await reportSync(context, sync.retry(full: true));
+                }
+              case _Action.leave:
+                if (await confirmSync(
+                      context,
+                      title: syncT.leave,
+                      description: syncT.leaveBody,
+                      accept: syncT.leave,
+                      icon: const SaIconSource.huge(HugeIconsStrokeRounded.logout01),
+                      destructive: true,
+                    ) &&
+                    sync.state.member == member) {
+                  if (context.mounted) await reportSync(context, sync.leave());
+                }
+            }
+          },
+        ),
       ],
-      onSelected: (value) async {
-        switch (value) {
-          case 0:
-            final name = await editName(context, state.name!);
-            if (name != null && name != state.name) await sync.rename(name);
-          case 1:
-            if (await confirmSync(
-              context,
-              title: syncT.check,
-              description: syncT.checkBody,
-              accept: t.common.ok,
-            )) {
-              await sync.retry(full: true);
-            }
-          case 2:
-            if (await confirmSync(
-              context,
-              title: syncT.leave,
-              description: syncT.leaveBody,
-              accept: syncT.leave,
-              icon: const SaIconSource.huge(HugeIconsStrokeRounded.logout01),
-              destructive: true,
-            )) {
-              await sync.leave();
-            }
-        }
-      },
     );
   }
-}
-
-class _Dashboard extends StatelessWidget {
-  const _Dashboard(this.state);
-  final SyncState state;
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final expanded =
-          constraints.maxWidth >=
-          AppBreakpoints.desktop * MediaQuery.textScalerOf(context).scale(16) / 16;
-      final status = _Status(state);
-      final links = _Links(state, expanded: expanded);
-      if (expanded) {
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: AppSpacing.s16,
-          children: [
-            Expanded(flex: 4, child: status),
-            Expanded(flex: 6, child: links),
-          ],
-        );
-      }
-      return Column(spacing: AppSpacing.s12, children: [status, links]);
-    },
-  );
 }
 
 class _Status extends StatelessWidget {
-  const _Status(this.state);
-  final SyncState state;
+  const _Status();
+
   @override
   Widget build(BuildContext context) {
     final t = context.t;
     final syncT = t.sync;
     final sync = context.read<SyncCubit>();
-    return SaCard(
-      color: context.colors.primaryContainer,
-
-      child: Column(
-        spacing: AppSpacing.s12,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              if (state.status == SyncStatus.exchanging)
-                const SaLoadingIndicator()
-              else
-                SaIcon(
-                  icon: state.enabled
-                      ? const SaIconSource.huge(HugeIconsStrokeRounded.arrowReloadHorizontal)
-                      : const SaIconSource.huge(HugeIconsStrokeRounded.refreshCwOff),
-                  size: 38,
-                  color: context.colors.onPrimaryContainer,
+    final (status, enabled, blocked, operation, last, member) = context.selectSync((state) {
+      return (
+        state.status,
+        state.enabled,
+        state.blocked,
+        state.operation,
+        state.lastPass,
+        state.member,
+      );
+    });
+    final transition = switch (operation) {
+      SyncOperation.enabling => syncT.status.enabling,
+      SyncOperation.disabling => syncT.status.disabling,
+      _ => null,
+    };
+    final colors = context.colors;
+    final foreground = enabled ? colors.onPrimaryContainer : colors.onSurface;
+    return Material(
+      color: enabled ? colors.primaryContainer : colors.surfaceContainer,
+      borderRadius: BorderRadius.circular(AppRadius.r32),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.s24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                SizedBox.square(
+                  dimension: 48,
+                  child: Center(
+                    child: transition != null || status == SyncStatus.exchanging
+                        ? SaLoadingIndicator(size: 42, color: foreground)
+                        : SaIcon(
+                            icon: switch (status) {
+                              SyncStatus.off => const SaIconSource.huge(
+                                HugeIconsStrokeRounded.refreshCwOff,
+                              ),
+                              SyncStatus.blocked => AppIcons.warning,
+                              SyncStatus.received => AppIcons.success,
+                              _ => const SaIconSource.huge(
+                                HugeIconsStrokeRounded.arrowReloadHorizontal,
+                              ),
+                            },
+                            size: 44,
+                            color: foreground,
+                          ),
+                  ),
                 ),
-              Semantics(
-                label: syncT.switchLabel,
-                child: Switch(
-                  value: state.enabled,
-                  onChanged: state.busy || state.blocked
-                      ? null
-                      : (value) async {
-                          if (await confirmSync(
-                            context,
-                            title: value ? syncT.shareLibrary : syncT.pause,
-                            description: value ? syncT.shareBody : syncT.pauseBody,
-                            accept: t.common.ok,
-                          )) {
-                            await sync.enable(value);
-                          }
-                        },
+                Semantics(
+                  label: syncT.switchLabel,
+                  child: Switch(
+                    value: enabled,
+                    onChanged: operation != null || blocked
+                        ? null
+                        : (value) async {
+                            if (await confirmSync(
+                                  context,
+                                  title: value ? syncT.shareLibrary : syncT.pause,
+                                  description: value ? syncT.shareBody : syncT.pauseBody,
+                                  accept: t.common.ok,
+                                ) &&
+                                sync.state.member == member &&
+                                !sync.state.blocked) {
+                              if (context.mounted) await reportSync(context, sync.enable(value));
+                            }
+                          },
+                  ),
                 ),
-              ),
-            ],
-          ),
-          SaText(
-            state.status.i18n(t),
-            style: AppTextStyle.titleLarge.copyWith(color: context.colors.onPrimaryContainer),
-          ),
-          if (state.lastPass case final time?)
+              ],
+            ),
+            const SizedBox(height: AppSpacing.s24),
             SaText(
-              syncT.status.last(time: contactTime(context, time)),
-              style: AppTextStyle.bodyMedium.copyWith(color: context.colors.onPrimaryContainer),
+              transition ?? status.i18n(t),
+              style: AppTextStyle.headlineMedium.emphasized.copyWith(color: foreground),
             ),
-          if (state.devices.length == 1 && !state.blocked)
-            SyncAction(
-              syncT.invite,
-              AppIcons.add,
-              state.busy ? null : () => context.router.push(const SyncInviteRoute()),
-            ),
-        ],
+            if (last != null)
+              SaText(
+                syncT.status.last(time: contactTime(context, last)),
+                style: AppTextStyle.bodyMedium.copyWith(color: foreground),
+              ),
+          ],
+        ),
       ),
     );
   }
 }
 
 class _Links extends StatelessWidget {
-  const _Links(this.state, {required this.expanded});
-  final SyncState state;
-  final bool expanded;
+  const _Links();
+
   @override
   Widget build(BuildContext context) {
     final t = context.t;
     final syncT = t.sync;
-    return Column(
-      spacing: AppSpacing.s8,
+    final (active, count, failure, issues, review) = context.selectSync((state) {
+      final peer = state.failedPeers.firstOrNull;
+      return (
+        state.member != null,
+        state.devices.length,
+        peer == null ? null : (peer.name, peer.problem!),
+        state.issueCount,
+        state.conflicts > 0,
+      );
+    });
+    return SaListGroup(
       children: [
-        if (state.failedPeers.firstOrNull case final device?)
-          SaListTile(
-            title: SaText(device.name),
-            subtitle: SaText(device.problem!.i18n(t)),
-            leading: SaIcon(icon: AppIcons.warning, color: context.colors.error),
-            trailing: SaIconButton.standard(
-              tooltip: t.common.retry,
-              onPressed: state.busy ? null : context.read<SyncCubit>().retry,
-              icon: const SaIconSource.huge(HugeIconsStrokeRounded.refresh04),
-            ),
-            onTap: () => context.router.push(const SyncDevicesRoute()),
-          ),
-        if (state.issueCount > 0)
-          SaListTile(
-            leading: SaIcon(icon: AppIcons.warning, color: context.colors.error),
-            title: SaText(syncT.issues),
-            trailing: Badge.count(count: state.issueCount),
-            onTap: () => context.router.push(const SyncIssuesRoute()),
-          ),
-        if (state.member != null)
+        if (active)
           SaListTile(
             leading: const SaIcon(
               icon: SaIconSource.huge(HugeIconsStrokeRounded.computerPhoneSync),
             ),
             title: SaText(syncT.devices),
-            trailing: SaText('${state.devices.length}  ›'),
+            subtitle: failure == null
+                ? null
+                : SaText(
+                    '${failure.$1} · ${failure.$2.i18n(t)}',
+                    style: AppTextStyle.bodyMedium.copyWith(color: context.colors.error),
+                  ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: AppSpacing.s8,
+              children: [
+                SaText('$count'),
+                const SaIcon(icon: AppIcons.forward),
+              ],
+            ),
             onTap: () => context.router.push(const SyncDevicesRoute()),
-            subtitle: expanded
-                ? Column(
-                    children: [
-                      for (final device in state.devices.where((d) => d.id != state.member).take(3))
-                        _Preview(
-                          device.name,
-                          device.problem?.i18n(t) ??
-                              (device.connected ? syncT.device.online : syncT.status.offline),
-                        ),
-                    ],
-                  )
-                : null,
           ),
-        if (state.member != null || state.conflicts > 0)
+        if (active || review)
           SaListTile(
             leading: const ReviewBadge(
               child: SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.gitBranch)),
@@ -364,33 +396,18 @@ class _Links extends StatelessWidget {
             title: SaText(syncT.conflicts),
             trailing: const SaIcon(icon: AppIcons.forward),
             onTap: () => context.router.root.push(ConflictReviewRoute()),
-            subtitle: expanded
-                ? Column(
-                    children: [
-                      for (final item in state.previews)
-                        _Preview(item.title.title, syncT.versions(count: item.copies)),
-                    ],
-                  )
-                : null,
+          ),
+        if (issues > 0)
+          SaListTile(
+            leading: Badge.count(
+              count: issues,
+              child: SaIcon(icon: AppIcons.warning, color: context.colors.error),
+            ),
+            title: SaText(syncT.issues),
+            trailing: const SaIcon(icon: AppIcons.forward),
+            onTap: () => context.router.push(const SyncIssuesRoute()),
           ),
       ],
     );
   }
-}
-
-class _Preview extends StatelessWidget {
-  const _Preview(this.name, this.detail);
-  final String name;
-  final String detail;
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: AppSpacing.s8),
-    child: Row(
-      spacing: AppSpacing.s8,
-      children: [
-        Expanded(child: SaText(name, maxLines: 1, overflow: TextOverflow.ellipsis)),
-        Flexible(child: SaText(detail)),
-      ],
-    ),
-  );
 }

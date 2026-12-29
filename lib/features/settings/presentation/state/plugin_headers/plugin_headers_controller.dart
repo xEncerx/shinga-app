@@ -19,16 +19,42 @@ final class PluginHeadersCubit extends Cubit<PluginHeadersState> {
     if (state is! PluginHeaders$Pending) emit(const PluginHeaders$Idle());
   }
 
+  // The host rejects a whole set without disclosing a field. Probe only
+  // rejected drafts, using the same policy for names, values and casing.
+  PluginHeadersState _locate(Iterable<MapEntry<String, String>> entries) {
+    final names = <String>{};
+    for (final (index, entry) in entries.indexed) {
+      try {
+        final name = _validate([MapEntry(entry.key, '')]).keys.single;
+        if (!names.add(name)) return PluginHeaders$Invalid(index, HeaderProblem.duplicate);
+      } on Object catch (error) {
+        if (!_isRejection(error)) rethrow;
+        return PluginHeaders$Invalid(index, HeaderProblem.name);
+      }
+      try {
+        _validate([entry]);
+      } on PluginNetworkException {
+        return PluginHeaders$Invalid(index, HeaderProblem.value);
+      }
+    }
+    return PluginHeaders$Invalid(names.length - 1, HeaderProblem.budget);
+  }
+
+  // The host rejects credential and cache headers with ArgumentError,
+  // and malformed or duplicate entries with PluginNetworkException.
+  bool _isRejection(Object error) => error is PluginNetworkException || error is ArgumentError;
+
   /// Validates and saves without exposing header data in state or diagnostics.
   Future<void> save(Iterable<MapEntry<String, String>> entries) async {
     if (state is PluginHeaders$Pending) return;
     Map<String, String> headers;
     try {
       headers = _validate(entries);
-    } on PluginNetworkException {
-      emit(const PluginHeaders$Invalid());
-      return;
     } on Object catch (error, stack) {
+      if (_isRejection(error)) {
+        emit(_locate(entries));
+        return;
+      }
       addError(StateError('Header validation failed (${error.runtimeType})'), stack);
       emit(const PluginHeaders$Failure());
       return;

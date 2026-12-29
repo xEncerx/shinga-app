@@ -51,8 +51,15 @@ sealed class ConflictState extends Equatable {
 }
 
 final class _View extends ConflictState {
-  const _View({super.page, super.key, super.draft, super.busy, super.failed, super.changed})
-    : super._();
+  const _View({
+    super.page,
+    super.key,
+    super.draft,
+    super.busy,
+    super.failed,
+    super.changed,
+  }) : super._();
+
   @override
   List<Object?> get props => [page, key, draft, busy, failed, changed];
 }

@@ -20,7 +20,11 @@
         "add": "Header",
         "delete": "Delete header",
         "save": "Save",
-        "invalid": "Invalid or duplicate header",
+        "invalidName": "Use a valid, non-reserved HTTP header name",
+        "duplicate": "This header is already listed",
+        "invalidValue": "Shorten the value or remove unsupported characters",
+        "tooLarge": "Headers too large. Shorten or remove entries",
+        "loadFailed": "Could not load headers",
         "failed": "Could not save headers"
     },
     "network": {
