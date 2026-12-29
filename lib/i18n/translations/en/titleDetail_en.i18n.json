@@ -55,8 +55,8 @@
     "common": {
         "showMoreChips": "More",
         "showLessChips": "Show Less",
-        "hideText": "▴ Hide ▴",
-        "readMoreText": "▾ Read more ▾"
+        "hideText": "Hide",
+        "readMoreText": "Read more"
     },
     "nameRu": "Russian Name",
     "nameEn": "English Name",
