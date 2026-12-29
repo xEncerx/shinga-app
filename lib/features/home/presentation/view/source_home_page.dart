@@ -52,14 +52,14 @@ class _SourceHomeBody extends StatelessWidget {
         automaticallyImplyLeading: false,
         leading: const SaBackButton(),
         actions: [
-          SaIconButton(
+          SaIconButton.standard(
             tooltip: t.search.title,
-            icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.search01)),
+            icon: AppIcons.search,
             onPressed: () => context.router.push(SearchRoute(source: source)),
           ),
-          SaIconButton(
+          SaIconButton.standard(
             tooltip: t.plugins.settings.title,
-            icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.settings02)),
+            icon: AppIcons.settings,
             onPressed: () => context.router.push(PluginInfoRoute(reference: source)),
           ),
         ],
@@ -85,7 +85,7 @@ class _SourceHomeBody extends StatelessWidget {
           final sections = state.home?.sections ?? const <CatalogHomeSection>[];
           final items = sections.expand((s) => s.items).toList();
           Widget important() {
-            if (state.loading) return const Center(child: CircularProgressIndicator());
+            if (state.loading) return const Center(child: SaLoadingIndicator());
             if (state.unexpectedFailure) {
               return SaStateMessage.error(
                 title: t.home.failed,
@@ -119,7 +119,7 @@ class _SourceHomeBody extends StatelessWidget {
                     physics: const AlwaysScrollableScrollPhysics(),
                     slivers: [
                       SliverPadding(
-                        padding: const EdgeInsets.all(AppSpacing.m),
+                        padding: const EdgeInsets.all(AppSpacing.s12),
                         sliver: SliverMainAxisGroup(
                           slivers: [
                             if (items.isEmpty)
@@ -129,7 +129,7 @@ class _SourceHomeBody extends StatelessWidget {
                                 SliverToBoxAdapter(
                                   child: SaText(
                                     section.title.resolveLocale(t),
-                                    style: AppTextStyle.title,
+                                    style: AppTextStyle.titleMedium,
                                   ),
                                 ),
                                 if (section.items.isEmpty)
@@ -152,8 +152,8 @@ class _SourceHomeBody extends StatelessWidget {
                                     gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
                                       maxCrossAxisExtent: 180,
                                       mainAxisExtent: TitleCard.defaultHeight,
-                                      crossAxisSpacing: AppSpacing.s,
-                                      mainAxisSpacing: AppSpacing.s,
+                                      crossAxisSpacing: AppSpacing.s8,
+                                      mainAxisSpacing: AppSpacing.s8,
                                     ),
                                     itemCount: section.items.length,
                                     itemBuilder: (context, index) => Center(

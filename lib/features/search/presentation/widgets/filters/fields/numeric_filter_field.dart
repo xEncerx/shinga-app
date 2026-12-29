@@ -96,7 +96,7 @@ class _NumericFilterFieldState extends State<NumericFilterField> {
           child: _range
               ? Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: AppSpacing.s,
+                  spacing: AppSpacing.s8,
                   children: [
                     Expanded(child: input(_first, hint: t.search.filters.min)),
                     Expanded(child: input(_last, hint: t.search.filters.max)),

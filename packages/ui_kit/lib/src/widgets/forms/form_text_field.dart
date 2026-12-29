@@ -1,9 +1,10 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:ui_kit/src/widgets/forms/controlled_form_field.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// A form-integrated text field widget that wraps [SaTextField] with [FormField].
-class SaFormTextField extends StatefulWidget {
+class SaFormTextField extends StatelessWidget {
   /// Creates a [SaFormTextField] widget.
   const SaFormTextField({
     super.key,
@@ -209,164 +210,61 @@ class SaFormTextField extends StatefulWidget {
   final String Function(bool isVisible)? passwordToggleLabel;
 
   @override
-  State<SaFormTextField> createState() => _SaFormTextFieldState();
-}
+  Widget build(BuildContext context) => $ControlledFormField(
+    controller: controller,
+    initialValue: initialValue,
+    validator: validator,
+    onSaved: onSaved,
+    autovalidateMode: autovalidateMode,
+    enabled: enabled ?? true,
+    builder: (field, activeController) => SaTextField(
+      controller: activeController,
+      focusNode: focusNode,
+      keyboardType: keyboardType,
+      textInputAction: textInputAction,
+      textCapitalization: textCapitalization,
+      inputFormatters: inputFormatters,
+      style: style,
+      textAlign: textAlign,
+      decoration: decoration,
+      hintText: hintText,
+      labelText: labelText,
+      errorText: field.errorText,
+      mouseCursor: mouseCursor,
+      prefixIcon: prefixIcon,
+      suffixIcon: suffixIcon,
+      filled: filled,
+      fillColor: fillColor,
+      border: border,
+      constraints: constraints,
+      contentPadding: contentPadding,
+      readOnly: readOnly,
+      enabled: enabled,
+      autofocus: autofocus,
+      obscuringCharacter: obscuringCharacter,
+      obscureText: obscureText,
+      autocorrect: autocorrect,
+      enableSuggestions: enableSuggestions,
+      maxLines: maxLines,
+      minLines: minLines,
+      maxLength: maxLength,
+      errorMaxLines: errorMaxLines,
+      maxLengthEnforcement: maxLengthEnforcement,
+      expands: expands,
 
-class _SaFormTextFieldState extends State<SaFormTextField> {
-  late TextEditingController _controller;
-  late bool _ownsController;
-  late String _baseline;
-  final _fieldKey = GlobalKey<FormFieldState<String>>();
-  bool _resetting = false;
+      isPassword: isPassword,
+      passwordVisible: passwordVisible,
+      onPasswordVisibilityChanged: onPasswordVisibilityChanged,
+      passwordToggleIconBuilder: passwordToggleIconBuilder,
+      passwordToggleLabel: passwordToggleLabel,
 
-  @override
-  void initState() {
-    super.initState();
-    _attach(widget.controller);
-  }
-
-  void _attach(TextEditingController? controller, [TextEditingValue? draft]) {
-    _ownsController = controller == null;
-    _controller =
-        controller ??
-        (draft == null
-            ? TextEditingController(text: widget.initialValue ?? '')
-            : TextEditingController.fromValue(draft));
-    _baseline = widget.initialValue ?? _controller.text;
-    _controller.addListener(_sync);
-  }
-
-  void _sync() {
-    final field = _fieldKey.currentState;
-    if (!_resetting && field != null && field.value != _controller.text) {
-      field.didChange(_controller.text);
-    }
-  }
-
-  @override
-  void didUpdateWidget(SaFormTextField oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.controller != widget.controller) {
-      final draft = _controller.value;
-      _controller.removeListener(_sync);
-      if (_ownsController) _controller.dispose();
-      _attach(widget.controller, draft);
-    } else if (oldWidget.initialValue != widget.initialValue) {
-      _baseline = widget.initialValue ?? _baseline;
-    }
-  }
-
-  void _reset() {
-    _resetting = true;
-    if (_controller.text != _baseline) _controller.text = _baseline;
-    _resetting = false;
-  }
-
-  @override
-  void dispose() {
-    _controller.removeListener(_sync);
-    if (_ownsController) _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return _SaTextFormField(
-      initialText: _controller.text,
-      key: _fieldKey,
-      enabled: widget.enabled ?? true,
-      initialValue: _baseline,
-      onReset: _reset,
-      validator: widget.validator,
-      autovalidateMode: widget.autovalidateMode,
-      onSaved: widget.onSaved,
-      builder: (field) {
-        return SaTextField(
-          controller: _controller,
-          focusNode: widget.focusNode,
-          keyboardType: widget.keyboardType,
-          textInputAction: widget.textInputAction,
-          textCapitalization: widget.textCapitalization,
-          inputFormatters: widget.inputFormatters,
-          style: widget.style,
-          textAlign: widget.textAlign,
-          decoration: widget.decoration,
-          hintText: widget.hintText,
-          labelText: widget.labelText,
-          errorText: field.errorText,
-          mouseCursor: widget.mouseCursor,
-          prefixIcon: widget.prefixIcon,
-          suffixIcon: widget.suffixIcon,
-          filled: widget.filled,
-          fillColor: widget.fillColor,
-          border: widget.border,
-          constraints: widget.constraints,
-          contentPadding: widget.contentPadding,
-          readOnly: widget.readOnly,
-          enabled: widget.enabled,
-          autofocus: widget.autofocus,
-          obscuringCharacter: widget.obscuringCharacter,
-          obscureText: widget.obscureText,
-          autocorrect: widget.autocorrect,
-          enableSuggestions: widget.enableSuggestions,
-          maxLines: widget.maxLines,
-          minLines: widget.minLines,
-          maxLength: widget.maxLength,
-          errorMaxLines: widget.errorMaxLines,
-          maxLengthEnforcement: widget.maxLengthEnforcement,
-          expands: widget.expands,
-
-          isPassword: widget.isPassword,
-          passwordVisible: widget.passwordVisible,
-          onPasswordVisibilityChanged: widget.onPasswordVisibilityChanged,
-          passwordToggleIconBuilder: widget.passwordToggleIconBuilder,
-          passwordToggleLabel: widget.passwordToggleLabel,
-
-          onChanged: (v) {
-            if (field.value != v) field.didChange(v);
-            widget.onChanged?.call(v);
-          },
-          onSubmitted: (v) {
-            field.save();
-            widget.onSubmitted?.call(v);
-          },
-          onTap: widget.onTap,
-          onEditingComplete: widget.onEditingComplete,
-        );
+      onChanged: onChanged,
+      onSubmitted: (v) {
+        field.save();
+        onSubmitted?.call(v);
       },
-    );
-  }
-}
-
-class _SaTextFormField extends FormField<String> {
-  const _SaTextFormField({
-    required this.initialText,
-    required super.builder,
-    super.key,
-    super.enabled,
-    super.initialValue,
-    super.onReset,
-    super.validator,
-    super.autovalidateMode,
-    super.onSaved,
-  });
-
-  final String initialText;
-
-  @override
-  FormFieldState<String> createState() => _SaTextFormFieldState();
-}
-
-class _SaTextFormFieldState extends FormFieldState<String> {
-  @override
-  void initState() {
-    super.initState();
-    setValue((widget as _SaTextFormField).initialText);
-  }
-
-  @override
-  void didUpdateWidget(covariant _SaTextFormField oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    setValue((widget as _SaTextFormField).initialText);
-  }
+      onTap: onTap,
+      onEditingComplete: onEditingComplete,
+    ),
+  );
 }

@@ -1,47 +1,32 @@
-/// Default border radius values used across the application.
-///
-/// Use these constants instead of hardcoded numeric values to ensure
-/// visual consistency. The scale is derived from common UI patterns in
-/// the design system.
+/// Shared radius scale in logical pixels.
 abstract final class AppRadius {
-  /// Micro radius value (1pt).
-  ///
-  /// Used for tiny elements such as text cursors or carets.
-  static const micro = 1.0;
+  /// 2 logical pixels.
+  static const r2 = 2.0;
 
-  /// Extra small radius value (2pt).
-  static const xs = 2.0;
+  /// 4 logical pixels.
+  static const r4 = 4.0;
 
-  /// Small radius value (4pt).
-  static const s = 4.0;
+  /// 8 logical pixels.
+  static const r8 = 8.0;
 
-  /// Medium radius value (10pt).
-  static const m = 10.0;
+  /// 12 logical pixels.
+  static const r12 = 12.0;
 
-  /// Large radius value (12pt).
-  static const l = 12.0;
+  /// 16 logical pixels.
+  static const r16 = 16.0;
 
-  /// Extra large radius value (14pt).
-  static const xl = 14.0;
+  /// 20 logical pixels.
+  static const r20 = 20.0;
 
-  /// 2x extra large radius value (16pt).
-  static const xxl = 16.0;
+  /// 24 logical pixels.
+  static const r24 = 24.0;
 
-  /// 3x extra large radius value (18pt).
-  static const xxxl = 18.0;
+  /// 28 logical pixels.
+  static const r28 = 28.0;
 
-  /// Full radius value used for pills and circles.
+  /// 32 logical pixels.
+  static const r32 = 32.0;
+
+  /// Pill or circular corners.
   static const full = 999.0;
-
-  /// Default button radius value: a full pill.
-  static const double button = full;
-
-  /// Default card radius value (14pt).
-  static const double card = xl;
-
-  /// Default chip radius value (10pt).
-  static const double chip = m;
-
-  /// Default application radius value (16pt).
-  static const double defaultR = xxl;
 }

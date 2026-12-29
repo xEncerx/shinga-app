@@ -10,8 +10,8 @@ abstract final class SaClipboard {
   static Future<bool> copy({
     required BuildContext context,
     required ValueGetter<String> getTextToCopy,
-    required String copiedMessage,
     required String copyFailedMessage,
+    String? copiedMessage,
   }) async {
     final route = ModalRoute.of(context);
     try {
@@ -29,7 +29,8 @@ abstract final class SaClipboard {
       }
       return false;
     }
-    if (!kIsWeb &&
+    if (copiedMessage != null &&
+        !kIsWeb &&
         context.mounted &&
         (route == null || route.isCurrent) &&
         switch (defaultTargetPlatform) {

@@ -112,22 +112,22 @@ class _SearchFiltersState extends State<SearchFilters> {
         closeLabel: t.common.close,
         content: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: AppSpacing.m,
+          spacing: AppSpacing.s12,
           children: [
             for (final section in widget.schema.sections)
               if (section.advanced)
                 ExpansionTile(
                   title: SaText(
                     section.label.resolveLocale(t),
-                    style: AppTextStyle.title,
+                    style: AppTextStyle.titleMedium,
                   ),
                   maintainState: true,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.all(AppSpacing.s),
+                      padding: const EdgeInsets.all(AppSpacing.s8),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: AppSpacing.m,
+                        spacing: AppSpacing.s12,
                         children: section.fields.map(_field).toList(),
                       ),
                     ),
@@ -136,11 +136,11 @@ class _SearchFiltersState extends State<SearchFilters> {
               else
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: AppSpacing.s,
+                  spacing: AppSpacing.s8,
                   children: [
                     SaText(
                       section.label.resolveLocale(t),
-                      style: AppTextStyle.title,
+                      style: AppTextStyle.titleMedium,
                     ),
                     ...section.fields.map(_field),
                   ],
@@ -154,13 +154,11 @@ class _SearchFiltersState extends State<SearchFilters> {
           ],
         ),
         actions: [
-          SaTextButton(onPressed: _reset, child: SaText(t.common.reset)),
-          Expanded(
-            child: Builder(
-              builder: (formContext) => SaPrimaryButton(
-                onPressed: () => _apply(formContext),
-                child: SaText(t.common.apply),
-              ),
+          SaButton.text(onPressed: _reset, label: SaText(t.common.reset)),
+          Builder(
+            builder: (formContext) => SaButton.filled(
+              onPressed: () => _apply(formContext),
+              label: SaText(t.common.apply),
             ),
           ),
         ],

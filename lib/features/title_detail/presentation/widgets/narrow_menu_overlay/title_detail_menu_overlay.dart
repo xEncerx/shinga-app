@@ -34,16 +34,16 @@ class TitleDetailMenuOverlay extends StatelessWidget {
     return Scaffold(
       backgroundColor: Colors.transparent,
       floatingActionButton: Column(
-        spacing: AppSpacing.s,
+        spacing: AppSpacing.s8,
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          SaPrimaryButton(
+          SaButton.filled(
             onPressed: () => _bookmark(context),
-            child: SaText(t.titleDetail.bookmarkDialog.title),
+            label: SaText(t.titleDetail.bookmarkDialog.title),
           ),
           Row(
-            spacing: AppSpacing.s,
+            spacing: AppSpacing.s8,
             mainAxisSize: MainAxisSize.min,
             children: [
               BlocSelector<TitleDetailCubit, TitleDetailState, (bool, int?)>(
@@ -56,8 +56,9 @@ class TitleDetailMenuOverlay extends StatelessWidget {
                     : const SizedBox.shrink(),
               ),
               SaFloatingActionButton(
+                tooltip: t.common.close,
                 onPressed: () => _close(context),
-                child: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.cancel01)),
+                child: const SaIcon(icon: AppIcons.close),
               ),
             ],
           ),

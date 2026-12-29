@@ -116,12 +116,12 @@ class _CandidateDetails extends StatelessWidget {
         final action = Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            spacing: AppSpacing.s,
+            spacing: AppSpacing.s8,
             children: [
-              SaPrimaryButton(
+              SaButton.filled(
                 isLoading: transfer is TransferState$Pending,
                 onPressed: label == null && !pending ? onConfirm : null,
-                child: SaText(
+                label: SaText(
                   t.titleDetail.transfer.use,
                   textAlign: TextAlign.center,
                 ),

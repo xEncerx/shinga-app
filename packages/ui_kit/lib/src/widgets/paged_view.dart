@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui_kit/src/theme/app_spacing.dart';
+import 'package:ui_kit/src/widgets/loading_indicator.dart';
 import 'package:ui_kit/src/widgets/state_message.dart';
 
 /// Localized copy supplied by the owner of a paginated collection.
@@ -37,8 +38,11 @@ class SaPagingMessages {
 typedef SaPagedItemBuilder<T> = Widget Function(BuildContext context, T item, int index);
 
 /// Builds a failure state with an explicitly permitted retry action.
-typedef SaPagedErrorBuilder =
-    Widget Function(BuildContext context, Object error, VoidCallback retry);
+typedef SaPagedErrorBuilder = Widget Function(
+  BuildContext context,
+  Object error,
+  VoidCallback retry,
+);
 
 /// A lazy, controlled paginated scroll view with a separate trailing status.
 ///
@@ -588,8 +592,7 @@ class _SaPagedSliverState<T> extends State<SaPagedSliver<T>> {
     return SliverList(key: _itemsKey, delegate: delegate);
   }
 
-  Widget _loading(BuildContext context) =>
-      const SizedBox.square(dimension: 38, child: CircularProgressIndicator());
+  Widget _loading(BuildContext context) => const SaLoadingIndicator();
 
   Widget _empty(BuildContext context) => SaStateMessage.empty(
     title: widget.messages.emptyTitle,
@@ -677,7 +680,7 @@ class _SaPagedSliverState<T> extends State<SaPagedSliver<T>> {
         } else {
           firstPageExtent = 0;
         }
-        final child = Padding(padding: const EdgeInsets.all(AppSpacing.l), child: status);
+        final child = Padding(padding: const EdgeInsets.all(AppSpacing.s16), child: status);
         return SliverToBoxAdapter(
           child: horizontal
               ? firstPage

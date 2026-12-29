@@ -98,40 +98,34 @@ final class _PluginLogsPageState extends State<PluginLogsPage> with WidgetsBindi
                 icon: SaIconSource.huge(HugeIconsStrokeRounded.arrowDataTransferVertical),
               ),
               title: SaText(t.plugins.logs.reverse),
-              tileColor: Colors.transparent,
               onTap: () => context.router.pop(_LogAction.reverse),
             ),
             SaListTile(
-              leading: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.copy01)),
+              leading: const SaIcon(icon: AppIcons.copy),
               title: SaText(t.plugins.logs.copyAll),
-              tileColor: Colors.transparent,
               onTap: () => context.router.pop(_LogAction.copyAll),
             ),
             SaListTile(
-              leading: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.copy01)),
+              leading: const SaIcon(icon: AppIcons.copy),
               title: SaText(t.plugins.logs.copyFiltered),
-              tileColor: Colors.transparent,
               onTap: () => context.router.pop(_LogAction.copyFiltered),
             ),
             SaListTile(
               leading: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.view)),
               title: SaText(t.plugins.logs.collapseAll),
-              tileColor: Colors.transparent,
               onTap: () => context.router.pop(_LogAction.collapse),
             ),
             SaListTile(
-              leading: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.trash)),
+              leading: const SaIcon(icon: AppIcons.delete),
               title: SaText(t.plugins.logs.clear),
-              tileColor: Colors.transparent,
               onTap: () => context.router.pop(_LogAction.clear),
             ),
             BlocBuilder<PluginLogsController, PluginLogsState>(
               bloc: _controller,
               buildWhen: (previous, current) => previous.export != current.export,
               builder: (context, state) => SaListTile(
-                leading: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.share03)),
+                leading: const SaIcon(icon: AppIcons.share),
                 title: SaText(t.plugins.logs.export),
-                tileColor: Colors.transparent,
                 enabled: state.export is! PluginLogExport$Pending,
                 onTap: state.export is PluginLogExport$Pending
                     ? null
@@ -179,37 +173,33 @@ final class _PluginLogsPageState extends State<PluginLogsPage> with WidgetsBindi
           leading: const SaBackButton(),
           title: SaText(t.title),
           actions: [
-            SaIconButton(
+            SaIconButton.standard(
               tooltip: t.actions,
-              icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.moreVertical)),
+              icon: AppIcons.more,
               onPressed: () => unawaited(_actions()),
             ),
           ],
         ),
         body: SafeArea(
           child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.m).copyWith(bottom: 0),
+            padding: const EdgeInsets.all(AppSpacing.s12).copyWith(bottom: 0),
             child: BlocBuilder<PluginLogsController, PluginLogsState>(
               bloc: _controller,
               builder: (context, state) => state.failed
                   ? Center(child: SaStateMessage.error(title: t.failure))
                   : Column(
-                      spacing: AppSpacing.s,
+                      spacing: AppSpacing.s8,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         SingleChildScrollView(
                           scrollDirection: Axis.horizontal,
                           child: Row(
-                            spacing: AppSpacing.s,
+                            spacing: AppSpacing.s8,
                             children: [
                               for (final level in ['debug', 'info', 'warn', 'error'])
                                 SaChip(
                                   label: level,
-                                  leadingIcon: state.levels.contains(level)
-                                      ? const SaIconSource.huge(
-                                          HugeIconsStrokeRounded.check,
-                                        )
-                                      : null,
+                                  leadingIcon: state.levels.contains(level) ? AppIcons.check : null,
                                   onTap: () => _controller!.toggleLevel(level),
                                 ),
                             ],
@@ -218,7 +208,7 @@ final class _PluginLogsPageState extends State<PluginLogsPage> with WidgetsBindi
                         SaTextField(
                           labelText: t.search,
                           prefixIcon: const SaIcon(
-                            icon: SaIconSource.huge(HugeIconsStrokeRounded.search01),
+                            icon: AppIcons.search,
                           ),
                           onChanged: _controller!.search,
                         ),

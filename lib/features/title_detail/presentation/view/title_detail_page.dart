@@ -106,14 +106,14 @@ class _TitleDetailBody extends StatelessWidget {
                                 : t.titleDetail.pending,
                           ),
                           if (state.conflict case final source?)
-                            SaPrimaryButton(
+                            SaButton.filled(
                               onPressed: () =>
                                   context.router.root.push(ConflictReviewRoute(source: source)),
-                              child: SaText(t.library.conflicts.review),
+                              label: SaText(t.library.conflicts.review),
                             ),
-                          SaTextButton(
+                          SaButton.text(
                             onPressed: () => _bookmark(context),
-                            child: SaText(t.titleDetail.bookmarkDialog.remove),
+                            label: SaText(t.titleDetail.bookmarkDialog.remove),
                           ),
                         ],
                       ),
@@ -148,23 +148,19 @@ class _TitleDetailBody extends StatelessWidget {
                     selector: (state) => state.conflict,
                     builder: (context, source) => source == null
                         ? const SizedBox.shrink()
-                        : SaIconButton(
+                        : SaIconButton.standard(
                             tooltip: t.library.conflicts.review,
-                            icon: const SaIcon(
-                              icon: SaIconSource.material(Icons.difference_outlined),
-                            ),
+                            icon: const SaIconSource.huge(HugeIconsStrokeRounded.gitCompare),
                             onPressed: () =>
                                 context.router.root.push(ConflictReviewRoute(source: source)),
                           ),
                   ),
-                  SaIconButton(
+                  SaIconButton.standard(
                     tooltip: t.titleDetail.transfer.change,
                     onPressed: () => context.router.push(
                       SourceTransferRoute(origin: entry.target, query: title),
                     ),
-                    icon: const SaIcon(
-                      icon: SaIconSource.huge(HugeIconsStrokeRounded.arrowDataTransferVertical),
-                    ),
+                    icon: const SaIconSource.huge(HugeIconsStrokeRounded.arrowDataTransferVertical),
                   ),
                 ],
               );
@@ -175,20 +171,18 @@ class _TitleDetailBody extends StatelessWidget {
                 data: data.metadata,
                 refreshAction: BlocSelector<TitleDetailCubit, TitleDetailState, bool>(
                   selector: (state) => state.status == TitleDetailStatus.loading,
-                  builder: (context, loading) => SaIconButton(
+                  builder: (context, loading) => SaIconButton.standard(
                     tooltip: t.common.refresh,
                     onPressed: loading ? null : () => _retry(context),
-                    icon: const SaIcon(
-                      icon: SaIconSource.huge(HugeIconsStrokeRounded.refresh04, strokeWidth: 2),
-                    ),
+                    icon: const SaIconSource.huge(HugeIconsStrokeRounded.refresh04),
                   ),
                 ),
                 sideActions: Column(
                   children: [
                     TitleDetailReadingSection(title: title),
-                    SaTextButton(
+                    SaButton.text(
                       onPressed: () => _bookmark(context),
-                      child: SaText(t.titleDetail.bookmarkDialog.title),
+                      label: SaText(t.titleDetail.bookmarkDialog.title),
                     ),
                   ],
                 ),

@@ -98,20 +98,18 @@ class _LibraryBookmarkManagerState extends State<LibraryBookmarkManager> {
             if (ready &&
                 mutation is BookmarkMutation$Failure &&
                 identical(mutation.session, _defaultSession))
-              Expanded(
-                child: Semantics(
-                  liveRegion: true,
-                  child: SaText(
-                    t.library.errors.saveBookmark,
-                    style: AppTextStyle.body.copyWith(color: context.colors.error),
-                  ),
+              Semantics(
+                liveRegion: true,
+                child: SaText(
+                  t.library.errors.saveBookmark,
+                  style: AppTextStyle.bodyMedium.copyWith(color: context.colors.error),
                 ),
               ),
             if (state.observation is BookmarkObservation$Failure && hasList)
-              SaTextButton(onPressed: _owner.observe, child: SaText(t.common.retry)),
-            SaTextButton(
+              SaButton.text(onPressed: _owner.observe, label: SaText(t.common.retry)),
+            SaButton.text(
               onPressed: busy ? null : _edit,
-              child: SaText(t.common.add),
+              label: SaText(t.common.add),
             ),
           ],
           contentIsScrollable: hasList,
@@ -123,14 +121,14 @@ class _LibraryBookmarkManagerState extends State<LibraryBookmarkManager> {
                   compact: true,
                 )
               : !ready && !hasList
-              ? const Center(child: CircularProgressIndicator())
+              ? const Center(child: SaLoadingIndicator())
               : values.isEmpty
               ? SaStateMessage.empty(title: t.common.none)
               : ReorderableListView.builder(
                   shrinkWrap: true,
                   primary: false,
                   buildDefaultDragHandles: false,
-                  padding: const EdgeInsets.all(AppSpacing.m),
+                  padding: const EdgeInsets.all(AppSpacing.s12),
                   autoScrollerVelocityScalar: 30,
                   itemCount: values.length,
                   onReorderItem: (from, to) => _move(values, from, to),
@@ -140,23 +138,23 @@ class _LibraryBookmarkManagerState extends State<LibraryBookmarkManager> {
                     final selected = state.directory?.selected == bookmark.id;
                     return Padding(
                       key: ValueKey(bookmark.id),
-                      padding: const EdgeInsets.only(bottom: AppSpacing.s),
+                      padding: const EdgeInsets.only(bottom: AppSpacing.s8),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Row(
-                            spacing: AppSpacing.s,
+                            spacing: AppSpacing.s8,
                             children: [
                               SaIcon(icon: bookmark.icon, color: Color(bookmark.argb)),
-                              Expanded(child: SaText(name, style: AppTextStyle.titleM)),
+                              Expanded(child: SaText(name, style: AppTextStyle.titleSmall)),
                               Tooltip(
                                 message: t.library.manager.reorder,
                                 child: ReorderableDragStartListener(
                                   enabled: !busy,
                                   index: index,
                                   child: Padding(
-                                    padding: const EdgeInsets.all(AppSpacing.m)
-                                        .copyWith(right: AppSpacing.s),
+                                    padding: const EdgeInsets.all(AppSpacing.s12)
+                                        .copyWith(right: AppSpacing.s8),
                                     child: const SaIcon(
                                       icon: SaIconSource.huge(
                                         HugeIconsStrokeRounded.dragDropHorizontal,
@@ -170,7 +168,7 @@ class _LibraryBookmarkManagerState extends State<LibraryBookmarkManager> {
                           Wrap(
                             alignment: WrapAlignment.end,
                             children: [
-                              SaIconButton(
+                              SaIconButton.standard(
                                 tooltip: t.library.manager.tooltips.openByDefault(name: name),
                                 isSelected: selected,
                                 onPressed: busy
@@ -179,40 +177,33 @@ class _LibraryBookmarkManagerState extends State<LibraryBookmarkManager> {
                                         _owner.selectDefault(_defaultSession, bookmark.id),
                                       ),
                                 icon: selected
-                                    ? const SaIcon(icon: SaIconSource.material(Icons.star))
-                                    : const SaIcon(icon: SaIconSource.material(Icons.star_border)),
+                                    ? const SaIconSource.huge(HugeIconsStrokeRounded.starCircle)
+                                    : const SaIconSource.huge(HugeIconsStrokeRounded.star),
                               ),
-                              SaIconButton(
+                              SaIconButton.standard(
                                 tooltip: t.common.moveUp,
                                 onPressed: busy || index == 0
                                     ? null
                                     : () => _move(values, index, index - 1),
-                                icon: const SaIcon(
-                                  icon: SaIconSource.huge(HugeIconsStrokeRounded.arrowUp01),
-                                ),
+                                icon: AppIcons.collapse,
                               ),
-                              SaIconButton(
+                              SaIconButton.standard(
                                 tooltip: t.common.moveDown,
                                 onPressed: busy || index == values.length - 1
                                     ? null
                                     : () => _move(values, index, index + 1),
-                                icon: const SaIcon(
-                                  icon: SaIconSource.huge(HugeIconsStrokeRounded.arrowDown01),
-                                ),
+                                icon: AppIcons.expand,
                               ),
-                              SaIconButton(
+                              SaIconButton.standard(
                                 tooltip: t.common.edit,
                                 onPressed: busy ? null : () => _edit(bookmark),
-                                icon: const SaIcon(
-                                  icon: SaIconSource.huge(HugeIconsStrokeRounded.edit03),
-                                ),
+                                icon: AppIcons.edit,
                               ),
                               if (bookmark.builtinKey == null)
-                                SaIconButton(
+                                SaIconButton.standard(
+                                  tone: SaButtonTone.destructive,
                                   tooltip: t.common.delete,
-                                  icon: const SaIcon(
-                                    icon: SaIconSource.huge(HugeIconsStrokeRounded.trash),
-                                  ),
+                                  icon: AppIcons.delete,
                                   onPressed: busy
                                       ? null
                                       : () {
@@ -295,10 +286,10 @@ class _DeleteBookmarkState extends State<_DeleteBookmark> {
         title: t.library.manager.deleteTitle,
         closeLabel: t.common.close,
         content: Column(
-          spacing: AppSpacing.m,
+          spacing: AppSpacing.s12,
           children: [
-            SaText(widget.bookmark.i18n(t), style: AppTextStyle.titleM),
-            SaText(t.library.manager.deleteDescription, style: AppTextStyle.body),
+            SaText(widget.bookmark.i18n(t), style: AppTextStyle.titleSmall),
+            SaText(t.library.manager.deleteDescription, style: AppTextStyle.bodyMedium),
             SaDropdown<String>(
               value: _destination,
               labelText: t.library.manager.destination,
@@ -316,11 +307,15 @@ class _DeleteBookmarkState extends State<_DeleteBookmark> {
           ],
         ),
         actions: [
-          SaTextButton(
+          SaButton.text(
             onPressed: saving ? null : () => context.router.pop(),
-            child: SaText(t.common.cancel),
+            label: SaText(t.common.cancel),
           ),
-          SaTextButton(onPressed: saving ? null : _delete, child: SaText(t.common.delete)),
+          SaButton.text(
+            tone: SaButtonTone.destructive,
+            onPressed: saving ? null : _delete,
+            label: SaText(t.common.delete),
+          ),
         ],
       );
     },

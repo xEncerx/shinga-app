@@ -23,20 +23,22 @@ final class PluginPermissionsDialog extends StatelessWidget {
         width: 480,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: AppSpacing.s,
+          spacing: AppSpacing.s8,
           children: [
             SaText(
               hosts.isEmpty
                   ? t.plugins.settings.permissions.empty
                   : t.plugins.settings.permissions.description,
-              style: AppTextStyle.bodyL,
+              style: AppTextStyle.bodyMedium,
             ),
             for (final host in hosts)
-              SelectionArea(child: SaText('- $host', style: AppTextStyle.bodyL)),
+              SelectionArea(child: SaText('- $host', style: AppTextStyle.bodyMedium)),
           ],
         ),
       ),
-      actions: [SaTextButton(onPressed: () => context.router.pop(), child: SaText(t.common.close))],
+      actions: [
+        SaButton.text(onPressed: () => context.router.pop(), label: SaText(t.common.close)),
+      ],
     );
   }
 }

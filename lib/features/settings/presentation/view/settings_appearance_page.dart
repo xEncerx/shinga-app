@@ -23,7 +23,7 @@ class SettingsAppearancePage extends StatelessWidget {
         child: SettingsContent(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: AppSpacing.l,
+            spacing: AppSpacing.s16,
             children: [
               AppearanceThemePicker(),
               AppearanceTitleButtonStylePicker(),

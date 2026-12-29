@@ -54,7 +54,7 @@ class _HomeBody extends StatelessWidget {
               top: false,
               child: Center(
                 child: switch (state.status) {
-                  HomeFeedStatus.loading => const CircularProgressIndicator(),
+                  HomeFeedStatus.loading => const SaLoadingIndicator(),
                   HomeFeedStatus.noSources => SaStateMessage.info(
                     title: t.home.noSources.title,
                     description: t.home.noSources.description,
@@ -98,13 +98,13 @@ class _HomeBody extends StatelessWidget {
                             slivers: [
                               SliverToBoxAdapter(
                                 child: Padding(
-                                  padding: const EdgeInsets.all(AppSpacing.m),
+                                  padding: const EdgeInsets.all(AppSpacing.s12),
                                   child: HomeTitleCarousel(items: state.carousel),
                                 ),
                               ),
                               if (wide)
                                 SliverPadding(
-                                  padding: const EdgeInsets.all(AppSpacing.m),
+                                  padding: const EdgeInsets.all(AppSpacing.s12),
                                   sliver: SliverList.builder(
                                     itemCount:
                                         kinds
@@ -117,9 +117,12 @@ class _HomeBody extends StatelessWidget {
                                         for (final kind in kinds)
                                           Expanded(
                                             child: Padding(
-                                              padding: const EdgeInsets.all(AppSpacing.xs),
+                                              padding: const EdgeInsets.all(AppSpacing.s4),
                                               child: row == 0
-                                                  ? SaText(kind.i18n, style: AppTextStyle.title)
+                                                  ? SaText(
+                                                      kind.i18n,
+                                                      style: AppTextStyle.titleMedium,
+                                                    )
                                                   : row - 1 < state.groups[kind]!.length
                                                   ? CatalogTitleButton(
                                                       item: state.groups[kind]![row - 1],
@@ -145,12 +148,12 @@ class _HomeBody extends StatelessWidget {
                                   itemBuilder: (context, index) {
                                     final kind = kinds[index];
                                     return Padding(
-                                      padding: const EdgeInsets.all(AppSpacing.m),
+                                      padding: const EdgeInsets.all(AppSpacing.s12),
                                       child: Column(
                                         crossAxisAlignment: CrossAxisAlignment.start,
-                                        spacing: AppSpacing.s,
+                                        spacing: AppSpacing.s8,
                                         children: [
-                                          SaText(kind.i18n, style: AppTextStyle.title),
+                                          SaText(kind.i18n, style: AppTextStyle.titleMedium),
                                           CatalogTitleCarousel(
                                             items: state.groups[kind]!,
                                             onActivate: (item) => context.router.push(

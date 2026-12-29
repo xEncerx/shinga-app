@@ -37,11 +37,11 @@ class TitleDetailLocalizableName extends StatelessWidget {
         ),
         child: SaText.icon(
           name,
-          icon: const SaIconSource.huge(HugeIconsStrokeRounded.informationCircle),
+          icon: AppIcons.info,
           textAlign: TextAlign.right,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: AppTextStyle.titleL,
+          style: AppTextStyle.titleLarge,
         ),
       ),
     );
@@ -53,27 +53,27 @@ class TitleDetailLocalizableName extends StatelessWidget {
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.l),
+        padding: const EdgeInsets.all(AppSpacing.s16),
         child: SingleChildScrollView(
           child: Column(
-            spacing: AppSpacing.xs,
+            spacing: AppSpacing.s4,
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (russianName != null) ...[
-                SaText('${t.titleDetail.nameRu}:', style: AppTextStyle.title),
-                SelectionArea(child: SaText(russianName!, style: AppTextStyle.bodyL)),
+                SaText('${t.titleDetail.nameRu}:', style: AppTextStyle.titleMedium),
+                SelectionArea(child: SaText(russianName!, style: AppTextStyle.bodyMedium)),
               ],
               if (englishName != null) ...[
                 if (russianName != null) const SaDivider(),
-                SaText('${t.titleDetail.nameEn}:', style: AppTextStyle.title),
-                SelectionArea(child: SaText(englishName!, style: AppTextStyle.bodyL)),
+                SaText('${t.titleDetail.nameEn}:', style: AppTextStyle.titleMedium),
+                SelectionArea(child: SaText(englishName!, style: AppTextStyle.bodyMedium)),
               ],
               if (altNames.isNotEmpty) ...[
                 if (russianName != null || englishName != null) const SaDivider(),
-                SaText('${t.titleDetail.altNames}:', style: AppTextStyle.title),
+                SaText('${t.titleDetail.altNames}:', style: AppTextStyle.titleMedium),
                 SelectionArea(
-                  child: SaText(altNames.take(15).join('\n'), style: AppTextStyle.bodyL),
+                  child: SaText(altNames.take(15).join('\n'), style: AppTextStyle.bodyMedium),
                 ),
               ],
             ],

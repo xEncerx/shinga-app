@@ -125,13 +125,13 @@ class _SaSearchableMultiSelectDialogState<T> extends State<SaSearchableMultiSele
   Widget build(BuildContext context) {
     return SaAppDialog(
       title: Row(
-        spacing: AppSpacing.s,
+        spacing: AppSpacing.s8,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Flexible(child: SaText(widget.title, style: AppTextStyle.title)),
-          SaIconButton(
+          Flexible(child: SaText(widget.title, style: AppTextStyle.titleMedium)),
+          SaIconButton.standard(
             tooltip: widget.closeLabel,
-            icon: const SaIcon(icon: SaIconSource.material(Icons.close)),
+            icon: AppIcons.close,
             onPressed: () => Navigator.of(context).pop(),
           ),
         ],
@@ -140,7 +140,7 @@ class _SaSearchableMultiSelectDialogState<T> extends State<SaSearchableMultiSele
         width: double.maxFinite,
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          spacing: AppSpacing.m,
+          spacing: AppSpacing.s12,
           children: [
             ?widget.header,
             SaTextField(
@@ -153,7 +153,7 @@ class _SaSearchableMultiSelectDialogState<T> extends State<SaSearchableMultiSele
               child: ListView.separated(
                 shrinkWrap: true,
                 itemCount: _filteredItems.length,
-                separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.xs),
+                separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.s4),
                 itemBuilder: (context, index) {
                   final item = _filteredItems[index];
                   final id = widget.itemIdBuilder(item);
@@ -163,7 +163,7 @@ class _SaSearchableMultiSelectDialogState<T> extends State<SaSearchableMultiSele
                     value: isSelected,
                     title: SaText(
                       widget.itemLabelBuilder(item),
-                      style: AppTextStyle.body,
+                      style: AppTextStyle.bodyMedium,
                     ),
                     onChanged: (selected) {
                       setState(() {
@@ -182,14 +182,13 @@ class _SaSearchableMultiSelectDialogState<T> extends State<SaSearchableMultiSele
         ),
       ),
       actions: [
-        SaTextButton(
+        SaButton.text(
           onPressed: _onReset,
-          child: SaText(widget.resetText),
+          label: SaText(widget.resetText),
         ),
-        SaPrimaryButton(
-          width: 120,
+        SaButton.filled(
           onPressed: _onApply,
-          child: SaText(widget.applyText),
+          label: SaText(widget.applyText),
         ),
       ],
     );

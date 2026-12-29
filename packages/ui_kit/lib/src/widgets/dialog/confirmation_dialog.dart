@@ -90,14 +90,14 @@ class SaConfirmationDialog extends StatelessWidget {
       contentTextStyle: descriptionTextStyle,
       actions: [
         cancelButton ??
-            SaTextButton(
+            SaButton.text(
               onPressed: () => _onCancel(context),
-              child: SaText(cancelText),
+              label: SaText(cancelText),
             ),
         confirmButton ??
-            SaPrimaryButton(
+            SaButton.filled(
               onPressed: () => _onConfirm(context),
-              child: SaText(confirmText),
+              label: SaText(confirmText),
             ),
       ],
       backgroundColor: backgroundColor,

@@ -13,7 +13,7 @@ class LoggerPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final loggerColors = context.loggerColors;
-    final colorScheme = Theme.of(context).colorScheme;
+    final colorScheme = context.colors;
 
     return TalkerScreen(
       talker: context.deps.logger,

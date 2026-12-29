@@ -103,10 +103,10 @@ class _SaSearchableIntentDialogState<T> extends State<SaSearchableIntentDialog<T
     return SaAppDialog(
       title: Row(
         children: [
-          Expanded(child: SaText(widget.title, style: AppTextStyle.title)),
-          SaIconButton(
+          Expanded(child: SaText(widget.title, style: AppTextStyle.titleMedium)),
+          SaIconButton.standard(
             tooltip: widget.closeLabel,
-            icon: const SaIcon(icon: SaIconSource.material(Icons.close)),
+            icon: AppIcons.close,
             onPressed: () => Navigator.of(context).pop(),
           ),
         ],
@@ -115,7 +115,7 @@ class _SaSearchableIntentDialogState<T> extends State<SaSearchableIntentDialog<T
         width: double.maxFinite,
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          spacing: AppSpacing.s,
+          spacing: AppSpacing.s8,
           children: [
             ?widget.header,
             SaTextField(
@@ -152,16 +152,16 @@ class _SaSearchableIntentDialogState<T> extends State<SaSearchableIntentDialog<T
         ),
       ),
       actions: [
-        SaTextButton(
+        SaButton.text(
           onPressed: () => setState(() {
             _draft.clear();
             _search.clear();
           }),
-          child: SaText(widget.resetText),
+          label: SaText(widget.resetText),
         ),
-        SaPrimaryButton(
+        SaButton.filled(
           onPressed: () => Navigator.of(context).pop(Map<Object, SaSelectionIntent>.of(_draft)),
-          child: SaText(widget.applyText),
+          label: SaText(widget.applyText),
         ),
       ],
     );

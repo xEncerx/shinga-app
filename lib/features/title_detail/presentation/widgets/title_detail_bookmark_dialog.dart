@@ -79,10 +79,10 @@ class _TitleDetailBookmarkDialogState extends State<TitleDetailBookmarkDialog> {
               children: [
                 if (failed)
                   Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.s),
+                    padding: const EdgeInsets.only(bottom: AppSpacing.s8),
                     child: SaText(
                       mutation.failure.toMessage(t).description,
-                      style: AppTextStyle.body.copyWith(color: context.colors.error),
+                      style: AppTextStyle.bodyMedium.copyWith(color: context.colors.error),
                     ),
                   ),
                 if (saving || state.bookmarksLoading) const SaProgressIndicator(),
@@ -96,14 +96,13 @@ class _TitleDetailBookmarkDialogState extends State<TitleDetailBookmarkDialog> {
                   for (final bookmark in state.bookmarks)
                     SaListTile(
                       enabled: !saving && !_confirming,
-                      tileColor: Colors.transparent,
                       leading: SaIcon(
                         icon: bookmark.icon,
                         color: Color(bookmark.argb),
                       ),
                       title: SaText(bookmark.i18n(t)),
                       trailing: state.data?.entry?.userState.bookmarkId == bookmark.id
-                          ? const SaIcon(icon: SaIconSource.material(Icons.check_rounded))
+                          ? const SaIcon(icon: AppIcons.check)
                           : null,
                       onTap: () => unawaited(
                         context.read<TitleDetailCubit>().submitBookmark(
@@ -119,14 +118,13 @@ class _TitleDetailBookmarkDialogState extends State<TitleDetailBookmarkDialog> {
                   const Divider(),
                   SaListTile(
                     enabled: !saving && !_confirming,
-                    tileColor: Colors.transparent,
                     leading: SaIcon(
-                      icon: const SaIconSource.huge(HugeIconsStrokeRounded.trash),
+                      icon: AppIcons.delete,
                       color: context.colors.error,
                     ),
                     title: SaText(
                       t.titleDetail.bookmarkDialog.remove,
-                      style: AppTextStyle.body.copyWith(color: context.colors.error),
+                      style: AppTextStyle.bodyMedium.copyWith(color: context.colors.error),
                     ),
                     onTap: () => _confirmRemoval(selection),
                   ),
@@ -135,9 +133,9 @@ class _TitleDetailBookmarkDialogState extends State<TitleDetailBookmarkDialog> {
             ),
           ),
           actions: [
-            SaTextButton(
+            SaButton.text(
               onPressed: saving || _confirming ? null : _cancel,
-              child: SaText(t.common.cancel),
+              label: SaText(t.common.cancel),
             ),
           ],
         ),
@@ -207,23 +205,24 @@ class _RemoveTitleDialogState extends State<_RemoveTitleDialog> {
               ),
               if (failed)
                 Padding(
-                  padding: const EdgeInsets.only(top: AppSpacing.s),
+                  padding: const EdgeInsets.only(top: AppSpacing.s8),
                   child: SaText(
                     mutation.failure.toMessage(t).description,
-                    style: AppTextStyle.body.copyWith(color: context.colors.error),
+                    style: AppTextStyle.bodyMedium.copyWith(color: context.colors.error),
                   ),
                 ),
               if (saving) const SaProgressIndicator(),
             ],
           ),
           actions: [
-            SaTextButton(
+            SaButton.text(
               onPressed: saving ? null : () => context.router.pop(),
-              child: SaText(t.common.cancel),
+              label: SaText(t.common.cancel),
             ),
-            SaTextButton(
+            SaButton.text(
+              tone: SaButtonTone.destructive,
               onPressed: saving || state.deletion?.key != _shown.key ? null : _remove,
-              child: SaText(t.common.delete),
+              label: SaText(t.common.delete),
             ),
           ],
         ),

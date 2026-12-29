@@ -33,22 +33,22 @@ final class PluginSignatureDialog extends StatelessWidget {
         width: 560,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: AppSpacing.m,
+          spacing: AppSpacing.s12,
           children: [
-            SaText(plugin.signer.i18n, style: AppTextStyle.titleM),
-            SaText(description, style: AppTextStyle.bodyL),
+            SaText(plugin.signer.i18n, style: AppTextStyle.titleSmall),
+            SaText(description, style: AppTextStyle.bodyMedium),
             const SaDivider(),
             if (plugin.signerKey case final key?) ...[
-              SaText(s.signature.publicKey, style: AppTextStyle.titleS),
-              SelectionArea(child: SaText(key, style: AppTextStyle.body)),
+              SaText(s.signature.publicKey, style: AppTextStyle.labelMedium),
+              SelectionArea(child: SaText(key, style: AppTextStyle.bodyMedium)),
             ],
-            SaText(s.signature.digest, style: AppTextStyle.titleS),
-            SelectionArea(child: SaText(plugin.digest, style: AppTextStyle.body)),
+            SaText(s.signature.digest, style: AppTextStyle.labelMedium),
+            SelectionArea(child: SaText(plugin.digest, style: AppTextStyle.bodyMedium)),
           ],
         ),
       ),
       actions: [
-        SaTextButton(onPressed: () => Navigator.of(context).pop(), child: SaText(t.common.close)),
+        SaButton.text(onPressed: () => Navigator.of(context).pop(), label: SaText(t.common.close)),
       ],
     );
   }

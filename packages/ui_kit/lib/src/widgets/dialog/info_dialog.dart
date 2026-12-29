@@ -66,9 +66,9 @@ class SaInfoDialog extends StatelessWidget {
       scrollable: true,
       actions: closeText != null
           ? [
-              SaPrimaryButton(
+              SaButton.filled(
                 onPressed: () => Navigator.of(context).pop(),
-                child: SaText(closeText!),
+                label: SaText(closeText!),
               ),
             ]
           : null,

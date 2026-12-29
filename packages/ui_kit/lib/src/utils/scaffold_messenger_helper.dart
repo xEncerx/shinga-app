@@ -21,7 +21,7 @@ class ScaffoldMessengerHelper {
       prefixWidget: icon != null
           ? SaIcon(
               icon: icon,
-              color: iconColor ?? context.colors.primary,
+              color: iconColor ?? context.colors.inversePrimary,
             )
           : null,
     );
@@ -40,11 +40,7 @@ class ScaffoldMessengerHelper {
   }) {
     final snackBar = createSnackBar(
       title: title,
-      prefixWidget: const SizedBox(
-        width: 24,
-        height: 24,
-        child: CircularProgressIndicator(strokeWidth: 2),
-      ),
+      prefixWidget: SaLoadingIndicator(size: 24, color: context.colors.inversePrimary),
     );
 
     if (context.mounted) {
@@ -71,7 +67,7 @@ class ScaffoldMessengerHelper {
       onAction: onAction,
       prefixWidget: SaIcon(
         icon: icon ?? const SaIconSource.huge(HugeIconsStrokeRounded.alertCircle),
-        color: iconColor ?? context.colors.error,
+        color: iconColor ?? context.colors.inversePrimary,
       ),
     );
 
@@ -97,7 +93,7 @@ class ScaffoldMessengerHelper {
           ? SnackBarAction(label: actionLabel, onPressed: onAction)
           : null,
       content: Row(
-        spacing: AppSpacing.l,
+        spacing: AppSpacing.s16,
         children: [
           if (prefixWidget != null) ...[
             prefixWidget,
@@ -108,16 +104,12 @@ class ScaffoldMessengerHelper {
               children: [
                 SaText(
                   title,
-                  style: AppTextStyle.bodyBold.copyWith(color: Colors.black),
-                  overflow: TextOverflow.ellipsis,
-                  maxLines: 1,
+                  style: AppTextStyle.bodyMedium.emphasized,
                 ),
                 if (subtitle != null)
                   SaText(
                     subtitle,
-                    style: AppTextStyle.body.copyWith(color: Colors.black),
-                    overflow: TextOverflow.ellipsis,
-                    maxLines: 2,
+                    style: AppTextStyle.bodyMedium,
                   ),
               ],
             ),

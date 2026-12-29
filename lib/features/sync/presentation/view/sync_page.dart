@@ -27,9 +27,9 @@ class SyncPage extends StatelessWidget {
           title: SaText(context.t.sync.title),
           actions: [
             if (active && state.enabled && !state.blocked)
-              IconButton(
+              SaIconButton.standard(
                 tooltip: context.t.common.refresh,
-                icon: const Icon(Icons.refresh),
+                icon: const SaIconSource.huge(HugeIconsStrokeRounded.refresh04),
                 onPressed: state.busy ? null : context.read<SyncCubit>().retry,
               ),
             if (active && !state.blocked) _Actions(state),
@@ -38,10 +38,10 @@ class SyncPage extends StatelessWidget {
         body: SyncBody(
           width: 920,
           child: Column(
-            spacing: AppSpacing.m,
+            spacing: AppSpacing.s12,
             children: [
               if (state.problem != null) SyncAlert(state),
-              if (state.busy) const LoadingIndicator(),
+              if (state.busy) const SaLoadingIndicator(),
               if (active)
                 _Dashboard(state)
               else ...[
@@ -83,14 +83,18 @@ class _StartState extends State<_Start> {
     if (state.joining) return const PendingJoin();
     return SyncColumns(
       first: Column(
-        spacing: AppSpacing.m,
+        spacing: AppSpacing.s12,
         children: [
-          Icon(Icons.devices_rounded, size: 72, color: context.colors.primary),
+          SaIcon(
+            icon: const SaIconSource.huge(HugeIconsStrokeRounded.computerPhoneSync),
+            size: 72,
+            color: context.colors.primary,
+          ),
           SaListTile(
-            leading: Icon(deviceIcon(localDevice)),
+            leading: SaIcon(icon: deviceIcon(localDevice)),
             title: SaText(_name!),
             subtitle: SaText('${syncT.device.local} · ${deviceLabel(context.t, localDevice)}'),
-            trailing: const Icon(Icons.edit_outlined),
+            trailing: const SaIcon(icon: AppIcons.edit),
             onTap: () async {
               final name = await editName(context, _name!);
               if (name != null && mounted) setState(() => _name = name);
@@ -99,17 +103,17 @@ class _StartState extends State<_Start> {
         ],
       ),
       second: Column(
-        spacing: AppSpacing.m,
+        spacing: AppSpacing.s12,
         children: [
           SyncAction(
             syncT.create,
-            Icons.group_add_outlined,
+            const SaIconSource.huge(HugeIconsStrokeRounded.addTeam),
             state.busy ? null : () => sync.create(_name!),
           ),
-          FilledButton.tonalIcon(
-            style: FilledButton.styleFrom(sizeVariant: ButtonSizeVariant.medium),
+          SaButton.tonal(
+            size: SaButtonSize.medium,
             onPressed: state.busy ? null : () => context.router.push(SyncJoinRoute(name: _name!)),
-            icon: const Icon(Icons.qr_code_scanner),
+            icon: const SaIconSource.huge(HugeIconsStrokeRounded.qrCodeScan),
             label: SaText(syncT.join),
           ),
         ],
@@ -129,13 +133,16 @@ class PendingJoin extends StatelessWidget {
     final sync = context.watch<SyncCubit>();
     final state = sync.state;
     return Column(
-      spacing: AppSpacing.s,
+      spacing: AppSpacing.s8,
       children: [
-        const LoadingIndicator(),
+        const SaLoadingIndicator(),
         SaText(pairT.waiting),
-        OutlinedButton(onPressed: state.busy ? null : sync.cancel, child: SaText(t.common.cancel)),
+        SaButton.outlined(
+          onPressed: state.busy ? null : sync.cancel,
+          label: SaText(t.common.cancel),
+        ),
         if (state.problem != null)
-          TextButton(
+          SaButton.text(
             onPressed: state.busy
                 ? null
                 : () async {
@@ -149,7 +156,7 @@ class PendingJoin extends StatelessWidget {
                       await sync.cancel(abandon: true);
                     }
                   },
-            child: SaText(pairT.abandon),
+            label: SaText(pairT.abandon),
           ),
       ],
     );
@@ -191,7 +198,7 @@ class _Actions extends StatelessWidget {
               title: syncT.leave,
               description: syncT.leaveBody,
               accept: syncT.leave,
-              icon: Icons.logout,
+              icon: const SaIconSource.huge(HugeIconsStrokeRounded.logout01),
               destructive: true,
             )) {
               await sync.leave();
@@ -216,14 +223,14 @@ class _Dashboard extends StatelessWidget {
       if (expanded) {
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: AppSpacing.l,
+          spacing: AppSpacing.s16,
           children: [
             Expanded(flex: 4, child: status),
             Expanded(flex: 6, child: links),
           ],
         );
       }
-      return Column(spacing: AppSpacing.m, children: [status, links]);
+      return Column(spacing: AppSpacing.s12, children: [status, links]);
     },
   );
 }
@@ -236,63 +243,63 @@ class _Status extends StatelessWidget {
     final t = context.t;
     final syncT = t.sync;
     final sync = context.read<SyncCubit>();
-    return Card.filled(
+    return SaCard(
       color: context.colors.primaryContainer,
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.l),
-        child: Column(
-          spacing: AppSpacing.m,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                if (state.status == SyncStatus.exchanging)
-                  const LoadingIndicator()
-                else
-                  Icon(
-                    state.enabled ? Icons.sync : Icons.sync_disabled,
-                    size: 38,
-                    color: context.colors.onPrimaryContainer,
-                  ),
-                Semantics(
-                  label: syncT.switchLabel,
-                  child: Switch(
-                    value: state.enabled,
-                    onChanged: state.busy || state.blocked
-                        ? null
-                        : (value) async {
-                            if (await confirmSync(
-                              context,
-                              title: value ? syncT.shareLibrary : syncT.pause,
-                              description: value ? syncT.shareBody : syncT.pauseBody,
-                              accept: t.common.ok,
-                            )) {
-                              await sync.enable(value);
-                            }
-                          },
-                  ),
+
+      child: Column(
+        spacing: AppSpacing.s12,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (state.status == SyncStatus.exchanging)
+                const SaLoadingIndicator()
+              else
+                SaIcon(
+                  icon: state.enabled
+                      ? const SaIconSource.huge(HugeIconsStrokeRounded.arrowReloadHorizontal)
+                      : const SaIconSource.huge(HugeIconsStrokeRounded.refreshCwOff),
+                  size: 38,
+                  color: context.colors.onPrimaryContainer,
                 ),
-              ],
-            ),
+              Semantics(
+                label: syncT.switchLabel,
+                child: Switch(
+                  value: state.enabled,
+                  onChanged: state.busy || state.blocked
+                      ? null
+                      : (value) async {
+                          if (await confirmSync(
+                            context,
+                            title: value ? syncT.shareLibrary : syncT.pause,
+                            description: value ? syncT.shareBody : syncT.pauseBody,
+                            accept: t.common.ok,
+                          )) {
+                            await sync.enable(value);
+                          }
+                        },
+                ),
+              ),
+            ],
+          ),
+          SaText(
+            state.status.i18n(t),
+            style: AppTextStyle.titleLarge.copyWith(color: context.colors.onPrimaryContainer),
+          ),
+          if (state.lastPass case final time?)
             SaText(
-              state.status.i18n(t),
-              style: AppTextStyle.h6.copyWith(color: context.colors.onPrimaryContainer),
+              syncT.status.last(time: contactTime(context, time)),
+              style: AppTextStyle.bodyMedium.copyWith(color: context.colors.onPrimaryContainer),
             ),
-            if (state.lastPass case final time?)
-              SaText(
-                syncT.status.last(time: contactTime(context, time)),
-                style: AppTextStyle.bodyL.copyWith(color: context.colors.onPrimaryContainer),
-              ),
-            if (state.devices.length == 1 && !state.blocked)
-              SyncAction(
-                syncT.invite,
-                Icons.add,
-                state.busy ? null : () => context.router.push(const SyncInviteRoute()),
-              ),
-          ],
-        ),
+          if (state.devices.length == 1 && !state.blocked)
+            SyncAction(
+              syncT.invite,
+              AppIcons.add,
+              state.busy ? null : () => context.router.push(const SyncInviteRoute()),
+            ),
+        ],
       ),
     );
   }
@@ -307,30 +314,32 @@ class _Links extends StatelessWidget {
     final t = context.t;
     final syncT = t.sync;
     return Column(
-      spacing: AppSpacing.s,
+      spacing: AppSpacing.s8,
       children: [
         if (state.failedPeers.firstOrNull case final device?)
           SaListTile(
             title: SaText(device.name),
             subtitle: SaText(device.problem!.i18n(t)),
-            leading: Icon(Icons.warning_amber, color: context.colors.error),
-            trailing: IconButton(
+            leading: SaIcon(icon: AppIcons.warning, color: context.colors.error),
+            trailing: SaIconButton.standard(
               tooltip: t.common.retry,
               onPressed: state.busy ? null : context.read<SyncCubit>().retry,
-              icon: const Icon(Icons.refresh),
+              icon: const SaIconSource.huge(HugeIconsStrokeRounded.refresh04),
             ),
             onTap: () => context.router.push(const SyncDevicesRoute()),
           ),
         if (state.issueCount > 0)
           SaListTile(
-            leading: Icon(Icons.warning_amber, color: context.colors.error),
+            leading: SaIcon(icon: AppIcons.warning, color: context.colors.error),
             title: SaText(syncT.issues),
             trailing: Badge.count(count: state.issueCount),
             onTap: () => context.router.push(const SyncIssuesRoute()),
           ),
         if (state.member != null)
           SaListTile(
-            leading: const Icon(Icons.devices),
+            leading: const SaIcon(
+              icon: SaIconSource.huge(HugeIconsStrokeRounded.computerPhoneSync),
+            ),
             title: SaText(syncT.devices),
             trailing: SaText('${state.devices.length}  ›'),
             onTap: () => context.router.push(const SyncDevicesRoute()),
@@ -349,9 +358,11 @@ class _Links extends StatelessWidget {
           ),
         if (state.member != null || state.conflicts > 0)
           SaListTile(
-            leading: const ReviewBadge(child: Icon(Icons.call_split)),
+            leading: const ReviewBadge(
+              child: SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.gitBranch)),
+            ),
             title: SaText(syncT.conflicts),
-            trailing: const Icon(Icons.chevron_right),
+            trailing: const SaIcon(icon: AppIcons.forward),
             onTap: () => context.router.root.push(ConflictReviewRoute()),
             subtitle: expanded
                 ? Column(
@@ -373,9 +384,9 @@ class _Preview extends StatelessWidget {
   final String detail;
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: AppSpacing.s),
+    padding: const EdgeInsets.only(top: AppSpacing.s8),
     child: Row(
-      spacing: AppSpacing.s,
+      spacing: AppSpacing.s8,
       children: [
         Expanded(child: SaText(name, maxLines: 1, overflow: TextOverflow.ellipsis)),
         Flexible(child: SaText(detail)),

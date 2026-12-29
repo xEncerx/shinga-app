@@ -204,7 +204,7 @@ void main() {
     expect(fab.right, lessThanOrEqualTo(476 - 16 + 0.01));
   });
 
-  testWidgets('vertical island shares selection and decoration behavior', (
+  testWidgets('compact rail preserves width and decoration when selecting a tab', (
     tester,
   ) async {
     var selected = 1;
@@ -234,17 +234,17 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final library = tester.getRect(find.bySemanticsLabel('Library'));
-    final home = tester.getRect(find.bySemanticsLabel('Home'));
-    expect(library.width, greaterThan(home.width));
-    expect(library.height, home.height);
+    final rail = find.byType(SaNavigationRail);
+    final width = tester.getSize(rail).width;
+    final library = tester.getSize(find.bySemanticsLabel('Library'));
+    expect(library, tester.getSize(find.bySemanticsLabel('Home')));
     expect(find.byKey(badgeKey), findsOneWidget);
 
     await tester.tap(find.bySemanticsLabel('Settings'));
     await tester.pumpAndSettle();
-    expect(
-      tester.getRect(find.bySemanticsLabel('Settings')).width,
-      greaterThan(tester.getRect(find.bySemanticsLabel('Library')).width),
-    );
+    expect(selected, 3);
+    expect(tester.getSize(rail).width, width);
+    expect(tester.getSize(find.bySemanticsLabel('Settings')), library);
+    expect(find.byKey(badgeKey), findsOneWidget);
   });
 }

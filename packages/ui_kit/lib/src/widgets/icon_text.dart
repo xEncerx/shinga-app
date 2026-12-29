@@ -43,16 +43,17 @@ class SaIconText extends StatelessWidget {
 
   /// The spacing between the [icon] and [label].
   ///
-  /// Defaults to [AppSpacing.s] when not provided.
+  /// Defaults to [AppSpacing.s8] when not provided.
   final double? spacing;
 
   @override
   Widget build(BuildContext context) {
-    final effectiveSpacing = spacing ?? AppSpacing.s;
+    final effectiveSpacing = spacing ?? AppSpacing.s8;
 
     return iconAlignment == SaIconAlignment.top || iconAlignment == SaIconAlignment.bottom
         ? Column(
             mainAxisSize: MainAxisSize.min,
+            spacing: effectiveSpacing,
             children: iconAlignment == SaIconAlignment.top
                 ? [icon, Flexible(child: label)]
                 : [Flexible(child: label), icon],

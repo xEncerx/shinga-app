@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:hugeicons/hugeicons.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -41,7 +43,7 @@ class SaIcon extends StatelessWidget {
   const SaIcon({
     required this.icon,
     super.key,
-    this.size = 24.0,
+    this.size,
     this.color,
   });
 
@@ -56,18 +58,21 @@ class SaIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final iconColor = color ?? IconTheme.of(context).color ?? Colors.black;
+    final theme = IconTheme.of(context);
+    final iconColor = color ?? theme.color ?? Theme.of(context).colorScheme.onSurface;
+    final extent = size ?? theme.size ?? 24;
 
     return switch (icon) {
       _SaMaterialIcon(:final icon) => Icon(
         icon,
-        size: size,
+        size: extent,
         color: iconColor,
       ),
       _SaHugeIcon(:final icon, :final strokeWidth) => HugeIcon(
         icon: icon,
-        size: size,
-        strokeWidth: strokeWidth ?? 1.8,
+        size: extent,
+        // HugeIcons scales stroke widths with its 24-unit SVG viewport.
+        strokeWidth: strokeWidth ?? (extent > 0 ? math.max(1.8, 1.6 * 24 / extent) : 1.8),
         color: iconColor,
       ),
     };

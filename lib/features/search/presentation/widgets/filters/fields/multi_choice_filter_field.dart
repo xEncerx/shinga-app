@@ -126,9 +126,9 @@ class _MultiChoiceFilterFieldState extends State<MultiChoiceFilterField> {
     if (!field.allowExclusion && field.options.length <= _inlineOptionLimit) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: AppSpacing.s,
+        spacing: AppSpacing.s8,
         children: [
-          SaText(label, style: AppTextStyle.bodyBold),
+          SaText(label, style: AppTextStyle.bodyMedium.emphasized),
           if (field.positiveModes.length > 1)
             SearchMatchModeField(
               value: _mode,
@@ -149,14 +149,14 @@ class _MultiChoiceFilterFieldState extends State<MultiChoiceFilterField> {
     final included = _value?.included.length ?? 0;
     final excluded = _value?.excluded.length ?? 0;
     return SaListTile(
-      title: SaText(label, style: AppTextStyle.bodyBold),
+      title: SaText(label),
       subtitle: SaText(
         excluded == 0
             ? t.search.filters.selected(count: included)
             : t.search.filters.selectionSummary(included: included, excluded: excluded),
-        style: AppTextStyle.body,
+        style: AppTextStyle.bodyMedium,
       ),
-      trailing: const SaIcon(icon: SaIconSource.material(Icons.chevron_right)),
+      trailing: const SaIcon(icon: AppIcons.forward),
       onTap: _choose,
     );
   }

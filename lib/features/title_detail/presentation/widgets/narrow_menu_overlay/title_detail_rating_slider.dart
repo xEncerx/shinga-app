@@ -46,14 +46,14 @@ class _TitleDetailRatingSliderState extends State<TitleDetailRatingSlider> {
       height: 48,
       child: Material(
         color: context.colors.surface,
-        borderRadius: BorderRadius.circular(AppRadius.card),
+        borderRadius: BorderRadius.circular(AppRadius.r16),
         child: Padding(
-          padding: const EdgeInsets.only(right: AppSpacing.m, left: AppSpacing.l),
+          padding: const EdgeInsets.only(right: AppSpacing.s12, left: AppSpacing.s16),
           child: Row(
             children: [
               SizedBox(
                 width: 24,
-                child: SaText(rating?.toString() ?? '—', style: AppTextStyle.bodyBold),
+                child: SaText(rating?.toString() ?? '—', style: AppTextStyle.bodyMedium.emphasized),
               ),
               Expanded(
                 child: Semantics(

@@ -18,14 +18,14 @@ final class PluginSettingDescriptionDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SaAppDialog(
-    title: SaText(title, style: AppTextStyle.title),
+    title: SaText(title),
     constraints: const BoxConstraints(maxWidth: 640),
     scrollable: true,
     content: SizedBox(width: 560, child: SaMarkdown(text: description)),
     actions: [
-      SaTextButton(
+      SaButton.text(
         onPressed: () => _close(context),
-        child: SaText(Translations.of(context).common.close),
+        label: SaText(Translations.of(context).common.close),
       ),
     ],
   );

@@ -17,7 +17,7 @@ Future<T?> showSaAdaptiveSurface<T>({
     context: context,
     barrierDismissible: true,
     barrierLabel: barrierLabel,
-    transitionDuration: const Duration(milliseconds: 400),
+    transitionDuration: AppMotion.feedback(context),
     transitionBuilder: (_, _, _, child) => child,
     pageBuilder: (context, _, _) => builder(context),
   );
@@ -104,11 +104,7 @@ class _SaAdaptiveSurfaceState extends State<SaAdaptiveSurface> with SingleTicker
   void _restorePosition() {
     if (_closing) return;
 
-    _drag.animateBack(
-      0,
-      duration: const Duration(milliseconds: 180),
-      curve: Curves.easeOutCubic,
-    );
+    _drag.animateBack(0, duration: AppMotion.feedback(context), curve: AppMotion.curve);
   }
 
   Widget _buildHeader(BuildContext context, bool wide) {
@@ -137,33 +133,31 @@ class _SaAdaptiveSurfaceState extends State<SaAdaptiveSurface> with SingleTicker
         children: [
           if (!wide)
             Padding(
-              padding: const EdgeInsets.only(top: 10),
+              padding: const EdgeInsets.only(top: AppSpacing.s12),
               child: SizedBox(
                 width: 36,
                 height: 4,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.4),
-                    borderRadius: BorderRadius.circular(2),
+                    color: context.colors.outlineVariant,
+                    borderRadius: BorderRadius.circular(AppRadius.full),
                   ),
                 ),
               ),
             ),
           Padding(
-            padding: const EdgeInsets.all(AppSpacing.m),
+            padding: const EdgeInsets.all(AppSpacing.s12),
             child: Row(
               children: [
                 Expanded(
                   child: SaText(
                     widget.title,
-                    style: AppTextStyle.title,
+                    style: AppTextStyle.titleMedium,
                   ),
                 ),
-                SaIconButton(
+                SaIconButton.standard(
                   tooltip: widget.closeLabel,
-                  icon: const SaIcon(
-                    icon: SaIconSource.material(Icons.close),
-                  ),
+                  icon: AppIcons.close,
                   onPressed: () => Navigator.of(context).pop(),
                 ),
               ],
@@ -179,8 +173,10 @@ class _SaAdaptiveSurfaceState extends State<SaAdaptiveSurface> with SingleTicker
     final routeAnimation =
         ModalRoute.of(context)?.animation ?? const AlwaysStoppedAnimation<double>(1);
 
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    final duration = AppMotion.feedback(context);
     return AnimatedPadding(
-      duration: const Duration(milliseconds: 150),
+      duration: duration,
       padding: EdgeInsets.only(
         bottom: MediaQuery.viewInsetsOf(context).bottom,
       ),
@@ -192,8 +188,8 @@ class _SaAdaptiveSurfaceState extends State<SaAdaptiveSurface> with SingleTicker
             final wide = constraints.maxWidth >= AppBreakpoints.tablet;
 
             return AnimatedAlign(
-              duration: const Duration(milliseconds: 200),
-              curve: Curves.easeOutCubic,
+              duration: duration,
+              curve: AppMotion.curve,
               alignment: wide ? Alignment.centerRight : Alignment.bottomCenter,
               child: SizedBox(
                 width: wide
@@ -206,7 +202,9 @@ class _SaAdaptiveSurfaceState extends State<SaAdaptiveSurface> with SingleTicker
                     _drag,
                   ]),
                   builder: (context, child) {
-                    final progress = Curves.easeOutCubic.transform(routeAnimation.value);
+                    final progress = reduced
+                        ? 1.0
+                        : AppMotion.curve.transform(routeAnimation.value);
                     final offset = 1.0 - progress * (1.0 - _drag.value);
                     return FractionalTranslation(
                       translation: wide ? Offset(offset, 0) : Offset(0, offset),
@@ -218,13 +216,9 @@ class _SaAdaptiveSurfaceState extends State<SaAdaptiveSurface> with SingleTicker
                     color: context.colors.surface,
                     clipBehavior: Clip.antiAlias,
                     borderRadius: BorderRadius.only(
-                      topLeft: const Radius.circular(AppRadius.l),
-                      topRight: Radius.circular(
-                        wide ? 0 : AppRadius.l,
-                      ),
-                      bottomLeft: Radius.circular(
-                        wide ? AppRadius.l : 0,
-                      ),
+                      topLeft: const Radius.circular(AppRadius.r28),
+                      topRight: Radius.circular(wide ? 0 : AppRadius.r28),
+                      bottomLeft: Radius.circular(wide ? AppRadius.r28 : 0),
                     ),
                     child: SafeArea(
                       left: false,
@@ -239,7 +233,7 @@ class _SaAdaptiveSurfaceState extends State<SaAdaptiveSurface> with SingleTicker
                                 ? widget.content
                                 : SingleChildScrollView(
                                     padding: const EdgeInsets.all(
-                                      AppSpacing.m,
+                                      AppSpacing.s12,
                                     ),
                                     child: widget.content,
                                   ),
@@ -247,11 +241,13 @@ class _SaAdaptiveSurfaceState extends State<SaAdaptiveSurface> with SingleTicker
                           if (widget.actions.isNotEmpty)
                             Padding(
                               padding: const EdgeInsets.all(
-                                AppSpacing.m,
+                                AppSpacing.s12,
                               ),
-                              child: Row(
-                                spacing: AppSpacing.s,
-                                mainAxisAlignment: MainAxisAlignment.end,
+                              child: OverflowBar(
+                                spacing: AppSpacing.s8,
+                                overflowSpacing: AppSpacing.s8,
+                                alignment: MainAxisAlignment.end,
+                                overflowAlignment: OverflowBarAlignment.end,
                                 children: widget.actions,
                               ),
                             ),

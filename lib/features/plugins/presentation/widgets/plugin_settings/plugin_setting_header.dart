@@ -18,38 +18,26 @@ final class PluginSettingHeader extends StatelessWidget {
     final t = Translations.of(context);
     final label = definition.label.resolveLocale(t);
     final description = definition.description?.resolveLocale(t);
-    final content = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: AppSpacing.s,
-        children: [
-          Flexible(child: SaText(label, style: AppTextStyle.titleM)),
-          if (description != null)
-            const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.info), size: 18),
-        ],
-      ),
-    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (description == null)
-          content
+          SaText(label, style: AppTextStyle.titleSmall)
         else
-          SaTextButton(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.s),
-            foregroundColor: context.colors.onSurface,
+          SaButton.text(
             onPressed: () => showDialog<void>(
               context: context,
               builder: (_) =>
                   PluginSettingDescriptionDialog(title: label, description: description),
             ),
-            child: content,
+            label: SaText(label),
+            icon: AppIcons.info,
+            iconAlignment: SaIconAlignment.end,
           ),
         if (definition.required)
           SaText(
             t.plugins.settings.required,
-            style: AppTextStyle.captionL.copyWith(color: context.colors.onSurfaceVariant),
+            style: AppTextStyle.bodySmall.copyWith(color: context.colors.onSurfaceVariant),
           ),
       ],
     );

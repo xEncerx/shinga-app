@@ -24,13 +24,12 @@ class HomeWideLayout extends StatelessWidget {
     return SaNavigationRail(
       selectedIndex: selectedIndex,
       onSelected: onSelected,
-      showSelectedLabel: false,
       style: const SaNavigationStyle(
-        margin: EdgeInsets.fromLTRB(AppSpacing.m, AppSpacing.m, 0, AppSpacing.m),
+        margin: EdgeInsets.fromLTRB(AppSpacing.s12, AppSpacing.s12, 0, AppSpacing.s12),
       ),
       items: [
         SaNavigationItem(
-          icon: const SaIconSource.huge(HugeIconsStrokeRounded.home07),
+          icon: AppIcons.home,
           label: t.home.title,
         ),
         SaNavigationItem(
@@ -38,7 +37,7 @@ class HomeWideLayout extends StatelessWidget {
           label: t.library.screen.title,
         ),
         SaNavigationItem(
-          icon: const SaIconSource.huge(HugeIconsStrokeRounded.puzzle),
+          icon: AppIcons.plugins,
           label: t.plugins.title,
         ),
         ReviewBadge.settings(context, t),

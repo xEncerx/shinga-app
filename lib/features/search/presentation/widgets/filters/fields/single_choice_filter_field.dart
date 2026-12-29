@@ -34,11 +34,11 @@ class _SingleChoiceFilterFieldState extends State<SingleChoiceFilterField> {
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
-    spacing: AppSpacing.s,
+    spacing: AppSpacing.s8,
     children: [
       SaText(
         widget.field.label.resolveLocale(Translations.of(context)),
-        style: AppTextStyle.bodyBold,
+        style: AppTextStyle.bodyMedium.emphasized,
       ),
       ChoiceFilterChips(
         options: widget.field.options,

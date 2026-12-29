@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -43,7 +45,7 @@ class SaCopyButton extends StatefulWidget {
   /// Supplies the current payload on activation; null disables the action.
   final ValueGetter<String>? getTextToCopy;
 
-  /// Localized acknowledgement for desktop platforms.
+  /// Localized success announcement for assistive technology.
   final String copiedMessage;
 
   /// Localized feedback for an unsuccessful copy.
@@ -63,44 +65,92 @@ class SaCopyButton extends StatefulWidget {
 }
 
 class _SaCopyButtonState extends State<SaCopyButton> {
-  bool _busy = false;
+  bool _writing = false;
+  Timer? _reset;
+  bool get _copied => _reset != null;
+
+  @override
+  void dispose() {
+    _reset?.cancel();
+    super.dispose();
+  }
 
   Future<void> _copy() async {
     final resolve = widget.getTextToCopy;
-    if (_busy || resolve == null) return;
-    setState(() => _busy = true);
+    if (_writing || resolve == null) return;
+    _writing = true;
     try {
-      await SaClipboard.copy(
+      final success = await SaClipboard.copy(
         context: context,
         getTextToCopy: resolve,
-        copiedMessage: widget.copiedMessage,
         copyFailedMessage: widget.copyFailedMessage,
       );
+      if (!mounted) return;
+      _reset?.cancel();
+      setState(() {
+        _reset = success
+            ? Timer(const Duration(milliseconds: 1500), () {
+                setState(() => _reset = null);
+              })
+            : null;
+      });
     } finally {
-      if (mounted) setState(() => _busy = false);
+      _writing = false;
     }
+  }
+
+  Widget _feedback(BuildContext context, Widget original) {
+    return Semantics(
+      liveRegion: true,
+      label: _copied ? widget.copiedMessage : null,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(end: _copied ? 1 : 0),
+        duration: AppMotion.feedback(context),
+        curve: AppMotion.curve,
+        child: original,
+        builder: (context, progress, child) => Stack(
+          alignment: Alignment.center,
+          children: [
+            Opacity(
+              opacity: 1 - progress,
+              alwaysIncludeSemantics: true,
+              child: child,
+            ),
+            if (progress > 0)
+              Positioned.fill(
+                child: Opacity(
+                  opacity: progress,
+                  child: Transform.scale(
+                    scale: .8 + .2 * progress,
+                    child: const Center(child: SaIcon(icon: AppIcons.check)),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final onPressed = _busy || widget.getTextToCopy == null ? null : _copy;
-    if (widget.icon case final icon?) {
-      return SaTextButton.icon(
-        label: widget.child,
-        icon: icon,
-        iconAlignment: widget.iconAlignment,
-        foregroundColor: widget.foregroundColor,
-        borderRadius: widget.borderRadius,
-        padding: widget.padding,
-        onPressed: onPressed,
-      );
-    }
-    return SaTextButton(
-      foregroundColor: widget.foregroundColor,
-      borderRadius: widget.borderRadius,
-      padding: widget.padding,
+    final onPressed = widget.getTextToCopy == null ? null : _copy;
+    return SaButton.text(
       onPressed: onPressed,
-      child: widget.child,
+      style: TextButton.styleFrom(
+        foregroundColor: widget.foregroundColor,
+        padding: widget.padding,
+        shape: widget.borderRadius == null
+            ? null
+            : RoundedRectangleBorder(borderRadius: widget.borderRadius!),
+      ),
+      label: widget.icon == null
+          ? _feedback(context, widget.child)
+          : SaIconText(
+              icon: _feedback(context, widget.icon!),
+              label: widget.child,
+              iconAlignment: widget.iconAlignment,
+            ),
     );
   }
 }

@@ -132,10 +132,10 @@ class SaNumericRange extends StatelessWidget {
     builder: (context, constraints) {
       final endpointWidth = constraints.maxWidth < AppBreakpoints.tablet
           ? constraints.maxWidth
-          : (constraints.maxWidth - AppSpacing.s) / 2;
+          : (constraints.maxWidth - AppSpacing.s8) / 2;
       return Wrap(
-        spacing: AppSpacing.s,
-        runSpacing: AppSpacing.s,
+        spacing: AppSpacing.s8,
+        runSpacing: AppSpacing.s8,
         children: [
           SizedBox(width: endpointWidth, child: lower),
           SizedBox(width: endpointWidth, child: upper),

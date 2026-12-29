@@ -121,7 +121,7 @@ class _SaTextFieldDialogState extends State<SaTextFieldDialog> {
           children: [
             if (widget.description != null) ...[
               SaText(widget.description!),
-              const SizedBox(height: AppSpacing.m),
+              const SizedBox(height: AppSpacing.s12),
             ],
             widget.textFieldBuilder(context, _controller),
           ],
@@ -130,15 +130,14 @@ class _SaTextFieldDialogState extends State<SaTextFieldDialog> {
       contentTextStyle: widget.descriptionTextStyle,
       actions: [
         widget.cancelButton ??
-            SaTextButton(
+            SaButton.text(
               onPressed: _onCancel,
-              child: SaText(widget.cancelText),
+              label: SaText(widget.cancelText),
             ),
         widget.confirmButton ??
-            SaPrimaryButton(
-              width: 120,
+            SaButton.filled(
               onPressed: _onConfirm,
-              child: SaText(widget.confirmText),
+              label: SaText(widget.confirmText),
             ),
       ],
       backgroundColor: widget.backgroundColor,

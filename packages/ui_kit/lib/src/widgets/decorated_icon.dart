@@ -57,7 +57,7 @@ class SaDecoratedIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mainIconColor = iconColor ?? context.colors.primary;
-    final shapeBgColor = backgroundColor ?? mainIconColor.withValues(alpha: 0.15);
+    final shapeBgColor = backgroundColor ?? context.colors.surfaceContainerHigh;
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -67,7 +67,7 @@ class SaDecoratedIcon extends StatelessWidget {
           width: borderWidth,
         ),
         borderRadius: shape == BoxShape.rectangle
-            ? BorderRadius.circular(borderRadius ?? AppRadius.l)
+            ? BorderRadius.circular(borderRadius ?? AppRadius.r12)
             : null,
         shape: shape,
       ),

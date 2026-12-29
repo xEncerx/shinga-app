@@ -35,7 +35,6 @@ class SearchAppBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context);
-    final colorScheme = context.colors;
 
     return AppBar(
       automaticallyImplyLeading: false,
@@ -45,19 +44,14 @@ class SearchAppBar extends StatelessWidget implements PreferredSizeWidget {
         autofocus: true,
         textInputAction: TextInputAction.search,
         decoration: InputDecoration(
-          contentPadding: const EdgeInsets.only(top: AppSpacing.m),
+          contentPadding: const EdgeInsets.only(top: AppSpacing.s12),
           hintText: t.search.hint,
-          hintStyle: AppTextStyle.titleM.copyWith(color: colorScheme.onSurfaceVariant),
-          prefixIconColor: colorScheme.onSurfaceVariant,
-          suffixIconColor: colorScheme.onSurfaceVariant,
           prefixIcon: SaBackButton(onPressed: onBack),
-          suffixIcon: SaIconButton(
+          suffixIcon: SaIconButton.standard(
             tooltip: onFilters == null ? t.search.submit : t.search.filters.title,
-            icon: SaIcon(
-              icon: SaIconSource.huge(
-                onFilters == null ? HugeIconsStrokeRounded.check : HugeIconsStrokeRounded.filter,
-              ),
-            ),
+            icon: onFilters == null
+                ? AppIcons.check
+                : const SaIconSource.huge(HugeIconsStrokeRounded.filter),
             onPressed: onFilters ?? onSubmit,
           ),
           border: const UnderlineInputBorder(),

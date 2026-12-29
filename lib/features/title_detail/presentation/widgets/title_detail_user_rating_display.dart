@@ -21,7 +21,7 @@ class TitleDetailUserRatingDisplay extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               SaIconText(
-                label: SaText(t.titleDetail.rating.my, style: AppTextStyle.bodyBold),
+                label: SaText(t.titleDetail.rating.my, style: AppTextStyle.bodyMedium.emphasized),
                 icon: const SaIcon(
                   icon: SaIconSource.huge(HugeIconsStrokeRounded.starCircle),
                 ),
@@ -29,12 +29,12 @@ class TitleDetailUserRatingDisplay extends StatelessWidget {
               SaIconText(
                 label: SaText(
                   userRating.toString(),
-                  style: AppTextStyle.bodyBold.copyWith(
+                  style: AppTextStyle.bodyMedium.emphasized.copyWith(
                     color: ratingColors,
                   ),
                 ),
                 icon: SaIcon(
-                  icon: const SaIconSource.material(Icons.star),
+                  icon: const SaIconSource.huge(HugeIconsStrokeRounded.star),
                   color: ratingColors,
                   size: 20,
                 ),

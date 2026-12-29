@@ -214,7 +214,7 @@ class _SaTextFieldState extends State<SaTextField> {
       textInputAction: widget.textInputAction,
       textCapitalization: widget.textCapitalization,
       inputFormatters: widget.inputFormatters,
-      style: widget.style,
+      style: widget.style ?? AppTextStyle.bodyLarge,
       textAlign: widget.textAlign,
       readOnly: widget.readOnly,
       enabled: widget.enabled,
@@ -250,10 +250,7 @@ class _SaTextFieldState extends State<SaTextField> {
             constraints: widget.constraints,
             contentPadding:
                 widget.contentPadding ??
-                EdgeInsets.symmetric(
-                  horizontal: AppSpacing.s,
-                  vertical: widget.maxLines != 1 ? AppSpacing.m : 0,
-                ),
+                const EdgeInsets.symmetric(horizontal: AppSpacing.s16, vertical: AppSpacing.s12),
             hintText: widget.hintText,
             labelText: widget.labelText,
             errorText: widget.errorText,
@@ -322,12 +319,10 @@ class _SaTextFieldState extends State<SaTextField> {
       );
     }
 
-    return SaIconButton(
+    return SaIconButton.standard(
       tooltip: label,
-      icon: SaIcon(
-        icon: SaIconSource.huge(
-          _isPasswordVisible ? HugeIconsStrokeRounded.viewOff : HugeIconsStrokeRounded.view,
-        ),
+      icon: SaIconSource.huge(
+        _isPasswordVisible ? HugeIconsStrokeRounded.viewOff : HugeIconsStrokeRounded.view,
       ),
       onPressed: widget.enabled == false ? null : _togglePasswordVisibility,
     );

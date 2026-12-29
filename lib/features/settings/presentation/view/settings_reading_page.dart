@@ -30,9 +30,9 @@ class SettingsReadingPage extends StatelessWidget {
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpacing.s),
+          padding: const EdgeInsets.all(AppSpacing.s8),
           child: Column(
-            spacing: AppSpacing.s,
+            spacing: AppSpacing.s8,
             children: [
               SaEnumPickerTile<TitleReadMode>(
                 values: TitleReadMode.values,
@@ -42,7 +42,6 @@ class SettingsReadingPage extends StatelessWidget {
                 leading: const SaDecoratedIcon(
                   icon: SaIconSource.huge(HugeIconsStrokeRounded.browser),
                 ),
-                tileColor: Colors.transparent,
                 labelBuilder: (value) => value.i18n,
                 onChanged: (value) => context.read<AppSettingsCubit>().changeReadMode(value),
               ),
@@ -55,9 +54,8 @@ class SettingsReadingPage extends StatelessWidget {
                     icon: SaIconSource.huge(HugeIconsStrokeRounded.userShield01),
                   ),
                   trailing: const SaIcon(
-                    icon: SaIconSource.huge(HugeIconsStrokeRounded.arrowRight01),
+                    icon: AppIcons.forward,
                   ),
-                  tileColor: Colors.transparent,
                 ),
             ],
           ),

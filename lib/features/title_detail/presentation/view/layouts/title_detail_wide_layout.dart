@@ -68,10 +68,10 @@ class TitleDetailWideLayout extends StatelessWidget {
         actions: [
           ?headerAction,
           if (onEdit != null)
-            SaIconButton(
+            SaIconButton.standard(
               tooltip: t.library.metadataEditor.title,
               onPressed: onEdit,
-              icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.edit04)),
+              icon: AppIcons.edit,
             ),
           ?refreshAction,
         ],
@@ -89,15 +89,15 @@ class TitleDetailWideLayout extends StatelessWidget {
           SafeArea(
             child: SingleChildScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(AppSpacing.m),
+              padding: const EdgeInsets.all(AppSpacing.s12),
               child: Row(
-                spacing: AppSpacing.m,
+                spacing: AppSpacing.s12,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   SizedBox(
                     width: 220,
                     child: Column(
-                      spacing: AppSpacing.m,
+                      spacing: AppSpacing.s12,
                       children: [
                         LibraryCoverImage(
                           cover: cover,
@@ -112,7 +112,7 @@ class TitleDetailWideLayout extends StatelessWidget {
                   ),
                   Expanded(
                     child: Column(
-                      spacing: AppSpacing.m,
+                      spacing: AppSpacing.s12,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
@@ -121,7 +121,7 @@ class TitleDetailWideLayout extends StatelessWidget {
                             Flexible(
                               child: SaText(
                                 title,
-                                style: AppTextStyle.h5,
+                                style: AppTextStyle.headlineSmall,
                               ),
                             ),
                             ?rating,

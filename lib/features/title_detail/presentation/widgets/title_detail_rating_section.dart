@@ -37,23 +37,22 @@ class TitleDetailRatingSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.end,
       mainAxisSize: MainAxisSize.min,
-      spacing: AppSpacing.xs,
+      spacing: AppSpacing.s4,
       children: [
         if (rating != null)
           SaText(
             rating!.toStringAsFixed(2),
-            style: AppTextStyle.titleL.copyWith(color: context.appColors.ratingColor),
+            style: AppTextStyle.titleLarge.copyWith(color: context.appColors.ratingColor),
           ),
         if (scoredBy != null)
           SaText(
             t.titleDetail.rating.totalScores(scores: numberFormatter.format(scoredBy)),
-            style: AppTextStyle.body,
+            style: AppTextStyle.bodyMedium,
           ),
-        SaPrimaryButton(
-          height: 28,
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s),
+        SaButton.filled(
+          size: SaButtonSize.xSmall,
           onPressed: onRatingChanged == null ? null : () => _open(context),
-          child: SaText(
+          label: SaText(
             userRating == null
                 ? t.titleDetail.rating.scoreButton
                 : t.titleDetail.rating.userScore(score: userRating!),
@@ -81,7 +80,7 @@ class _RatingDialog extends StatelessWidget {
         child: FittedBox(
           fit: BoxFit.scaleDown,
           child: Row(
-            spacing: AppSpacing.s,
+            spacing: AppSpacing.s8,
             children: [
               _RatingChoice(value: null, selected: current == null, onSelected: onSelected),
               for (var value = 1; value <= 10; value++)
@@ -117,8 +116,8 @@ class _RatingChoice extends StatelessWidget {
           : context.colors.surfaceContainerHighest,
       onPressed: () => _select(context),
       child: value == null
-          ? const SaIcon(icon: SaIconSource.material(Icons.restart_alt_rounded))
-          : SaText(value.toString(), style: AppTextStyle.bodyBold),
+          ? const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.rotateCcw))
+          : SaText(value.toString(), style: AppTextStyle.bodyMedium.emphasized),
     ),
   );
 }

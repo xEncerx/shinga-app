@@ -22,19 +22,21 @@ class SettingsPluginsPage extends StatelessWidget {
     return SaNavigationScaffold(
       appBar: AppBar(title: SaText(t.settings.plugins.title), leading: const SaBackButton()),
       body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.s),
+        padding: const EdgeInsets.all(AppSpacing.s8),
         children: [
           SaListTile(
             title: SaText(syncT.headers),
-            leading: const Icon(Icons.tune),
-            trailing: const Icon(Icons.chevron_right),
+            leading: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.filterHorizontal)),
+            trailing: const SaIcon(icon: AppIcons.forward),
             onTap: () => context.router.push(const SettingsBaseHeadersRoute()),
           ),
-          const SizedBox(height: AppSpacing.s),
+          const SizedBox(height: AppSpacing.s8),
           SaListTile(
             title: SaText(syncT.title),
-            leading: const ReviewBadge(child: Icon(Icons.sync)),
-            trailing: const Icon(Icons.chevron_right),
+            leading: const ReviewBadge(
+              child: SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.arrowReloadHorizontal)),
+            ),
+            trailing: const SaIcon(icon: AppIcons.forward),
             onTap: () => context.router.push(const SyncRoute()),
           ),
         ],
@@ -62,7 +64,7 @@ class SettingsBaseHeadersPage extends StatelessWidget {
           leading: const SaBackButton(),
         ),
         body: Center(
-          child: state.failure == null ? const SaProgressIndicator() : SaText(t.plugins.failed),
+          child: state.failure == null ? const SaLoadingIndicator() : SaText(t.plugins.failed),
         ),
       );
     },
@@ -125,57 +127,55 @@ class _SettingsPluginsPageState extends State<_SettingsPluginsEditor> {
           child: SettingsContent(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: AppSpacing.l,
+              spacing: AppSpacing.s16,
               children: [
-                SaSectionCard(
-                  headerLabel: SaText(t.plugins.headersTitle),
-                  headerIcon: const SaIcon(
-                    icon: SaIconSource.huge(HugeIconsStrokeRounded.puzzle),
-                  ),
-                  contentPadding: const EdgeInsets.all(AppSpacing.l),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: AppSpacing.l,
-                    children: [
-                      for (final header in _headers)
-                        _HeaderRow(
-                          key: ObjectKey(header),
-                          header: header,
-                          enabled: !saving,
-                          onChanged: _owner.edited,
-                          onDelete: () => setState(() => _headers.remove(header)),
-                        ),
-                      if (state is PluginHeaders$Invalid)
-                        SaText(
-                          t.plugins.invalid,
-                          style: AppTextStyle.body.copyWith(color: context.colors.error),
-                        ),
-                      if (state is PluginHeaders$Failure)
-                        SaText(
-                          t.plugins.failed,
-                          style: AppTextStyle.body.copyWith(color: context.colors.error),
-                        ),
-                    ],
+                SaCard(
+                  child: SaSection(
+                    title: SaText(t.plugins.headersTitle),
+                    icon: const SaIcon(
+                      icon: AppIcons.plugins,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: AppSpacing.s16,
+                      children: [
+                        for (final header in _headers)
+                          _HeaderRow(
+                            key: ObjectKey(header),
+                            header: header,
+                            enabled: !saving,
+                            onChanged: _owner.edited,
+                            onDelete: () => setState(() => _headers.remove(header)),
+                          ),
+                        if (state is PluginHeaders$Invalid)
+                          SaText(
+                            t.plugins.invalid,
+                            style: AppTextStyle.bodyMedium.copyWith(color: context.colors.error),
+                          ),
+                        if (state is PluginHeaders$Failure)
+                          SaText(
+                            t.plugins.failed,
+                            style: AppTextStyle.bodyMedium.copyWith(color: context.colors.error),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  spacing: AppSpacing.m,
+                  spacing: AppSpacing.s12,
                   children: [
-                    SaTextButton.icon(
+                    SaButton.text(
                       onPressed: saving
                           ? null
                           : () => setState(() => _headers.add(_HeaderDraft('', ''))),
-                      icon: const SaIcon(
-                        icon: SaIconSource.huge(HugeIconsStrokeRounded.add01),
-                        size: 18,
-                      ),
-                      label: SaText(t.plugins.add, style: AppTextStyle.buttonS),
+                      icon: AppIcons.add,
+                      label: SaText(t.plugins.add),
                     ),
-                    SaPrimaryButton(
+                    SaButton.filled(
                       isLoading: saving,
                       onPressed: saving ? null : _save,
-                      child: SaText(t.plugins.save),
+                      label: SaText(t.plugins.save),
                     ),
                   ],
                 ),
@@ -206,17 +206,17 @@ class _HeaderRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Translations.of(context).settings.plugins;
     return Row(
-      spacing: AppSpacing.s,
+      spacing: AppSpacing.s8,
       children: [
         Expanded(
           child: LayoutBuilder(
             builder: (context, constraints) {
               final fieldWidth = constraints.maxWidth >= AppBreakpoints.tablet
-                  ? (constraints.maxWidth - AppSpacing.l) / 2
+                  ? (constraints.maxWidth - AppSpacing.s16) / 2
                   : constraints.maxWidth;
               return Wrap(
-                spacing: AppSpacing.l,
-                runSpacing: AppSpacing.l,
+                spacing: AppSpacing.s16,
+                runSpacing: AppSpacing.s16,
                 children: [
                   SizedBox(
                     width: fieldWidth,
@@ -226,7 +226,7 @@ class _HeaderRow extends StatelessWidget {
                       enabled: enabled,
                       autocorrect: false,
                       enableSuggestions: false,
-                      contentPadding: const EdgeInsets.all(AppSpacing.l),
+                      contentPadding: const EdgeInsets.all(AppSpacing.s16),
                       onChanged: (value) {
                         header.name = value;
                         onChanged();
@@ -241,7 +241,7 @@ class _HeaderRow extends StatelessWidget {
                       enabled: enabled,
                       autocorrect: false,
                       enableSuggestions: false,
-                      contentPadding: const EdgeInsets.all(AppSpacing.l),
+                      contentPadding: const EdgeInsets.all(AppSpacing.s16),
                       onChanged: (value) {
                         header.value = value;
                         onChanged();
@@ -253,10 +253,11 @@ class _HeaderRow extends StatelessWidget {
             },
           ),
         ),
-        SaIconButton(
+        SaIconButton.standard(
+          tone: SaButtonTone.destructive,
           tooltip: t.delete,
           onPressed: enabled ? onDelete : null,
-          icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.delete01)),
+          icon: AppIcons.delete,
         ),
       ],
     );

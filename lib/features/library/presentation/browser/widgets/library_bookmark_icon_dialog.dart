@@ -15,21 +15,10 @@ final class LibraryBookmarkIconDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    final selectedStyle = IconButton.styleFrom(
-      backgroundColor: colors.secondaryContainer.withValues(alpha: 0.2),
-      foregroundColor: colors.onSecondaryContainer,
-      shape: RoundedRectangleBorder(
-        side: BorderSide(
-          color: colors.primary.withValues(alpha: 0.5),
-        ),
-        borderRadius: BorderRadiusGeometry.circular(AppRadius.xl),
-      ),
-    );
     return SaAppDialog(
       constraints: const BoxConstraints(maxWidth: 400),
-      insetPadding: const EdgeInsets.all(AppSpacing.l),
-      contentPadding: const EdgeInsets.all(AppSpacing.m),
+      insetPadding: const EdgeInsets.all(AppSpacing.s16),
+      contentPadding: const EdgeInsets.all(AppSpacing.s12),
       content: SizedBox(
         width: double.maxFinite,
         height: 360,
@@ -43,11 +32,11 @@ final class LibraryBookmarkIconDialog extends StatelessWidget {
           itemBuilder: (context, index) {
             final icon = BookmarkIcon.values[index];
             final selected = icon == selectedIcon;
-            return SaIconButton(
+            final create = selected ? SaIconButton.tonal : SaIconButton.standard;
+            return create(
               tooltip: icon.i18n(Translations.of(context)),
-              icon: SaIcon(icon: icon.icon),
+              icon: icon.icon,
               isSelected: selected,
-              style: selected ? selectedStyle : null,
               onPressed: () => Navigator.of(context).pop(icon),
             );
           },

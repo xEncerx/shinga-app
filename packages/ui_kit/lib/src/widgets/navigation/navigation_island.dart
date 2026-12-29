@@ -41,17 +41,35 @@ class SaNavigationBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final resolved = _ResolvedNavigationStyle.resolve(context, style);
     final content = Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.m),
+      padding: const EdgeInsets.only(bottom: AppSpacing.s12),
       child: SafeArea(
         top: false,
-        child: _SaNavigationIsland(
-          items: items,
-          selectedIndex: selectedIndex,
-          onSelected: onSelected,
-          axis: Axis.horizontal,
-          showSelectedLabel: showSelectedLabel,
-          style: resolved,
-        ),
+        child: items.isEmpty
+            ? const SizedBox.shrink()
+            : _IslandSurface(
+                style: resolved,
+                axis: Axis.horizontal,
+                child: showSelectedLabel
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (final (index, item) in items.indexed)
+                            _SaNavigationDestination(
+                              item: item,
+                              selected: index == selectedIndex,
+                              onTap: () => onSelected(index),
+                              style: resolved,
+                            ),
+                        ],
+                      )
+                    : _FixedDestinations(
+                        items: items,
+                        selectedIndex: selectedIndex,
+                        onSelected: onSelected,
+                        style: resolved,
+                        axis: Axis.horizontal,
+                      ),
+              ),
       ),
     );
 
@@ -91,6 +109,18 @@ class SaNavigationBar extends StatelessWidget {
   }
 }
 
+/// Rail geometry is independent of the selected destination.
+enum SaNavigationRailMode {
+  /// Icons with tooltips.
+  compact,
+
+  /// A caption below every icon.
+  labeled,
+
+  /// A leading icon and a persistent label in each row.
+  expanded,
+}
+
 /// A floating vertical navigation island for wide layouts.
 ///
 /// The island is designed to be placed on the leading edge and centered
@@ -103,7 +133,7 @@ class SaNavigationRail extends StatelessWidget {
     required this.selectedIndex,
     required this.onSelected,
     super.key,
-    this.showSelectedLabel = true,
+    this.mode = SaNavigationRailMode.compact,
     this.style,
   });
 
@@ -116,87 +146,244 @@ class SaNavigationRail extends StatelessWidget {
   /// Called with the destination index when it is activated.
   final ValueChanged<int> onSelected;
 
-  /// Whether the selected destination expands to show its label.
-  final bool showSelectedLabel;
+  /// How labels are presented for every destination.
+  final SaNavigationRailMode mode;
 
   /// Optional visual configuration. Defaults follow the active color scheme.
   final SaNavigationStyle? style;
 
   @override
   Widget build(BuildContext context) {
+    if (items.isEmpty) return const SizedBox.shrink();
+    assert(
+      selectedIndex >= 0 && selectedIndex < items.length,
+      'Select an existing rail destination.',
+    );
     final resolved = _ResolvedNavigationStyle.resolve(context, style);
+    final compact = mode == SaNavigationRailMode.compact;
+    final width = switch (mode) {
+      SaNavigationRailMode.compact => resolved.itemExtent,
+      SaNavigationRailMode.labeled => 104.0,
+      SaNavigationRailMode.expanded => 216.0,
+    };
     return Padding(
       padding: resolved.margin,
-      child: _SaNavigationIsland(
-        items: items,
-        selectedIndex: selectedIndex,
-        onSelected: onSelected,
-        axis: Axis.vertical,
-        showSelectedLabel: showSelectedLabel,
+      child: _IslandSurface(
         style: resolved,
+        axis: Axis.vertical,
+        rounded: !compact,
+        child: SizedBox(
+          width: width,
+          child: _FixedDestinations(
+            items: items,
+            selectedIndex: selectedIndex,
+            onSelected: onSelected,
+            axis: Axis.vertical,
+            mode: mode,
+            style: resolved,
+          ),
+        ),
       ),
     );
   }
 }
 
-class _SaNavigationIsland extends StatelessWidget {
-  const _SaNavigationIsland({
+/// One pill moves inside the scrollable content, in logical reading order.
+class _FixedDestinations extends StatelessWidget {
+  const _FixedDestinations({
     required this.items,
     required this.selectedIndex,
     required this.onSelected,
     required this.axis,
-    required this.showSelectedLabel,
     required this.style,
+    this.mode = SaNavigationRailMode.compact,
   });
 
   final List<SaNavigationItem> items;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
   final Axis axis;
-  final bool showSelectedLabel;
+  final SaNavigationRailMode mode;
   final _ResolvedNavigationStyle style;
 
   @override
   Widget build(BuildContext context) {
-    assert(items.isNotEmpty, 'SaNavigation widgets require at least one item.');
-    assert(
-      selectedIndex >= 0 && selectedIndex < items.length,
-      'selectedIndex must point to an existing navigation item.',
+    final horizontal = axis == Axis.horizontal;
+    final labeled = mode == SaNavigationRailMode.labeled;
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : style.animationDuration;
+    final position = items.length == 1 ? 0.0 : 2 * selectedIndex / (items.length - 1) - 1;
+    final pill = DecoratedBox(
+      decoration: ShapeDecoration(color: style.selectedColor, shape: const StadiumBorder()),
     );
-    if (items.isEmpty) {
-      return const SizedBox.shrink();
-    }
-
-    final destinations = <Widget>[
-      for (var index = 0; index < items.length; index++)
-        _SaNavigationDestination(
-          key: ValueKey<int>(index),
-          item: items[index],
-          selected: index == selectedIndex,
-          showSelectedLabel: showSelectedLabel,
-          onTap: () => onSelected(index),
-          style: style,
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: AnimatedAlign(
+            duration: duration,
+            curve: style.animationCurve,
+            alignment: horizontal ? AlignmentDirectional(position, 0) : Alignment(0, position),
+            child: FractionallySizedBox(
+              widthFactor: horizontal ? 1 / items.length : 1,
+              heightFactor: horizontal ? 1 : 1 / items.length,
+              child: labeled
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: AppSpacing.s4),
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: SizedBox(width: 56, height: 36, child: pill),
+                      ),
+                    )
+                  : pill,
+            ),
+          ),
         ),
-    ];
-    final list = axis == Axis.horizontal
-        ? Row(mainAxisSize: MainAxisSize.min, children: destinations)
-        : Column(mainAxisSize: MainAxisSize.min, children: destinations);
+        Flex(
+          direction: axis,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (index, item) in items.indexed)
+              _FixedDestination(
+                item: item,
+                selected: index == selectedIndex,
+                onTap: () => onSelected(index),
+                mode: mode,
+                style: style,
+                duration: duration,
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
 
+class _FixedDestination extends StatelessWidget {
+  const _FixedDestination({
+    required this.item,
+    required this.selected,
+    required this.onTap,
+    required this.mode,
+    required this.style,
+    required this.duration,
+  });
+  final SaNavigationItem item;
+  final bool selected;
+  final VoidCallback onTap;
+  final SaNavigationRailMode mode;
+  final _ResolvedNavigationStyle style;
+  final Duration duration;
+
+  @override
+  Widget build(BuildContext context) {
+    final labeled = mode == SaNavigationRailMode.labeled;
+    final label = SaText(
+      item.label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: style.labelStyle.copyWith(
+        color: selected
+            ? (labeled ? context.colors.onSurface : style.selectedForegroundColor)
+            : style.foregroundColor,
+      ),
+    );
+    final icon = SaIcon(icon: item.icon, size: style.iconSize);
+    final decorated = item.decorateIcon?.call(icon) ?? icon;
+    return Semantics(
+      container: true,
+      button: true,
+      selected: selected,
+      label: item.semanticsLabel ?? item.label,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppRadius.r24),
+          child: TweenAnimationBuilder<Color?>(
+            tween: ColorTween(
+              end: selected ? style.selectedForegroundColor : style.foregroundColor,
+            ),
+            duration: duration,
+            curve: style.animationCurve,
+            builder: (context, color, child) => IconTheme.merge(
+              data: IconThemeData(color: color),
+              child: child!,
+            ),
+            child: switch (mode) {
+              SaNavigationRailMode.compact => Tooltip(
+                message: item.label,
+                excludeFromSemantics: true,
+                child: SizedBox.square(
+                  dimension: style.itemExtent,
+                  child: Center(child: decorated),
+                ),
+              ),
+              SaNavigationRailMode.expanded => ConstrainedBox(
+                constraints: BoxConstraints(minHeight: style.itemExtent),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.s12,
+                    vertical: AppSpacing.s8,
+                  ),
+                  child: Row(
+                    spacing: AppSpacing.s12,
+                    children: [
+                      decorated,
+                      Expanded(child: label),
+                    ],
+                  ),
+                ),
+              ),
+              SaNavigationRailMode.labeled => Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(height: AppSpacing.s4),
+                  SizedBox(height: 36, child: Center(child: decorated)),
+                  label,
+                  const SizedBox(height: AppSpacing.s8),
+                ],
+              ),
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _IslandSurface extends StatelessWidget {
+  const _IslandSurface({
+    required this.style,
+    required this.axis,
+    required this.child,
+    this.rounded = false,
+  });
+  final _ResolvedNavigationStyle style;
+  final Axis axis;
+  final Widget child;
+  final bool rounded;
+
+  @override
+  Widget build(BuildContext context) {
+    final side = BorderSide(color: style.outlineColor, width: 1);
     return Material(
       color: style.backgroundColor,
       elevation: style.elevation,
       shadowColor: style.shadowColor,
       surfaceTintColor: Colors.transparent,
-      shape: StadiumBorder(
-        side: BorderSide(color: style.outlineColor, width: 1),
-      ),
+      shape: rounded
+          ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.r28), side: side)
+          : StadiumBorder(side: side),
       clipBehavior: Clip.antiAlias,
       child: SingleChildScrollView(
         primary: false,
         scrollDirection: axis,
         physics: const ClampingScrollPhysics(),
         padding: style.padding,
-        child: list,
+        child: child,
       ),
     );
   }
@@ -206,15 +393,12 @@ class _SaNavigationDestination extends StatefulWidget {
   const _SaNavigationDestination({
     required this.item,
     required this.selected,
-    required this.showSelectedLabel,
     required this.onTap,
     required this.style,
-    super.key,
   });
 
   final SaNavigationItem item;
   final bool selected;
-  final bool showSelectedLabel;
   final VoidCallback onTap;
   final _ResolvedNavigationStyle style;
 
@@ -322,7 +506,7 @@ class _SaNavigationDestinationState extends State<_SaNavigationDestination>
                   minHeight: style.itemExtent,
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.m),
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s12),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
@@ -331,25 +515,24 @@ class _SaNavigationDestinationState extends State<_SaNavigationDestination>
                         height: style.itemExtent,
                         child: Center(child: decoratedIcon),
                       ),
-                      if (widget.showSelectedLabel)
-                        ClipRect(
-                          child: Align(
-                            alignment: AlignmentDirectional.centerStart,
-                            widthFactor: progress,
-                            heightFactor: 1,
-                            child: Padding(
-                              padding: const EdgeInsetsDirectional.only(
-                                start: AppSpacing.s,
-                              ),
-                              child: SaText(
-                                item.label,
-                                style: labelStyle,
-                                maxLines: 1,
-                                softWrap: false,
-                              ),
+                      ClipRect(
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          widthFactor: progress,
+                          heightFactor: 1,
+                          child: Padding(
+                            padding: const EdgeInsetsDirectional.only(
+                              start: AppSpacing.s8,
+                            ),
+                            child: SaText(
+                              item.label,
+                              style: labelStyle,
+                              maxLines: 1,
+                              softWrap: false,
                             ),
                           ),
                         ),
+                      ),
                     ],
                   ),
                 ),
@@ -404,7 +587,7 @@ final class _ResolvedNavigationStyle {
       margin: base.margin,
       itemExtent: base.itemExtent,
       iconSize: base.iconSize,
-      labelStyle: base.labelStyle ?? AppTextStyle.buttonS,
+      labelStyle: base.labelStyle ?? AppTextStyle.labelMedium,
       animationDuration: base.animationDuration,
       animationCurve: base.animationCurve,
       elevation: base.elevation,

@@ -14,16 +14,16 @@ class TitleDetailDescription extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Translations.of(context);
 
-    return SaSectionCard.transparent(
-      headerLabel: SaText(t.titleDetail.description.title),
-      headerIcon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.note)),
-      child: SaReadMoreText(
+    return SaSection(
+      title: SaText(t.titleDetail.description.title),
+      icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.note)),
+      child: SaExpandableText(
         description,
-        trimLines: 5,
-        trimMode: TrimMode.line,
-        style: AppTextStyle.bodyL,
-        expandButtonLabel: t.titleDetail.common.readMoreText,
-        collapseButtonLabel: t.titleDetail.common.hideText,
+        collapsedLines: 5,
+        fade: true,
+        style: AppTextStyle.bodyMedium,
+        expandLabel: t.titleDetail.common.readMoreText,
+        collapseLabel: t.titleDetail.common.hideText,
       ),
     );
   }

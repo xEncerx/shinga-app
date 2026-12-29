@@ -49,7 +49,7 @@ class SaStatisticBox extends StatelessWidget {
     final colors = context.colors;
 
     return Container(
-      padding: const EdgeInsets.all(AppSpacing.s),
+      padding: const EdgeInsets.all(AppSpacing.s8),
       constraints: const BoxConstraints(
         minWidth: 80,
         minHeight: 40,
@@ -62,7 +62,7 @@ class SaStatisticBox extends StatelessWidget {
                 width: 1.2,
               )
             : null,
-        borderRadius: BorderRadius.circular(borderRadius ?? AppRadius.l),
+        borderRadius: BorderRadius.circular(borderRadius ?? AppRadius.r12),
       ),
       child: SaIconText(
         iconAlignment: iconAlignment,
@@ -72,13 +72,13 @@ class SaStatisticBox extends StatelessWidget {
             if (description != null)
               SaText(
                 description!,
-                style: AppTextStyle.captionL.copyWith(
+                style: AppTextStyle.bodySmall.copyWith(
                   color: Theme.of(context).hintColor,
                 ),
               ),
             SaText(
               value,
-              style: AppTextStyle.titleS,
+              style: AppTextStyle.labelMedium,
             ),
           ],
         ),

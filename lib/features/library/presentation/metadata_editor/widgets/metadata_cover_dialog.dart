@@ -116,13 +116,13 @@ class _MetadataCoverDialogState extends State<MetadataCoverDialog> {
             width: 400,
             child: Column(
               mainAxisSize: MainAxisSize.min,
-              spacing: AppSpacing.m,
+              spacing: AppSpacing.s12,
               children: [
                 SizedBox(
                   width: 146,
                   height: 219,
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(AppRadius.card),
+                    borderRadius: BorderRadius.circular(AppRadius.r16),
                     child: LibraryCoverImage(
                       cover: _remote,
                       prepared: state.prepared,
@@ -140,9 +140,9 @@ class _MetadataCoverDialogState extends State<MetadataCoverDialog> {
                     setState(() => _invalid = false);
                   },
                 ),
-                SaTextButton(
+                SaButton.text(
                   onPressed: busy ? null : _pick,
-                  child: SaText(t.library.metadataEditor.coverDialog.chooseFile),
+                  label: SaText(t.library.metadataEditor.coverDialog.chooseFile),
                 ),
                 if (_invalid || state is MetadataCover$Failure)
                   SaText(t.library.metadataEditor.coverDialog.invalid),
@@ -150,13 +150,13 @@ class _MetadataCoverDialogState extends State<MetadataCoverDialog> {
             ),
           ),
           actions: [
-            SaTextButton(
+            SaButton.text(
               onPressed: busy ? null : () => Navigator.of(context).pop(),
-              child: SaText(t.common.cancel),
+              label: SaText(t.common.cancel),
             ),
-            SaTextButton(
+            SaButton.text(
               onPressed: busy ? null : _apply,
-              child: SaText(t.library.metadataEditor.coverDialog.apply),
+              label: SaText(t.library.metadataEditor.coverDialog.apply),
             ),
           ],
         ),

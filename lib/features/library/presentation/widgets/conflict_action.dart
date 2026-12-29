@@ -21,14 +21,14 @@ class ConflictAction extends StatelessWidget {
     children: [
       child,
       PositionedDirectional(
-        top: AppSpacing.xs,
-        end: AppSpacing.xs,
+        top: AppSpacing.s4,
+        end: AppSpacing.s4,
         child: Material(
           color: context.colors.surface,
           shape: const CircleBorder(),
-          child: SaIconButton(
+          child: SaIconButton.standard(
             tooltip: Translations.of(context).titleDetail.ambiguous,
-            icon: const SaIcon(icon: SaIconSource.material(Icons.warning_rounded)),
+            icon: AppIcons.warning,
             onPressed: () => context.router.root.push(ConflictReviewRoute(source: source)),
           ),
         ),

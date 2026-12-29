@@ -40,7 +40,7 @@ class InitializationErrorApp extends StatelessWidget {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 800),
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(AppSpacing.l),
+                    padding: const EdgeInsets.all(AppSpacing.s16),
                     child: Column(
                       children: [
                         SaStateMessage.error(
@@ -48,14 +48,14 @@ class InitializationErrorApp extends StatelessWidget {
                           description: messages.description,
                         ),
                         if (currentStep != null) ...[
-                          const SizedBox(height: AppSpacing.m),
+                          const SizedBox(height: AppSpacing.s12),
                           SaText(messages.step(step: currentStep)),
                         ],
-                        const SizedBox(height: AppSpacing.m),
+                        const SizedBox(height: AppSpacing.s12),
                         ExpansionTile(
                           initiallyExpanded: kDebugMode,
                           title: SaText(messages.details),
-                          childrenPadding: const EdgeInsets.all(AppSpacing.m),
+                          childrenPadding: const EdgeInsets.all(AppSpacing.s12),
                           children: [
                             SelectionArea(
                               child: Align(

@@ -6,11 +6,12 @@ class _SvProgram {
   static ui.FragmentProgram? program;
   static Future<ui.FragmentProgram>? _loading;
 
-  static Future<ui.FragmentProgram> load() => _loading ??=
-      ui.FragmentProgram.fromAsset('packages/ui_kit/shaders/color_picker_sv.frag').then((value) {
-        program = value;
-        return value;
-      });
+  static Future<ui.FragmentProgram> load() =>
+      _loading ??= ui.FragmentProgram.fromAsset('packages/ui_kit/shaders/color_picker_sv.frag')
+          .then((value) {
+            program = value;
+            return value;
+          });
 }
 
 class _PaintedColorControl extends StatefulWidget {
@@ -229,7 +230,7 @@ class _ControlBackground extends CustomPainter {
         }
     }
     _cachedRect = rect;
-    final radius = kind == _ControlKind.sv ? AppRadius.m : rect.height / 2;
+    final radius = kind == _ControlKind.sv ? AppRadius.r8 : rect.height / 2;
     canvas
       ..save()
       ..clipRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)));
@@ -313,7 +314,7 @@ class _ColorPreviewPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
-    final shape = RRect.fromRectAndRadius(rect.deflate(0.5), const Radius.circular(AppRadius.s));
+    final shape = RRect.fromRectAndRadius(rect.deflate(0.5), const Radius.circular(AppRadius.r4));
     canvas
       ..save()
       ..clipRRect(shape);

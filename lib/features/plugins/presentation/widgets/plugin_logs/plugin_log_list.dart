@@ -120,7 +120,7 @@ final class _PluginLogListState extends State<PluginLogList> {
             (context, index) {
               final entry = widget.visible[index];
               return Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                padding: const EdgeInsets.only(bottom: AppSpacing.s4),
                 child: PluginLogTile(
                   key: ObjectKey(entry),
                   entry: entry,

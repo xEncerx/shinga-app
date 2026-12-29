@@ -122,17 +122,18 @@ class _SyncInvitePageState extends State<SyncInvitePage> with _PairingVisibility
           }
         },
         child: SaAppDialog(
-          icon: SaIconSource.material(
-            request.device == 'android' ? Icons.phone_android : Icons.devices,
-          ),
+          icon: deviceIcon(request.device == 'android' ? 'android' : null),
           title: SaText(request.name),
           content: SaText('${deviceLabel(t, request.device)}\n\n${pairT.approve}'),
           scrollable: true,
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: SaText(pairT.reject)),
-            FilledButton(
+            SaButton.text(
+              onPressed: () => Navigator.pop(context, false),
+              label: SaText(pairT.reject),
+            ),
+            SaButton.filled(
               onPressed: () => Navigator.pop(context, true),
-              child: SaText(t.common.add),
+              label: SaText(t.common.add),
             ),
           ],
         ),
@@ -184,13 +185,13 @@ class _SyncInvitePageState extends State<SyncInvitePage> with _PairingVisibility
           final link = _sync.invitation;
           return SyncBody(
             child: Column(
-              spacing: AppSpacing.m,
+              spacing: AppSpacing.s12,
               children: [
                 if (state.problem != null) SyncAlert(state),
                 if (link != null && state.expires != null)
                   SyncColumns(
                     first: Column(
-                      spacing: AppSpacing.m,
+                      spacing: AppSpacing.s12,
                       children: [
                         Semantics(
                           label: pairT.qr,
@@ -203,52 +204,56 @@ class _SyncInvitePageState extends State<SyncInvitePage> with _PairingVisibility
                             ),
                           ),
                         ),
-                        SaText(state.name ?? '', style: AppTextStyle.titleM),
+                        SaText(state.name ?? '', style: AppTextStyle.titleSmall),
                       ],
                     ),
                     second: Column(
-                      spacing: AppSpacing.m,
+                      spacing: AppSpacing.s12,
                       children: [
                         SaText(
                           state.discoveryFailed ? pairT.discovery : pairT.visible,
                           textAlign: TextAlign.center,
                         ),
                         if (state.discoveryFailed)
-                          TextButton(
+                          SaButton.text(
                             onPressed: state.busy ? null : _sync.retry,
-                            child: SaText(t.common.retry),
+                            label: SaText(t.common.retry),
                           ),
                         _Remaining(state.expires!),
                         Wrap(
-                          spacing: AppSpacing.s,
-                          runSpacing: AppSpacing.s,
+                          spacing: AppSpacing.s8,
+                          runSpacing: AppSpacing.s8,
                           alignment: WrapAlignment.center,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            SyncAction(pairT.share, Icons.share, () => _share(false)),
-                            IconButton.filledTonal(
+                            SyncAction(pairT.share, AppIcons.share, () => _share(false)),
+                            SaIconButton.tonal(
                               tooltip: pairT.copy,
                               onPressed: () => _share(true),
-                              icon: const Icon(Icons.copy),
+                              icon: AppIcons.copy,
                             ),
                           ],
                         ),
                         if (state.requests.isNotEmpty)
-                          OutlinedButton(
+                          SaButton.outlined(
                             onPressed: () => _approve(state),
-                            child: SaText(state.requests.first.name),
+                            label: SaText(state.requests.first.name),
                           ),
                       ],
                     ),
                   )
                 else if (state.busy)
-                  const LoadingIndicator()
+                  const SaLoadingIndicator()
                 else if (state.member != null) ...[
                   SaText(
                     state.problem == null ? pairT.expired : pairT.network,
                     textAlign: TextAlign.center,
                   ),
-                  SyncAction(pairT.newInvite, Icons.refresh, _sync.invite),
+                  SyncAction(
+                    pairT.newInvite,
+                    const SaIconSource.huge(HugeIconsStrokeRounded.refresh04),
+                    _sync.invite,
+                  ),
                 ],
               ],
             ),
@@ -369,7 +374,7 @@ class _SyncJoinPageState extends State<SyncJoinPage> with _PairingVisibility {
           title: syncT.merge,
           description: description,
           accept: syncT.join,
-          icon: Icons.merge,
+          icon: const SaIconSource.huge(HugeIconsStrokeRounded.merge),
         )) {
           return;
         }
@@ -396,11 +401,14 @@ class _SyncJoinPageState extends State<SyncJoinPage> with _PairingVisibility {
           final busy = _choosing || state.busy || state.blocked;
           return SyncBody(
             child: Column(
-              spacing: AppSpacing.s,
+              spacing: AppSpacing.s8,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (_readProblem case final message?)
-                  SaText(message, style: AppTextStyle.bodyL.copyWith(color: context.colors.error))
+                  SaText(
+                    message,
+                    style: AppTextStyle.bodyMedium.copyWith(color: context.colors.error),
+                  )
                 else if (state.problem != null)
                   SyncAlert(state),
                 if (state.joining)
@@ -408,54 +416,58 @@ class _SyncJoinPageState extends State<SyncJoinPage> with _PairingVisibility {
                 else if (state.member == null && !state.blocked)
                   SyncColumns(
                     first: Column(
-                      spacing: AppSpacing.s,
+                      spacing: AppSpacing.s8,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         if (_cameraAvailable)
                           SyncAction(
                             pairT.scan,
-                            Icons.qr_code_scanner,
+                            const SaIconSource.huge(HugeIconsStrokeRounded.qrCodeScan),
                             busy ? null : () => _choose(read: _scan),
                           ),
-                        FilledButton.tonalIcon(
-                          style: FilledButton.styleFrom(sizeVariant: ButtonSizeVariant.medium),
+                        SaButton.tonal(
+                          size: SaButtonSize.medium,
                           onPressed: busy
                               ? null
                               : () => _choose(read: _image, failure: syncT.damage.failed),
-                          icon: const Icon(Icons.image_outlined),
+                          icon: const SaIconSource.huge(HugeIconsStrokeRounded.image01),
                           label: SaText(pairT.image),
                         ),
                         SaListTile(
-                          leading: const Icon(Icons.content_paste),
+                          leading: const SaIcon(
+                            icon: SaIconSource.huge(HugeIconsStrokeRounded.clipboardPaste),
+                          ),
                           title: SaText(pairT.paste),
                           onTap: busy ? null : () => _choose(read: _paste),
                         ),
                       ],
                     ),
                     second: Column(
-                      spacing: AppSpacing.s,
+                      spacing: AppSpacing.s8,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        SaText(pairT.nearby, style: AppTextStyle.titleM),
+                        SaText(pairT.nearby, style: AppTextStyle.titleSmall),
                         if (state.discoveryFailed) ...[
                           SaText(pairT.discovery),
-                          TextButton(
+                          SaButton.text(
                             onPressed: busy ? null : _sync.retry,
-                            child: SaText(context.t.common.retry),
+                            label: SaText(context.t.common.retry),
                           ),
                         ] else if (!state.online && !busy)
                           SaText(pairT.network)
                         else if (state.nearby.isEmpty)
                           Row(
-                            spacing: AppSpacing.s,
+                            spacing: AppSpacing.s8,
                             children: [
-                              const LoadingIndicator(),
+                              const SaLoadingIndicator(),
                               Expanded(child: SaText(pairT.searching)),
                             ],
                           ),
                         for (final candidate in state.nearby)
                           SaListTile(
-                            leading: const Icon(Icons.devices),
+                            leading: const SaIcon(
+                              icon: SaIconSource.huge(HugeIconsStrokeRounded.computerPhoneSync),
+                            ),
                             title: SaText(candidate.name),
                             onTap: busy ? null : () => _choose(candidate: candidate),
                           ),
@@ -504,7 +516,7 @@ class _CameraState extends State<_Camera> {
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: SaText(t.common.cancel)),
+        SaButton.text(onPressed: () => Navigator.pop(context), label: SaText(t.common.cancel)),
       ],
     );
   }

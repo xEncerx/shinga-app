@@ -24,11 +24,11 @@ class HomeNarrowLayout extends StatelessWidget {
       selectedIndex: selectedIndex,
       onSelected: onSelected,
       style: const SaNavigationStyle(
-        margin: EdgeInsets.fromLTRB(AppSpacing.m, 0, AppSpacing.m, AppSpacing.m),
+        margin: EdgeInsets.fromLTRB(AppSpacing.s12, 0, AppSpacing.s12, AppSpacing.s12),
       ),
       items: [
         SaNavigationItem(
-          icon: const SaIconSource.huge(HugeIconsStrokeRounded.home07),
+          icon: AppIcons.home,
           label: t.home.title,
         ),
         SaNavigationItem(
@@ -36,7 +36,7 @@ class HomeNarrowLayout extends StatelessWidget {
           label: t.library.screen.title,
         ),
         SaNavigationItem(
-          icon: const SaIconSource.huge(HugeIconsStrokeRounded.puzzle),
+          icon: AppIcons.plugins,
           label: t.plugins.title,
         ),
         ReviewBadge.settings(context, t),

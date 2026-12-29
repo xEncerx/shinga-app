@@ -16,12 +16,12 @@ class SaShimmer extends StatelessWidget {
 
   /// The base color of the shimmer effect.
   ///
-  /// If not provided, it defaults to a semi-transparent version of the primary color.
+  /// Defaults to a neutral container tone.
   final Color? baseColor;
 
   /// The highlight color of the shimmer effect.
   ///
-  /// If not provided, it defaults to a slightly lighter version of the primary color.
+  /// Defaults to a contrasting neutral surface.
   final Color? highlightColor;
 
   /// The duration of the shimmer animation.
@@ -39,12 +39,12 @@ class SaShimmer extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
 
-    final primaryColor = colors.primary;
-    final effectiveColor = baseColor ?? primaryColor.withValues(alpha: 0.3);
+    final effectiveColor = baseColor ?? colors.surfaceContainerHigh;
 
     return Shimmer.fromColors(
       baseColor: effectiveColor,
-      highlightColor: highlightColor ?? Color.lerp(primaryColor, Colors.white, 0.1)!,
+      highlightColor: highlightColor ?? colors.surfaceContainerLowest,
+      enabled: !MediaQuery.disableAnimationsOf(context),
       period: period,
       loop: loop,
       child:

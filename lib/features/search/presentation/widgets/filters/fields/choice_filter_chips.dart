@@ -27,14 +27,12 @@ class ChoiceFilterChips extends StatelessWidget {
   Widget build(BuildContext context) => SingleChildScrollView(
     scrollDirection: Axis.horizontal,
     child: Row(
-      spacing: AppSpacing.xs,
+      spacing: AppSpacing.s4,
       children: [
         for (final option in options)
           SaChip(
             label: option.label.resolveLocale(Translations.of(context)),
-            leadingIcon: selected.contains(option.id)
-                ? const SaIconSource.material(Icons.check)
-                : null,
+            leadingIcon: selected.contains(option.id) ? AppIcons.check : null,
             onTap: () => onSelected(option.id),
           ),
       ],

@@ -120,13 +120,13 @@ class SaAppDialog extends StatelessWidget {
               child: Center(child: title),
             ),
       titlePadding: titlePadding,
-      titleTextStyle: titleTextStyle ?? AppTextStyle.h6.copyWith(color: colors.onSurface),
+      titleTextStyle: titleTextStyle ?? AppTextStyle.titleLarge.copyWith(color: colors.onSurface),
       content: content is Text || content is SaText
           ? DefaultTextStyle.merge(textAlign: TextAlign.center, child: content!)
           : content,
       contentPadding: contentPadding,
       contentTextStyle:
-          contentTextStyle ?? AppTextStyle.bodyL.copyWith(color: colors.onSurfaceVariant),
+          contentTextStyle ?? AppTextStyle.bodyMedium.copyWith(color: colors.onSurfaceVariant),
       actions: actions,
       actionsPadding: actionsPadding,
       actionsAlignment:
@@ -134,17 +134,13 @@ class SaAppDialog extends StatelessWidget {
       actionsOverflowAlignment: compactPair
           ? OverflowBarAlignment.center
           : OverflowBarAlignment.end,
-      actionsOverflowButtonSpacing: AppSpacing.s,
-      backgroundColor: backgroundColor ?? colors.surface,
+      actionsOverflowButtonSpacing: AppSpacing.s8,
+      backgroundColor: backgroundColor,
       elevation: elevation,
       shadowColor: shadowColor,
       insetPadding: insetPadding,
       clipBehavior: clipBehavior ?? Clip.none,
-      shape:
-          shape ??
-          RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.xl),
-          ),
+      shape: shape,
       alignment: alignment,
       constraints: constraints ?? const BoxConstraints(minWidth: 300, maxWidth: 700),
       scrollable: scrollable,

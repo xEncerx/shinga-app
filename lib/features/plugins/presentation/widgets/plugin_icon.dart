@@ -19,7 +19,7 @@ class PluginIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ClipRRect(
-      borderRadius: BorderRadius.circular(AppRadius.card),
+      borderRadius: BorderRadius.circular(AppRadius.r16),
       child: SizedBox.square(
         dimension: dimension,
         child: icon == null
@@ -40,7 +40,7 @@ class PluginIcon extends StatelessWidget {
     ),
     child: Center(
       child: SaIcon(
-        icon: const SaIconSource.huge(HugeIconsStrokeRounded.puzzle),
+        icon: AppIcons.plugins,
         color: context.colors.onSurfaceVariant,
       ),
     ),

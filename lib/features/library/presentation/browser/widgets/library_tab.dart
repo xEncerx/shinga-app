@@ -74,7 +74,7 @@ class _LibraryTabState extends State<LibraryTab> {
         if (cache == null) {
           return const SafeArea(
             top: false,
-            child: Center(child: CircularProgressIndicator()),
+            child: Center(child: SaLoadingIndicator()),
           );
         }
         return Stack(
@@ -97,26 +97,11 @@ class _LibraryTabState extends State<LibraryTab> {
             ),
             if (selection.$3)
               Positioned(
-                right: AppSpacing.m,
-                bottom: AppSpacing.m,
+                right: AppSpacing.s12,
+                bottom: AppSpacing.s12,
                 child: SafeArea(
                   top: false,
-                  child: ValueListenableBuilder(
-                    valueListenable: _showUp,
-                    builder: (_, show, _) => AnimatedScale(
-                      scale: show ? 1.0 : 0,
-                      duration: const Duration(milliseconds: 200),
-                      curve: Curves.easeOutCubic,
-                      child: SaFloatingActionButton(
-                        onPressed: () => _scroll.animateTo(
-                          0,
-                          duration: const Duration(milliseconds: 300),
-                          curve: Curves.easeOut,
-                        ),
-                        child: const SaIcon(icon: SaIconSource.material(Icons.arrow_upward)),
-                      ),
-                    ),
-                  ),
+                  child: TitleListScrollButton(controller: _scroll, visible: _showUp),
                 ),
               ),
           ],
@@ -214,15 +199,15 @@ class LibraryTabResults extends StatelessWidget {
           ),
           findChildIndexCallback: (key) => indices[key],
           padding: EdgeInsets.fromLTRB(
-            AppSpacing.m + safePadding.left,
-            AppSpacing.m,
-            AppSpacing.m + safePadding.right,
-            AppSpacing.m + safePadding.bottom,
+            AppSpacing.s12 + safePadding.left,
+            AppSpacing.s12,
+            AppSpacing.s12 + safePadding.right,
+            AppSpacing.s12 + safePadding.bottom,
           ),
           gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
             maxCrossAxisExtent: card ? TitleCard.defaultWidth : TitleTile.maxWidth,
-            mainAxisSpacing: AppSpacing.s,
-            crossAxisSpacing: AppSpacing.s,
+            mainAxisSpacing: AppSpacing.s8,
+            crossAxisSpacing: AppSpacing.s8,
             childAspectRatio: card ? TitleCard.defaultWidth / TitleCard.defaultHeight : 1,
             mainAxisExtent: card ? null : TitleTile.defaultHeight,
           ),
@@ -232,7 +217,7 @@ class LibraryTabResults extends StatelessWidget {
               cover: entry.cover,
               entryId: entry.id,
               thumbnailFirst: true,
-              borderRadius: BorderRadius.circular(card ? AppRadius.card - AppSpacing.s : 0),
+              borderRadius: BorderRadius.circular(card ? AppRadius.r16 - AppSpacing.s8 : 0),
             );
             void open() =>
                 context.router.push(TitleDetailRoute(target: TitleDetailTarget.saved(entry.id)));

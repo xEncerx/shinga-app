@@ -1,107 +1,174 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Defines the font families used throughout the application.
-class FontFamily {
-  /// The Nunito font family.
-  static const nunito = 'packages/ui_kit/Nunito';
-
-  /// The main font family used in the application.
-  static const String main = nunito;
+/// Fonts bundled with the toolkit.
+abstract final class FontFamily {
+  /// Nunito in the UI kit asset bundle.
+  static const main = 'packages/ui_kit/Nunito';
 }
 
-/// Defines text styles used throughout the application.
-abstract class AppTextStyle {
-  static const _headline = TextStyle(
-    fontFamily: FontFamily.nunito,
+/// Shared metrics for toolkit and Material text.
+abstract final class AppTextStyle {
+  /// 48/56, weight 700.
+  static const displayLarge = TextStyle(
+    fontFamily: FontFamily.main,
+    fontSize: 48,
+    height: 56 / 48,
+    fontWeight: FontWeight.w700,
+    letterSpacing: 0,
+  );
+
+  /// 40/48, weight 700.
+  static const displayMedium = TextStyle(
+    fontFamily: FontFamily.main,
+    fontSize: 40,
+    height: 48 / 40,
+    fontWeight: FontWeight.w700,
+    letterSpacing: 0,
+  );
+
+  /// 36/44, weight 700.
+  static const displaySmall = TextStyle(
+    fontFamily: FontFamily.main,
+    fontSize: 36,
+    height: 44 / 36,
+    fontWeight: FontWeight.w700,
+    letterSpacing: 0,
+  );
+
+  /// 32/40, weight 700.
+  static const headlineLarge = TextStyle(
+    fontFamily: FontFamily.main,
+    fontSize: 32,
+    height: 40 / 32,
+    fontWeight: FontWeight.w700,
+    letterSpacing: 0,
+  );
+
+  /// 28/36, weight 600.
+  static const headlineMedium = TextStyle(
+    fontFamily: FontFamily.main,
+    fontSize: 28,
+    height: 36 / 28,
     fontWeight: FontWeight.w600,
     letterSpacing: 0,
-    decoration: TextDecoration.none,
-    textBaseline: TextBaseline.alphabetic,
   );
 
-  static const _main = TextStyle(
-    fontFamily: FontFamily.nunito,
+  /// 24/32, weight 600.
+  static const headlineSmall = TextStyle(
+    fontFamily: FontFamily.main,
+    fontSize: 24,
+    height: 32 / 24,
+    fontWeight: FontWeight.w600,
     letterSpacing: 0,
-    decoration: TextDecoration.none,
-    textBaseline: TextBaseline.alphabetic,
   );
 
-  // When height is non-null, the line height of the span of text will be a
-  // multiple of font Size and be exactly fontSize * height logical pixels tall.
-
-  // For example, if want to have height 24.0, with font-size 20.0, we should
-  // have height property 1.2
-
-  /// Headline style with 60px font size.
-  static final TextStyle h0 = _headline.copyWith(fontSize: 60, height: 1);
-
-  /// Headline style with 48px font size.
-  static final TextStyle h1 = _headline.copyWith(fontSize: 48, height: 1.1);
-
-  /// Headline style with 40px font size.
-  static final TextStyle h2 = _headline.copyWith(fontSize: 40, height: 1.2);
-
-  /// Headline style with 36px font size.
-  static final TextStyle h3 = _headline.copyWith(fontSize: 36, height: 1.1);
-
-  /// Headline style with 32px font size.
-  static final TextStyle h4 = _headline.copyWith(fontSize: 32, height: 1.3);
-
-  /// Headline style with 24px font size.
-  static final TextStyle h5 = _headline.copyWith(fontSize: 24, height: 1.3);
-
-  /// Headline style with 20px font size.
-  static final TextStyle h6 = _headline.copyWith(fontSize: 20, height: 1.2);
-
-  /// Title style with 20px font size.
-  static final TextStyle titleL = _headline.copyWith(
-    fontSize: 20,
-    fontWeight: FontWeight.w700,
+  /// 22/28, weight 600.
+  static const titleLarge = TextStyle(
+    fontFamily: FontFamily.main,
+    fontSize: 22,
+    height: 28 / 22,
+    fontWeight: FontWeight.w600,
+    letterSpacing: 0,
   );
 
-  /// Title style with 18px font size.
-  static final TextStyle title = _headline.copyWith(fontSize: 18, height: 1.3);
+  /// 18/24, weight 600.
+  static const titleMedium = TextStyle(
+    fontFamily: FontFamily.main,
+    fontSize: 18,
+    height: 24 / 18,
+    fontWeight: FontWeight.w600,
+    letterSpacing: 0,
+  );
 
-  /// Medium title style with 16px font size and semibold weight.
-  static final TextStyle titleM = _main.copyWith(fontSize: 16, fontWeight: FontWeight.w600);
+  /// 16/22, weight 600.
+  static const titleSmall = TextStyle(
+    fontFamily: FontFamily.main,
+    fontSize: 16,
+    height: 22 / 16,
+    fontWeight: FontWeight.w600,
+    letterSpacing: 0,
+  );
 
-  /// Small title style with 14px font size and semibold weight.
-  static final TextStyle titleS = _main.copyWith(fontSize: 14, fontWeight: FontWeight.w600);
-
-  /// Large button text style with 16px font size and bold weight.
-  static final TextStyle buttonL = _main.copyWith(fontSize: 16, fontWeight: FontWeight.w700);
-
-  /// Small button text style with 14px font size and bold weight.
-  static final TextStyle buttonS = _main.copyWith(fontSize: 14, fontWeight: FontWeight.w600);
-
-  /// Tab text style with 14px font size and semibold weight.
-  static final TextStyle tab = _main.copyWith(fontSize: 14, fontWeight: FontWeight.w600);
-
-  /// Large body text style with 14px font size and medium weight.
-  static final TextStyle bodyL = _main.copyWith(fontSize: 14, fontWeight: FontWeight.w500);
-
-  /// Standard body text style with 13px font size and medium weight.
-  static final TextStyle body = _main.copyWith(fontSize: 13, fontWeight: FontWeight.w500);
-
-  /// Bold body text style with 14px font size and bold weight.
-  static final TextStyle bodyBold = _main.copyWith(fontSize: 14, fontWeight: FontWeight.w700);
-
-  /// Regular body text style with 13px font size and normal weight.
-  static final TextStyle bodyRegular = _main.copyWith(fontSize: 13);
-
-  /// Large caption text style with 12px font size and medium weight.
-  static final TextStyle captionL = _main.copyWith(fontSize: 12, fontWeight: FontWeight.w500);
-
-  /// Small caption text style with 11px font size and medium weight.
-  static final TextStyle captionS = _main.copyWith(fontSize: 11, fontWeight: FontWeight.w500);
-
-  /// Pin field text style with 16px font size and semibold weight.
-  static final TextStyle textField = _main.copyWith(fontSize: 16, fontWeight: FontWeight.w600);
-
-  /// Chip text style with 14px font size, bold weight, and increased letter spacing.
-  static final TextStyle chip = _main.copyWith(
-    fontSize: 14,
+  /// 16/24, weight 500.
+  static const bodyLarge = TextStyle(
+    fontFamily: FontFamily.main,
+    fontSize: 16,
+    height: 24 / 16,
     fontWeight: FontWeight.w500,
-    height: 1.2,
+    letterSpacing: 0,
   );
+
+  /// 14/20, weight 500.
+  static const bodyMedium = TextStyle(
+    fontFamily: FontFamily.main,
+    fontSize: 14,
+    height: 20 / 14,
+    fontWeight: FontWeight.w500,
+    letterSpacing: 0,
+  );
+
+  /// 12/16, weight 500.
+  static const bodySmall = TextStyle(
+    fontFamily: FontFamily.main,
+    fontSize: 12,
+    height: 16 / 12,
+    fontWeight: FontWeight.w500,
+    letterSpacing: 0,
+  );
+
+  /// 16/22, weight 700.
+  static const labelLarge = TextStyle(
+    fontFamily: FontFamily.main,
+    fontSize: 16,
+    height: 22 / 16,
+    fontWeight: FontWeight.w700,
+    letterSpacing: 0,
+  );
+
+  /// 14/20, weight 600.
+  static const labelMedium = TextStyle(
+    fontFamily: FontFamily.main,
+    fontSize: 14,
+    height: 20 / 14,
+    fontWeight: FontWeight.w600,
+    letterSpacing: 0,
+  );
+
+  /// 12/16, weight 600.
+  static const labelSmall = TextStyle(
+    fontFamily: FontFamily.main,
+    fontSize: 12,
+    height: 16 / 12,
+    fontWeight: FontWeight.w600,
+    letterSpacing: 0,
+  );
+
+  /// Material slots use the same metrics as explicit text roles.
+  static const theme = TextTheme(
+    displayLarge: displayLarge,
+    displayMedium: displayMedium,
+    displaySmall: displaySmall,
+    headlineLarge: headlineLarge,
+    headlineMedium: headlineMedium,
+    headlineSmall: headlineSmall,
+    titleLarge: titleLarge,
+    titleMedium: titleMedium,
+    titleSmall: titleSmall,
+    bodyLarge: bodyLarge,
+    bodyMedium: bodyMedium,
+    bodySmall: bodySmall,
+    labelLarge: labelLarge,
+    labelMedium: labelMedium,
+    labelSmall: labelSmall,
+  );
+}
+
+/// Emphasis using only bundled weights, preserving line metrics.
+extension AppTextEmphasis on TextStyle {
+  /// Increase the weight by one step, capped at bold.
+  TextStyle get emphasized => switch (fontWeight) {
+    FontWeight.w700 || FontWeight.w800 || FontWeight.w900 => this,
+    FontWeight.w600 => copyWith(fontWeight: FontWeight.w700),
+    _ => copyWith(fontWeight: FontWeight.w600),
+  };
 }

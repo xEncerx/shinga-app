@@ -1,9 +1,10 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:ui_kit/src/widgets/forms/controlled_form_field.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// A form-integrated PIN / OTP field that wraps [SaPinField] with [FormField].
-class SaFormPinField extends StatefulWidget {
+class SaFormPinField extends StatelessWidget {
   /// Creates a [SaFormPinField] widget.
   const SaFormPinField({
     super.key,
@@ -114,76 +115,56 @@ class SaFormPinField extends StatefulWidget {
   final Widget? cursorBuilder;
 
   @override
-  State<SaFormPinField> createState() => _SaFormPinFieldState();
-}
-
-class _SaFormPinFieldState extends State<SaFormPinField> {
-  late final TextEditingController _controller;
-  late final bool _ownsController;
-  bool _syncingFromField = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _ownsController = widget.controller == null;
-    _controller = widget.controller ?? TextEditingController(text: widget.initialValue ?? '');
-  }
-
-  @override
-  void dispose() {
-    if (_ownsController) _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return FormField<String>(
-      enabled: widget.enabled,
-      initialValue: _controller.text,
-      validator: widget.validator,
-      autovalidateMode: widget.autovalidateMode,
-      onSaved: widget.onSaved,
-      builder: (field) {
-        final fieldValue = field.value ?? '';
-        if (!_syncingFromField && fieldValue != _controller.text) {
-          _syncingFromField = true;
-          _controller.text = fieldValue;
-          _syncingFromField = false;
-        }
-
-        return SaPinField(
-          controller: _controller,
-          focusNode: widget.focusNode,
-          width: widget.width,
-          height: widget.height,
+  Widget build(BuildContext context) => $ControlledFormField(
+    controller: controller,
+    initialValue: initialValue,
+    validator: validator,
+    onSaved: onSaved,
+    autovalidateMode: autovalidateMode,
+    enabled: enabled,
+    builder: (field, activeController) => Column(
+      mainAxisSize: MainAxisSize.min,
+      spacing: AppSpacing.s4,
+      children: [
+        SaPinField(
+          controller: activeController,
+          focusNode: focusNode,
+          width: width,
+          height: height,
           showError: field.hasError,
-          enabled: widget.enabled,
-          focusedSizeFactor: widget.focusedSizeFactor,
-          defaultPinTheme: widget.defaultPinTheme,
-          focusedPinTheme: widget.focusedPinTheme,
-          submittedPinTheme: widget.submittedPinTheme,
-          errorPinTheme: widget.errorPinTheme,
-          disabledPinTheme: widget.disabledPinTheme,
-          textStyle: widget.textStyle,
-          length: widget.length,
-          spacing: widget.spacing,
-          inputFormatters: widget.inputFormatters,
-          keyboardType: widget.keyboardType,
-          cursorBuilder: widget.cursorBuilder,
-          onChanged: (v) {
-            if (!_syncingFromField) field.didChange(v);
-            widget.onChanged?.call(v);
-          },
+          enabled: enabled,
+          focusedSizeFactor: focusedSizeFactor,
+          defaultPinTheme: defaultPinTheme,
+          focusedPinTheme: focusedPinTheme,
+          submittedPinTheme: submittedPinTheme,
+          errorPinTheme: errorPinTheme,
+          disabledPinTheme: disabledPinTheme,
+          textStyle: textStyle,
+          length: length,
+          spacing: spacing,
+          inputFormatters: inputFormatters,
+          keyboardType: keyboardType,
+          cursorBuilder: cursorBuilder,
+          onChanged: onChanged,
           onCompleted: (v) {
             field.save();
-            widget.onCompleted?.call(v);
+            onCompleted?.call(v);
           },
           onSubmitted: (v) {
             field.save();
-            widget.onSubmitted?.call(v);
+            onSubmitted?.call(v);
           },
-        );
-      },
-    );
-  }
+        ),
+        if (field.errorText case final error?)
+          Semantics(
+            liveRegion: true,
+            child: SaText(
+              error,
+              style: AppTextStyle.bodySmall.copyWith(color: context.colors.error),
+              textAlign: TextAlign.center,
+            ),
+          ),
+      ],
+    ),
+  );
 }

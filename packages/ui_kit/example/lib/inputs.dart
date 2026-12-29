@@ -1,0 +1,262 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:ui_kit/ui_kit.dart';
+import 'package:ui_kit_catalog/sample_data.dart';
+import 'package:ui_kit_catalog/samples.dart';
+
+/// Text, numeric, PIN and color editors.
+const Widget inputsPage = _Inputs();
+
+/// Single, multiple and three-state choices.
+const Widget selectionPage = _Selection();
+
+class _Inputs extends StatefulWidget {
+  const _Inputs();
+
+  @override
+  State<_Inputs> createState() => _InputsState();
+}
+
+class _InputsState extends State<_Inputs> {
+  bool _disabled = false;
+  bool _readOnly = false;
+  bool _error = false;
+  bool _filled = true;
+  bool _password = false;
+  int _digits = 0;
+
+  @override
+  Widget build(BuildContext context) => SampleStack([
+    Playground.split(
+      preview: SaTextField(
+        labelText: 'Sample text',
+        hintText: 'Write a note',
+        enabled: !_disabled,
+        readOnly: _readOnly,
+        filled: _filled,
+        errorText: _error ? 'A note is required' : null,
+        isPassword: _password,
+        passwordToggleLabel: (visible) => visible ? 'Hide text' : 'Show text',
+        prefixIcon: const SaIcon(icon: AppIcons.edit),
+      ),
+      controls: [
+        SampleToggle('Filled', _filled, (value) => setState(() => _filled = value)),
+        SampleToggle('Obscure', _password, (value) => setState(() => _password = value)),
+        SampleToggle('Error', _error, (value) => setState(() => _error = value)),
+        SampleToggle('Read only', _readOnly, (value) => setState(() => _readOnly = value)),
+        SampleToggle('Disabled', _disabled, (value) => setState(() => _disabled = value)),
+      ],
+    ),
+    Sample(
+      'PIN',
+      SampleStack([
+        Center(
+          child: SaPinField(
+            length: 4,
+            onChanged: (value) => setState(() => _digits = value.length),
+          ),
+        ),
+        SaText(
+          _digits == 4 ? 'Entry complete' : '$_digits of 4 entered',
+          textAlign: TextAlign.center,
+        ),
+      ], gap: AppSpacing.s12),
+    ),
+    const _Range(),
+    const _ColorEditor(),
+  ]);
+}
+
+class _Range extends StatefulWidget {
+  const _Range();
+
+  @override
+  State<_Range> createState() => _RangeState();
+}
+
+class _RangeState extends State<_Range> {
+  final _form = GlobalKey<FormState>();
+  SaNumericDraft _lower = SaNumericDraft.parse('');
+  SaNumericDraft _upper = SaNumericDraft.parse('');
+
+  @override
+  Widget build(BuildContext context) => Sample(
+    'Numeric range',
+    Form(
+      key: _form,
+      autovalidateMode: AutovalidateMode.onUserInteraction,
+      child: SampleStack([
+        SaNumericRange(
+          lower: SaNumericField(
+            label: 'From',
+            invalidText: 'Enter a number',
+            onChanged: (draft) => setState(() => _lower = draft),
+          ),
+          upper: SaNumericField(
+            label: 'To',
+            invalidText: 'Enter a number',
+            onChanged: (draft) => setState(() => _upper = draft),
+            validator: (draft) {
+              final low = _lower.value;
+              final high = draft.value;
+              return low != null && high != null && high < low ? 'Below minimum' : null;
+            },
+          ),
+        ),
+        SaText(
+          'From: ${_lower.value ?? _lower.status.name} · To: ${_upper.value ?? _upper.status.name}',
+        ),
+      ], gap: AppSpacing.s12),
+    ),
+  );
+}
+
+class _ColorEditor extends StatefulWidget {
+  const _ColorEditor();
+
+  @override
+  State<_ColorEditor> createState() => _ColorEditorState();
+}
+
+class _ColorEditorState extends State<_ColorEditor> {
+  Color? _color;
+  bool _alpha = true;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = _color ?? context.colors.primary;
+    return Sample(
+      'Color picker',
+      Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 380),
+          child: SampleStack([
+            SampleRow([
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: color,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: context.colors.outline),
+                ),
+                child: const SizedBox.square(dimension: 40),
+              ),
+              SaText(argbLabel(color)),
+            ]),
+            SaColorPicker(
+              value: color,
+              enableAlpha: _alpha,
+              onChanged: (value) => setState(() => _color = value),
+            ),
+            SampleToggle('Alpha channel', _alpha, (value) => setState(() => _alpha = value)),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: SaButton.outlined(
+                label: const SaText('Edit in dialog'),
+                onPressed: () async {
+                  final result = await showSaColorPickerDialog(
+                    context: context,
+                    initialColor: color,
+                    title: 'Choose color',
+                    cancelLabel: 'Cancel',
+                    confirmLabel: 'Apply',
+                    enableAlpha: _alpha,
+                  );
+                  if (mounted && result != null) {
+                    setState(() => _color = result);
+                  }
+                },
+              ),
+            ),
+          ], gap: AppSpacing.s12),
+        ),
+      ),
+    );
+  }
+}
+
+class _Selection extends StatefulWidget {
+  const _Selection();
+
+  @override
+  State<_Selection> createState() => _SelectionState();
+}
+
+class _SelectionState extends State<_Selection> {
+  bool? _available;
+  String _topic = sampleTopics.first;
+  SaSelectionIntent _include = SaSelectionIntent.neutral;
+  SaSelectionIntent _filter = SaSelectionIntent.neutral;
+  final _tags = <String>{};
+
+  @override
+  Widget build(BuildContext context) => SampleStack([
+    Sample(
+      'Single choice',
+      SampleStack([
+        SampleChoice(
+          'Topic',
+          {for (final topic in sampleTopics) topic: topic},
+          _topic,
+          (value) => setState(() => _topic = value),
+        ),
+        SaOptionalBooleanSelector(
+          value: _available,
+          unsetLabel: 'All',
+          falseLabel: 'Unread',
+          trueLabel: 'Read',
+          onChanged: (value) => setState(() => _available = value),
+        ),
+        SaText(
+          '$_topic · ${switch (_available) {
+            null => 'All entries',
+            true => 'Read only',
+            false => 'Unread only',
+          }}',
+        ),
+      ], gap: AppSpacing.s16),
+    ),
+    Sample(
+      'Chips',
+      SampleStack([
+        SaChipGroup(
+          maxVisibleChips: 3,
+          expandButtonLabel: 'More',
+          collapseButtonLabel: 'Less',
+          chips: [
+            for (final topic in sampleTopics)
+              SaChip(
+                label: topic,
+                leadingIcon: _tags.contains(topic) ? AppIcons.check : AppIcons.add,
+                onTap: () => setState(() {
+                  if (!_tags.add(topic)) {
+                    _tags.remove(topic);
+                  }
+                }),
+              ),
+          ],
+        ),
+        SaText(_tags.isEmpty ? 'No tags' : _tags.join(' · ')),
+      ], gap: AppSpacing.s12),
+    ),
+    Sample(
+      'Filter intent',
+      SampleStack([
+        SaIntentSwitchListTile(
+          title: 'Favorites',
+          neutralLabel: 'Any',
+          includeLabel: 'Required',
+          value: _include,
+          onChanged: (value) => setState(() => _include = value),
+        ),
+        const SaDivider(),
+        SaIntentSwitchListTile(
+          title: 'Archived',
+          neutralLabel: 'Any',
+          includeLabel: 'Required',
+          excludeLabel: 'Excluded',
+          value: _filter,
+          onChanged: (value) => setState(() => _filter = value),
+        ),
+      ], gap: AppSpacing.s4),
+    ),
+  ]);
+}

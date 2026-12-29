@@ -105,7 +105,7 @@ class TitleCover extends StatelessWidget {
     };
     if (opacity != null) content = Opacity(opacity: opacity!, child: content);
     content = ClipRRect(
-      borderRadius: borderRadius ?? BorderRadius.circular(AppRadius.card),
+      borderRadius: borderRadius ?? BorderRadius.circular(AppRadius.r16),
       child: content,
     );
     if (aspectRatio != null) {

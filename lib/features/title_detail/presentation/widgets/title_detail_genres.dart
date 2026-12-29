@@ -15,9 +15,9 @@ class TitleDetailGenres extends StatelessWidget {
     if (genres.isEmpty) return const SizedBox.shrink();
     final t = Translations.of(context);
 
-    return SaSectionCard.transparent(
-      headerLabel: SaText(t.titleDetail.genres),
-      headerIcon: const SaIcon(icon: SaIconSource.material(Icons.category)),
+    return SaSection(
+      title: SaText(t.titleDetail.genres),
+      icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.tags)),
       child: SaChipGroup(
         expandButtonLabel: t.titleDetail.common.showMoreChips,
         collapseButtonLabel: t.titleDetail.common.showLessChips,

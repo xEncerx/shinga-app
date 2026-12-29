@@ -58,7 +58,7 @@ class TransferConfirmationDialog extends StatelessWidget {
                   identity: '${entry.key.pluginId} / ${entry.key.titleId}',
                 ),
                 const Center(
-                  child: SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.arrowDown01)),
+                  child: SaIcon(icon: AppIcons.expand),
                 ),
               ],
               _SourceRow(
@@ -69,66 +69,68 @@ class TransferConfirmationDialog extends StatelessWidget {
               if (unavailable != null) ...[
                 SaText(unavailable),
                 if (candidate is CandidateState$Failure)
-                  SaTextButton(
+                  SaButton.text(
                     onPressed: context.read<CandidateCubit>().load,
-                    child: SaText(t.common.retry),
+                    label: SaText(t.common.retry),
                   ),
               ],
-              const SizedBox(height: AppSpacing.s),
+              const SizedBox(height: AppSpacing.s8),
               if (entry != null)
-                SaSectionCard(
-                  headerLabel: SaText(d.userData),
-                  headerIcon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.user02)),
-                  child: Builder(
-                    builder: (context) {
-                      final user = entry.userState;
-                      final bookmark = (candidate as CandidateState$Ready).bookmark;
-                      final count = MetadataField.values
-                          .where((field) => !entry.metadata.override(field).isInherited)
-                          .length;
-                      return Column(
-                        children: [
-                          _ValueRow(
-                            icon: HugeIconsStrokeRounded.bookmark01,
-                            label: d.bookmark,
-                            value: bookmark?.i18n(t) ?? user.bookmarkId,
-                          ),
-                          _ValueRow(
-                            icon: HugeIconsStrokeRounded.bookOpen01,
-                            label: d.progress,
-                            value:
-                                '${d.chapter} ${user.progress.chapter.isEmpty ? d.none : user.progress.chapter}, ${d.volume} ${user.progress.volume.isEmpty ? d.none : user.progress.volume}',
-                          ),
-                          _ValueRow(
-                            icon: HugeIconsStrokeRounded.star,
-                            label: d.rating,
-                            value: user.rating?.toString() ?? d.none,
-                          ),
-                          _ValueRow(
-                            icon: HugeIconsStrokeRounded.note01,
-                            label: d.note,
-                            value: user.note.isEmpty ? d.none : d.present,
-                          ),
-                          _ValueRow(
-                            icon: HugeIconsStrokeRounded.edit04,
-                            label: d.overrides,
-                            value: d.changes(count: count),
-                          ),
-                        ],
-                      );
-                    },
+                SaCard(
+                  child: SaSection(
+                    title: SaText(d.userData),
+                    icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.user02)),
+                    child: Builder(
+                      builder: (context) {
+                        final user = entry.userState;
+                        final bookmark = (candidate as CandidateState$Ready).bookmark;
+                        final count = MetadataField.values
+                            .where((field) => !entry.metadata.override(field).isInherited)
+                            .length;
+                        return Column(
+                          children: [
+                            _ValueRow(
+                              icon: const SaIconSource.huge(HugeIconsStrokeRounded.bookmark01),
+                              label: d.bookmark,
+                              value: bookmark?.i18n(t) ?? user.bookmarkId,
+                            ),
+                            _ValueRow(
+                              icon: const SaIconSource.huge(HugeIconsStrokeRounded.bookOpen01),
+                              label: d.progress,
+                              value:
+                                  '${d.chapter} ${user.progress.chapter.isEmpty ? d.none : user.progress.chapter}, ${d.volume} ${user.progress.volume.isEmpty ? d.none : user.progress.volume}',
+                            ),
+                            _ValueRow(
+                              icon: const SaIconSource.huge(HugeIconsStrokeRounded.star),
+                              label: d.rating,
+                              value: user.rating?.toString() ?? d.none,
+                            ),
+                            _ValueRow(
+                              icon: const SaIconSource.huge(HugeIconsStrokeRounded.note01),
+                              label: d.note,
+                              value: user.note.isEmpty ? d.none : d.present,
+                            ),
+                            _ValueRow(
+                              icon: AppIcons.edit,
+                              label: d.overrides,
+                              value: d.changes(count: count),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
                   ),
                 ),
-              const SizedBox(height: AppSpacing.m),
+              const SizedBox(height: AppSpacing.s12),
               _PreservationWarning(label: d.warning, message: d.preserved),
             ],
           ),
           actions: [
-            SaTextButton(
+            SaButton.text(
               onPressed: () => Navigator.of(context).pop(),
-              child: SaText(t.common.cancel),
+              label: SaText(t.common.cancel),
             ),
-            SaPrimaryButton(
+            SaButton.filled(
               onPressed: entry == null || entry.key == destination || unavailable != null
                   ? null
                   : () {
@@ -139,7 +141,7 @@ class TransferConfirmationDialog extends StatelessWidget {
                         Navigator.of(context).pop(entry.key);
                       }
                     },
-              child: SaText(t.titleDetail.transfer.use),
+              label: SaText(t.titleDetail.transfer.use),
             ),
           ],
         );
@@ -158,28 +160,26 @@ class _SourceRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SaListTile(
     leading: const SaDecoratedIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.internet)),
-    title: SaText('$label: $name', style: AppTextStyle.titleM),
+    title: SaText('$label: $name'),
     subtitle: SaText(identity),
-    tileColor: Colors.transparent,
-    contentPadding: const EdgeInsets.symmetric(vertical: AppSpacing.s),
+    contentPadding: const EdgeInsets.symmetric(vertical: AppSpacing.s8),
   );
 }
 
 class _ValueRow extends StatelessWidget {
   const _ValueRow({required this.icon, required this.label, required this.value});
 
-  final List<List<dynamic>> icon;
+  final SaIconSource icon;
   final String label;
   final String value;
 
   @override
   Widget build(BuildContext context) => SaListTile(
-    leading: SaDecoratedIcon(icon: SaIconSource.huge(icon)),
-    title: SaText(label, style: AppTextStyle.titleS),
+    leading: SaDecoratedIcon(icon: icon),
+    title: SaText(label),
     trailing: Expanded(
-      child: SaText(value, textAlign: TextAlign.end, style: AppTextStyle.bodyBold),
+      child: SaText(value, textAlign: TextAlign.end, style: AppTextStyle.bodyMedium.emphasized),
     ),
-    tileColor: Colors.transparent,
     contentPadding: EdgeInsets.zero,
   );
 }
@@ -192,25 +192,27 @@ class _PreservationWarning extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = context.appColors.warning;
+    final color = context.appColors.onWarningContainer;
     return Container(
       decoration: BoxDecoration(
-        color: color.withValues(alpha: .12),
+        color: context.appColors.warningContainer,
         border: Border(left: BorderSide(color: color, width: 4)),
       ),
-      padding: const EdgeInsets.all(AppSpacing.m),
+      padding: const EdgeInsets.all(AppSpacing.s12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: AppSpacing.s,
+        spacing: AppSpacing.s8,
         children: [
           Row(
             children: [
-              SaIcon(icon: const SaIconSource.huge(HugeIconsStrokeRounded.alert02), color: color),
-              const SizedBox(width: AppSpacing.s),
-              Expanded(child: SaText(label, style: AppTextStyle.titleS)),
+              SaIcon(icon: AppIcons.warning, color: color),
+              const SizedBox(width: AppSpacing.s8),
+              Expanded(
+                child: SaText(label, style: AppTextStyle.labelMedium.copyWith(color: color)),
+              ),
             ],
           ),
-          SaText(message, style: AppTextStyle.body),
+          SaText(message, style: AppTextStyle.bodyMedium.copyWith(color: color)),
         ],
       ),
     );

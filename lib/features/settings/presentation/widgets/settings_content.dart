@@ -13,7 +13,7 @@ class SettingsContent extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) => SingleChildScrollView(
       padding: EdgeInsets.all(
-        constraints.maxWidth >= AppBreakpoints.desktop ? AppSpacing.xl : AppSpacing.l,
+        constraints.maxWidth >= AppBreakpoints.desktop ? AppSpacing.s24 : AppSpacing.s16,
       ),
       child: Center(
         child: ConstrainedBox(

@@ -58,11 +58,11 @@ class _WebViewNavigationBarState extends State<WebViewNavigationBar> {
     return AppBar(
       automaticallyImplyLeading: false,
       title: Row(
-        spacing: AppSpacing.s,
+        spacing: AppSpacing.s8,
         children: [
-          SaIconButton(
+          SaIconButton.standard(
             tooltip: t.common.close,
-            icon: const SaIcon(icon: SaIconSource.material(Icons.close_rounded)),
+            icon: AppIcons.close,
             onPressed: widget.onClose,
           ),
           Expanded(
@@ -73,21 +73,15 @@ class _WebViewNavigationBarState extends State<WebViewNavigationBar> {
               keyboardType: TextInputType.url,
               textInputAction: TextInputAction.go,
               suffixIcon: !widget.isLoading
-                  ? SaIconButton(
+                  ? SaIconButton.standard(
                       tooltip: t.reader.webview.refresh,
-                      icon: SaIcon(
-                        icon: const SaIconSource.material(Icons.refresh),
-                        color: colorScheme.onSurfaceVariant,
-                      ),
+                      icon: const SaIconSource.huge(HugeIconsStrokeRounded.refresh04),
                       onPressed: () => _run(widget.webViewController?.reload()),
                       // Stop loading
                     )
-                  : SaIconButton(
+                  : SaIconButton.standard(
                       tooltip: t.reader.webview.stop,
-                      icon: SaIcon(
-                        icon: const SaIconSource.material(Icons.close),
-                        color: colorScheme.onSurfaceVariant,
-                      ),
+                      icon: AppIcons.close,
                       onPressed: () async {
                         final controller = widget.webViewController;
                         if (controller == null) return;
@@ -105,11 +99,11 @@ class _WebViewNavigationBarState extends State<WebViewNavigationBar> {
           ),
         ],
       ),
-      actionsPadding: const EdgeInsets.only(right: AppSpacing.m),
+      actionsPadding: const EdgeInsets.only(right: AppSpacing.s12),
       actions: [
         if (isWide) _buildNavigationMenu(),
         PopupMenuButton<String>(
-          icon: const SaIcon(icon: SaIconSource.material(Icons.more_vert)),
+          icon: const SaIcon(icon: AppIcons.more),
           tooltip: t.reader.webview.menu,
           color: colorScheme.surface,
           offset: const Offset(0, kMinInteractiveDimension),
@@ -145,9 +139,9 @@ class _WebViewNavigationBarState extends State<WebViewNavigationBar> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        SaIconButton(
+        SaIconButton.standard(
           tooltip: t.reader.webview.back,
-          icon: const SaIcon(icon: SaIconSource.material(Icons.arrow_back_ios_rounded)),
+          icon: AppIcons.back,
           onPressed: widget.canGoBack
               ? () async {
                   if (needPopMenu) {
@@ -157,10 +151,10 @@ class _WebViewNavigationBarState extends State<WebViewNavigationBar> {
                 }
               : null,
         ),
-        const SizedBox(width: AppSpacing.m),
-        SaIconButton(
+        const SizedBox(width: AppSpacing.s12),
+        SaIconButton.standard(
           tooltip: t.reader.webview.forward,
-          icon: const SaIcon(icon: SaIconSource.material(Icons.arrow_forward_ios_rounded)),
+          icon: AppIcons.forward,
           onPressed: widget.canGoForward
               ? () async {
                   if (needPopMenu) {

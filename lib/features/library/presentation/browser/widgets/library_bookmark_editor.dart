@@ -100,7 +100,7 @@ class _LibraryBookmarkEditorState extends State<LibraryBookmarkEditor> {
         closeLabel: t.common.close,
         content: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: AppSpacing.m,
+          spacing: AppSpacing.s12,
           children: [
             SaTextField(
               controller: _name,
@@ -110,14 +110,14 @@ class _LibraryBookmarkEditorState extends State<LibraryBookmarkEditor> {
               onChanged: (_) => setState(() => _builtinName = false),
             ),
             if (widget.bookmark?.builtinKey != null)
-              SaTextButton(
+              SaButton.text(
                 onPressed: saving
                     ? null
                     : () => setState(() {
                         _builtinName = true;
                         _name.clear();
                       }),
-                child: SaText(t.library.editor.resetName),
+                label: SaText(t.library.editor.resetName),
               ),
             SaListTile(
               leading: SizedBox.square(
@@ -130,7 +130,6 @@ class _LibraryBookmarkEditorState extends State<LibraryBookmarkEditor> {
                 ),
               ),
               title: SaText(t.library.editor.changeIcon),
-              tileColor: Colors.transparent,
               enabled: !saving,
               onTap: _pickIcon,
             ),
@@ -138,25 +137,24 @@ class _LibraryBookmarkEditorState extends State<LibraryBookmarkEditor> {
               leading: DecoratedBox(
                 decoration: BoxDecoration(
                   color: _color,
-                  borderRadius: BorderRadius.circular(AppRadius.s),
+                  borderRadius: BorderRadius.circular(AppRadius.r4),
                 ),
                 child: const SizedBox.square(dimension: 32),
               ),
               title: SaText(t.library.editor.changeColor),
-              tileColor: Colors.transparent,
               enabled: !saving,
               onTap: _pickColor,
             ),
           ],
         ),
         actions: [
-          SaTextButton(
+          SaButton.text(
             onPressed: saving ? null : () => Navigator.of(context).pop(),
-            child: SaText(t.common.cancel),
+            label: SaText(t.common.cancel),
           ),
-          SaTextButton(
+          SaButton.text(
             onPressed: saving || (!_builtinName && _name.text.trim().isEmpty) ? null : _save,
-            child: SaText(t.common.save),
+            label: SaText(t.common.save),
           ),
         ],
       );

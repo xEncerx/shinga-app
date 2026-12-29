@@ -64,18 +64,18 @@ class _LibraryBodyState extends State<_LibraryBody> {
         appBar: AppBar(
           title: SaTextField(
             hintText: t.search.hint,
-            prefixIcon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.search01)),
+            prefixIcon: const SaIcon(icon: AppIcons.search),
             onChanged: (text) => owner.add(LibrarySearchChanged(text)),
           ),
           actions: [
-            SaIconButton(
+            SaIconButton.standard(
               tooltip: t.library.conflicts.title,
-              icon: const SaIcon(icon: SaIconSource.material(Icons.difference_outlined)),
+              icon: const SaIconSource.huge(HugeIconsStrokeRounded.gitCompare),
               onPressed: () => context.router.root.push(ConflictReviewRoute()),
             ),
             const LibrarySortMenu(),
           ],
-          actionsPadding: const EdgeInsets.only(right: AppSpacing.m),
+          actionsPadding: const EdgeInsets.only(right: AppSpacing.s12),
         ),
         body:
             BlocSelector<
@@ -202,19 +202,19 @@ class _LibraryTabContentState extends State<_LibraryTabContent> {
                   ? const SizedBox.shrink()
                   : TabBar(
                       isScrollable: true,
-                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s),
+                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s8),
                       tabs: [
                         for (final bookmark in widget.bookmarks)
                           Tab(
                             key: ValueKey(bookmark.id),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
-                              spacing: AppSpacing.s,
+                              spacing: AppSpacing.s8,
                               children: [
                                 SaIcon(icon: bookmark.icon, color: Color(bookmark.argb)),
                                 SaText(
                                   bookmark.i18n(t),
-                                  style: AppTextStyle.body,
+                                  style: AppTextStyle.bodyMedium,
                                 ),
                               ],
                             ),
@@ -223,10 +223,10 @@ class _LibraryTabContentState extends State<_LibraryTabContent> {
                     ),
             ),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.m),
-              child: SaIconButton(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s12),
+              child: SaIconButton.standard(
                 tooltip: t.library.manager.title,
-                icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.allBookmark)),
+                icon: const SaIconSource.huge(HugeIconsStrokeRounded.allBookmark),
                 onPressed: () => showSaAdaptiveSurface<void>(
                   context: context,
                   barrierLabel: t.common.close,
@@ -247,7 +247,7 @@ class _LibraryTabContentState extends State<_LibraryTabContent> {
               : SafeArea(
                   top: false,
                   child: loading
-                      ? const Center(child: CircularProgressIndicator())
+                      ? const Center(child: SaLoadingIndicator())
                       : widget.status == LibraryBookmarksStatus.failure
                       ? SaStateMessage.error(
                           title: t.library.errors.load,

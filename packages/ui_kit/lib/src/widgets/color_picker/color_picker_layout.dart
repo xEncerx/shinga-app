@@ -3,7 +3,7 @@ part of 'color_picker.dart';
 const double _pickerWidth = 352;
 const double _svMaximumHeight = 220;
 
-class _PickerParentData extends ContainerBoxParentData<RenderBox> {}
+class _PickerParentData extends ContainerBoxParentData<RenderBox>;
 
 // Measures the editors first, then gives the SV field the remaining height.
 // A render layout avoids both speculative LayoutBuilder calls from AlertDialog's
@@ -45,7 +45,7 @@ class _RenderPickerLayout extends RenderBox
   @override
   double computeMaxIntrinsicHeight(double width) =>
       _fieldHeight(width.isFinite ? width : _pickerWidth, _svMaximumHeight) +
-      AppSpacing.m +
+      AppSpacing.s12 +
       lastChild!.getMaxIntrinsicHeight(width);
 
   @override
@@ -58,9 +58,9 @@ class _RenderPickerLayout extends RenderBox
         maxHeight: constraints.maxHeight,
       ),
     );
-    final height = _fieldHeight(width, constraints.maxHeight - controls.height - AppSpacing.m);
+    final height = _fieldHeight(width, constraints.maxHeight - controls.height - AppSpacing.s12);
     return constraints.constrain(
-      Size(width, controls.height + (height > 0 ? height + AppSpacing.m : 0)),
+      Size(width, controls.height + (height > 0 ? height + AppSpacing.s12 : 0)),
     );
   }
 
@@ -76,10 +76,13 @@ class _RenderPickerLayout extends RenderBox
         ),
         parentUsesSize: true,
       );
-    final height = _fieldHeight(width, constraints.maxHeight - controls.size.height - AppSpacing.m);
+    final height = _fieldHeight(
+      width,
+      constraints.maxHeight - controls.size.height - AppSpacing.s12,
+    );
     final field = firstChild!..layout(BoxConstraints.tightFor(width: width, height: height));
     size = constraints.constrain(
-      Size(width, controls.size.height + (height > 0 ? height + AppSpacing.m : 0)),
+      Size(width, controls.size.height + (height > 0 ? height + AppSpacing.s12 : 0)),
     );
     (field.parentData! as ContainerBoxParentData<RenderBox>).offset = Offset.zero;
     (controls.parentData! as ContainerBoxParentData<RenderBox>).offset = Offset(

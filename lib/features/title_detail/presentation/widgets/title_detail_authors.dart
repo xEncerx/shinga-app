@@ -15,9 +15,9 @@ class TitleDetailAuthors extends StatelessWidget {
     if (authors.isEmpty) return const SizedBox.shrink();
     final t = Translations.of(context);
 
-    return SaSectionCard.transparent(
-      headerLabel: SaText(t.titleDetail.authors),
-      headerIcon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.user)),
+    return SaSection(
+      title: SaText(t.titleDetail.authors),
+      icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.user)),
       child: SaChipGroup(
         expandButtonLabel: t.titleDetail.common.showMoreChips,
         collapseButtonLabel: t.titleDetail.common.showLessChips,

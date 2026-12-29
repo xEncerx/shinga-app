@@ -91,13 +91,14 @@ class _EditorState extends State<_Editor> {
           title: SaText(t.library.metadataEditor.discardDialog.title),
           content: SaText(t.library.metadataEditor.discardDialog.description),
           actions: [
-            SaTextButton(
+            SaButton.text(
               onPressed: () => Navigator.of(context).pop(false),
-              child: SaText(t.common.cancel),
+              label: SaText(t.common.cancel),
             ),
-            SaTextButton(
+            SaButton.text(
+              tone: SaButtonTone.destructive,
               onPressed: () => Navigator.of(context).pop(true),
-              child: SaText(t.library.metadataEditor.discardDialog.confirm),
+              label: SaText(t.library.metadataEditor.discardDialog.confirm),
             ),
           ],
         ),
@@ -159,13 +160,13 @@ class _EditorState extends State<_Editor> {
           ],
         ),
         actions: [
-          SaTextButton(
+          SaButton.text(
             onPressed: () => Navigator.of(context).pop(false),
-            child: SaText(t.common.cancel),
+            label: SaText(t.common.cancel),
           ),
-          SaTextButton(
+          SaButton.text(
             onPressed: () => Navigator.of(context).pop(true),
-            child: SaText(t.library.metadataEditor.resetDialog.apply),
+            label: SaText(t.library.metadataEditor.resetDialog.apply),
           ),
         ],
       ),
@@ -213,17 +214,17 @@ class _EditorState extends State<_Editor> {
               onPressed: state.saving ? null : _exit,
             ),
             actions: [
-              SaIconButton(
-                icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.save)),
+              SaIconButton.standard(
+                icon: const SaIconSource.huge(HugeIconsStrokeRounded.save),
                 onPressed: state.saving || entry == null ? null : _save,
                 tooltip: t.common.save,
               ),
             ],
-            actionsPadding: const EdgeInsets.only(right: AppSpacing.s),
+            actionsPadding: const EdgeInsets.only(right: AppSpacing.s8),
           ),
           body: SafeArea(
             child: !state.loaded
-                ? const Center(child: CircularProgressIndicator())
+                ? const Center(child: SaLoadingIndicator())
                 : entry == null
                 ? Center(
                     child: state.failure != null || state.unexpectedFailure
@@ -231,179 +232,169 @@ class _EditorState extends State<_Editor> {
                         : SaStateMessage.empty(title: t.library.metadataEditor.missing),
                   )
                 : SingleChildScrollView(
-                    padding: const EdgeInsets.all(AppSpacing.m),
+                    padding: const EdgeInsets.all(AppSpacing.s12),
                     child: Center(
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 1200),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
-                          spacing: AppSpacing.m,
+                          spacing: AppSpacing.s12,
                           children: [
-                            Card(
-                              child: Padding(
-                                padding: const EdgeInsets.all(AppSpacing.m),
-                                child: LayoutBuilder(
-                                  builder: (context, constraints) {
-                                    final coverWidget = MetadataEditorCover(
-                                      cover: cover,
-                                      entryId: entry.id,
-                                      prepared: state.cover,
-                                      editLabel: t.library.metadataEditor.editCover,
-                                      deleteLabel: t.library.metadataEditor.deleteCover,
-                                      resetLabel: t.library.metadataEditor.reset,
-                                      onEdit: state.saving ? null : _editCover,
-                                      onDelete: state.saving
-                                          ? null
-                                          : () => cubit.setCover(edit: MetadataField.cover.clear()),
-                                      onReset: state.saving
-                                          ? null
-                                          : () => cubit.setCover(
-                                              edit: MetadataField.cover.inherit(),
-                                            ),
-                                    );
-                                    final names = Column(
-                                      spacing: AppSpacing.m,
-                                      children: [
-                                        MetadataEditorField(
-                                          label: t.library.metadataEditor.name,
-                                          resetTooltip: t.library.metadataEditor.reset,
-                                          controller: _controllers[MetadataField.title]!,
-                                          enabled: !state.saving,
-                                          onChanged: (value) =>
-                                              cubit.change(MetadataField.title, value),
-                                          onReset: () => _resetField(MetadataField.title),
-                                        ),
-                                        MetadataEditorField(
-                                          label: t.library.metadataEditor.aliases,
-                                          resetTooltip: t.library.metadataEditor.reset,
-                                          controller:
-                                              _controllers[MetadataField.alternativeTitles]!,
-                                          enabled: !state.saving,
-                                          list: true,
-                                          hint: t.library.metadataEditor.listHint,
-                                          onChanged: (value) =>
-                                              cubit.change(MetadataField.alternativeTitles, value),
-                                          onReset: () =>
-                                              _resetField(MetadataField.alternativeTitles),
-                                        ),
-                                      ],
-                                    );
-                                    return constraints.maxWidth >= AppBreakpoints.desktop
-                                        ? Row(
-                                            spacing: AppSpacing.m,
-                                            children: [
-                                              coverWidget,
-                                              Expanded(child: names),
-                                            ],
-                                          )
-                                        : Column(
-                                            spacing: AppSpacing.m,
-                                            children: [
-                                              Center(child: coverWidget),
-                                              names,
-                                            ],
-                                          );
-                                  },
-                                ),
-                              ),
-                            ),
-                            Card(
-                              child: Padding(
-                                padding: const EdgeInsets.all(AppSpacing.m),
-                                child: MetadataEditorField(
-                                  label: t.library.metadataEditor.description,
-                                  resetTooltip: t.library.metadataEditor.reset,
-                                  controller: _controllers[MetadataField.description]!,
-                                  enabled: !state.saving,
-                                  multiline: true,
-                                  clearWhenEmpty: true,
-                                  onChanged: (value) =>
-                                      cubit.change(MetadataField.description, value),
-                                  onReset: () => _resetField(MetadataField.description),
-                                ),
-                              ),
-                            ),
-                            Card(
-                              child: Padding(
-                                padding: const EdgeInsets.all(AppSpacing.m),
-                                child: LayoutBuilder(
-                                  builder: (context, constraints) => Wrap(
-                                    spacing: AppSpacing.m,
-                                    runSpacing: AppSpacing.m,
-                                    children: [
-                                      for (final (field, label) in [
-                                        (MetadataField.type, t.library.metadataEditor.type),
-                                        (
-                                          MetadataField.publicationStatus,
-                                          t.library.metadataEditor.status,
-                                        ),
-                                        (
-                                          MetadataField.publicationStart,
-                                          t.library.metadataEditor.start,
-                                        ),
-                                        (
-                                          MetadataField.publicationEnd,
-                                          t.library.metadataEditor.end,
-                                        ),
-                                        (
-                                          MetadataField.chapterCount,
-                                          t.library.metadataEditor.chapters,
-                                        ),
-                                        (
-                                          MetadataField.volumeCount,
-                                          t.library.metadataEditor.volumes,
-                                        ),
-                                        (MetadataField.authors, t.library.metadataEditor.authors),
-                                      ])
-                                        SizedBox(
-                                          width: constraints.maxWidth >= AppBreakpoints.desktop
-                                              ? (constraints.maxWidth - AppSpacing.m) / 2
-                                              : constraints.maxWidth,
-                                          child: MetadataEditorField(
-                                            label: label,
-                                            resetTooltip: t.library.metadataEditor.reset,
-                                            controller: _controllers[field]!,
-                                            enabled: !state.saving,
-                                            list: field == MetadataField.authors,
-                                            clearWhenEmpty:
-                                                field.canClear && field != MetadataField.authors,
-                                            hint: field == MetadataField.authors
-                                                ? t.library.metadataEditor.listHint
-                                                : null,
-                                            onChanged: (value) => cubit.change(field, value),
-                                            onReset: () => _resetField(field),
+                            SaCard(
+                              padding: const EdgeInsets.all(AppSpacing.s12),
+                              child: LayoutBuilder(
+                                builder: (context, constraints) {
+                                  final coverWidget = MetadataEditorCover(
+                                    cover: cover,
+                                    entryId: entry.id,
+                                    prepared: state.cover,
+                                    editLabel: t.library.metadataEditor.editCover,
+                                    deleteLabel: t.library.metadataEditor.deleteCover,
+                                    resetLabel: t.library.metadataEditor.reset,
+                                    onEdit: state.saving ? null : _editCover,
+                                    onDelete: state.saving
+                                        ? null
+                                        : () => cubit.setCover(edit: MetadataField.cover.clear()),
+                                    onReset: state.saving
+                                        ? null
+                                        : () => cubit.setCover(
+                                            edit: MetadataField.cover.inherit(),
                                           ),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                            Card(
-                              child: Padding(
-                                padding: const EdgeInsets.all(AppSpacing.m),
-                                child: Column(
-                                  spacing: AppSpacing.m,
-                                  children: [
-                                    for (final (field, label) in [
-                                      (MetadataField.genres, t.library.metadataEditor.genres),
-                                      (
-                                        MetadataField.categories,
-                                        t.library.metadataEditor.categories,
-                                      ),
-                                    ])
+                                  );
+                                  final names = Column(
+                                    spacing: AppSpacing.s12,
+                                    children: [
                                       MetadataEditorField(
-                                        label: label,
+                                        label: t.library.metadataEditor.name,
                                         resetTooltip: t.library.metadataEditor.reset,
-                                        controller: _controllers[field]!,
+                                        controller: _controllers[MetadataField.title]!,
+                                        enabled: !state.saving,
+                                        onChanged: (value) =>
+                                            cubit.change(MetadataField.title, value),
+                                        onReset: () => _resetField(MetadataField.title),
+                                      ),
+                                      MetadataEditorField(
+                                        label: t.library.metadataEditor.aliases,
+                                        resetTooltip: t.library.metadataEditor.reset,
+                                        controller: _controllers[MetadataField.alternativeTitles]!,
                                         enabled: !state.saving,
                                         list: true,
                                         hint: t.library.metadataEditor.listHint,
-                                        onChanged: (value) => cubit.change(field, value),
-                                        onReset: () => _resetField(field),
+                                        onChanged: (value) =>
+                                            cubit.change(MetadataField.alternativeTitles, value),
+                                        onReset: () => _resetField(MetadataField.alternativeTitles),
+                                      ),
+                                    ],
+                                  );
+                                  return constraints.maxWidth >= AppBreakpoints.desktop
+                                      ? Row(
+                                          spacing: AppSpacing.s12,
+                                          children: [
+                                            coverWidget,
+                                            Expanded(child: names),
+                                          ],
+                                        )
+                                      : Column(
+                                          spacing: AppSpacing.s12,
+                                          children: [
+                                            Center(child: coverWidget),
+                                            names,
+                                          ],
+                                        );
+                                },
+                              ),
+                            ),
+                            SaCard(
+                              padding: const EdgeInsets.all(AppSpacing.s12),
+                              child: MetadataEditorField(
+                                label: t.library.metadataEditor.description,
+                                resetTooltip: t.library.metadataEditor.reset,
+                                controller: _controllers[MetadataField.description]!,
+                                enabled: !state.saving,
+                                multiline: true,
+                                clearWhenEmpty: true,
+                                onChanged: (value) =>
+                                    cubit.change(MetadataField.description, value),
+                                onReset: () => _resetField(MetadataField.description),
+                              ),
+                            ),
+                            SaCard(
+                              padding: const EdgeInsets.all(AppSpacing.s12),
+                              child: LayoutBuilder(
+                                builder: (context, constraints) => Wrap(
+                                  spacing: AppSpacing.s12,
+                                  runSpacing: AppSpacing.s12,
+                                  children: [
+                                    for (final (field, label) in [
+                                      (MetadataField.type, t.library.metadataEditor.type),
+                                      (
+                                        MetadataField.publicationStatus,
+                                        t.library.metadataEditor.status,
+                                      ),
+                                      (
+                                        MetadataField.publicationStart,
+                                        t.library.metadataEditor.start,
+                                      ),
+                                      (
+                                        MetadataField.publicationEnd,
+                                        t.library.metadataEditor.end,
+                                      ),
+                                      (
+                                        MetadataField.chapterCount,
+                                        t.library.metadataEditor.chapters,
+                                      ),
+                                      (
+                                        MetadataField.volumeCount,
+                                        t.library.metadataEditor.volumes,
+                                      ),
+                                      (MetadataField.authors, t.library.metadataEditor.authors),
+                                    ])
+                                      SizedBox(
+                                        width: constraints.maxWidth >= AppBreakpoints.desktop
+                                            ? (constraints.maxWidth - AppSpacing.s12) / 2
+                                            : constraints.maxWidth,
+                                        child: MetadataEditorField(
+                                          label: label,
+                                          resetTooltip: t.library.metadataEditor.reset,
+                                          controller: _controllers[field]!,
+                                          enabled: !state.saving,
+                                          list: field == MetadataField.authors,
+                                          clearWhenEmpty:
+                                              field.canClear && field != MetadataField.authors,
+                                          hint: field == MetadataField.authors
+                                              ? t.library.metadataEditor.listHint
+                                              : null,
+                                          onChanged: (value) => cubit.change(field, value),
+                                          onReset: () => _resetField(field),
+                                        ),
                                       ),
                                   ],
                                 ),
+                              ),
+                            ),
+                            SaCard(
+                              padding: const EdgeInsets.all(AppSpacing.s12),
+                              child: Column(
+                                spacing: AppSpacing.s12,
+                                children: [
+                                  for (final (field, label) in [
+                                    (MetadataField.genres, t.library.metadataEditor.genres),
+                                    (
+                                      MetadataField.categories,
+                                      t.library.metadataEditor.categories,
+                                    ),
+                                  ])
+                                    MetadataEditorField(
+                                      label: label,
+                                      resetTooltip: t.library.metadataEditor.reset,
+                                      controller: _controllers[field]!,
+                                      enabled: !state.saving,
+                                      list: true,
+                                      hint: t.library.metadataEditor.listHint,
+                                      onChanged: (value) => cubit.change(field, value),
+                                      onReset: () => _resetField(field),
+                                    ),
+                                ],
                               ),
                             ),
                             if (state.invalid) SaText(t.library.metadataEditor.invalid),

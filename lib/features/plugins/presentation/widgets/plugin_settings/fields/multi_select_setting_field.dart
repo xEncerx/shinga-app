@@ -65,9 +65,9 @@ final class MultiSelectSettingField extends StatelessWidget {
       enabled: enabled,
       onTap: enabled ? () => _choose(context) : null,
       tileColor: context.colors.surfaceContainerHigh,
-      contentPadding: const EdgeInsets.all(AppSpacing.m),
-      title: SaText(summary.isEmpty ? t.select : summary, style: AppTextStyle.bodyL),
-      trailing: const SaIcon(icon: SaIconSource.material(Icons.expand_more)),
+      contentPadding: const EdgeInsets.all(AppSpacing.s12),
+      title: SaText(summary.isEmpty ? t.select : summary),
+      trailing: const SaIcon(icon: AppIcons.expand),
     );
   }
 }

@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Shared loading and error presentation for title detail screens.
@@ -31,17 +30,7 @@ final class _TitleDetailLoading extends TitleDetailPlaceholder {
   const _TitleDetailLoading({super.key}) : super._();
 
   @override
-  Widget _content(BuildContext context) {
-    final t = Translations.of(context);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      spacing: AppSpacing.m,
-      children: [
-        const SizedBox(width: 160, child: SaProgressIndicator()),
-        SaText(t.common.loading, style: AppTextStyle.body),
-      ],
-    );
-  }
+  Widget _content(BuildContext context) => const SaLoadingIndicator();
 }
 
 final class _TitleDetailError extends TitleDetailPlaceholder {

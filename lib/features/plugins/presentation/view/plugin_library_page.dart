@@ -33,9 +33,10 @@ final class _PluginLibraryView extends StatelessWidget {
       appBar: AppBar(title: SaText(t.plugins.title)),
       floatingActionButton: BlocBuilder<PluginLibraryController, PluginLibraryState>(
         builder: (context, state) => SaFloatingActionButton(
+          tooltip: t.plugins.addPlugin.title,
           isLoading: state.importing,
           onPressed: state.importing ? null : () => _actions(context),
-          child: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.add01)),
+          child: const SaIcon(icon: AppIcons.add),
         ),
       ),
       body: BlocBuilder<PluginLibraryController, PluginLibraryState>(
@@ -51,7 +52,7 @@ final class _PluginLibraryView extends StatelessWidget {
           }
           return LayoutBuilder(
             builder: (_, constraints) {
-              const spacing = AppSpacing.s;
+              const spacing = AppSpacing.s8;
               final availableWidth = constraints.maxWidth - spacing * 2;
               final columnCount = math.max(
                 1,
@@ -108,20 +109,17 @@ final class _PluginLibraryView extends StatelessWidget {
       context: context,
       builder: (dialogContext) => SaAppDialog(
         title: SaText(t.plugins.addPlugin.title),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SaPrimaryButton(
-              width: double.infinity,
-              onPressed: () => dialogContext.router.pop(true),
-              child: SaText(t.plugins.addPlugin.importZip),
-            ),
-          ],
+        content: SizedBox(
+          width: double.infinity,
+          child: SaButton.filled(
+            onPressed: () => dialogContext.router.pop(true),
+            label: SaText(t.plugins.addPlugin.importZip),
+          ),
         ),
         actions: [
-          SaTextButton(
+          SaButton.text(
             onPressed: () => dialogContext.router.pop(false),
-            child: SaText(t.common.cancel),
+            label: SaText(t.common.cancel),
           ),
         ],
       ),

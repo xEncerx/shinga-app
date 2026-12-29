@@ -49,7 +49,7 @@ class TitleTile extends StatelessWidget {
     child: SizedBox(
       height: defaultHeight,
       child: Card(
-        margin: const EdgeInsets.all(AppSpacing.xs),
+        margin: const EdgeInsets.all(AppSpacing.s4),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
@@ -65,20 +65,20 @@ class TitleTile extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Padding(
-                        padding: const EdgeInsets.all(AppSpacing.m),
+                        padding: const EdgeInsets.all(AppSpacing.s12),
                         child: SaText(
                           previewName,
                           maxLines: 3,
                           overflow: TextOverflow.ellipsis,
-                          style: AppTextStyle.titleM,
+                          style: AppTextStyle.titleSmall,
                         ),
                       ),
                     ),
                     if (bookmarkName != null)
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.m,
-                          vertical: AppSpacing.s,
+                          horizontal: AppSpacing.s12,
+                          vertical: AppSpacing.s8,
                         ),
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
@@ -89,7 +89,7 @@ class TitleTile extends StatelessWidget {
                           ),
                         ),
                         child: Row(
-                          spacing: AppSpacing.s,
+                          spacing: AppSpacing.s8,
                           children: [
                             if (bookmarkIcon != null)
                               SaIcon(icon: bookmarkIcon!, color: bookmarkColor),
@@ -98,7 +98,7 @@ class TitleTile extends StatelessWidget {
                                 bookmarkName!,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: AppTextStyle.body,
+                                style: AppTextStyle.bodyMedium,
                               ),
                             ),
                           ],

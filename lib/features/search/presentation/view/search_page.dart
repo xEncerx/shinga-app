@@ -193,22 +193,7 @@ class _SearchBodyState extends State<_SearchBody> {
           onBack: () => _owner.observe(_back()),
           onFilters: widget.source == null ? null : () => _owner.observe(_filters()),
         ),
-        floatingActionButton: ValueListenableBuilder(
-          valueListenable: _showUp,
-          builder: (_, show, _) => AnimatedScale(
-            scale: show ? 1.0 : 0,
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeOutCubic,
-            child: SaFloatingActionButton(
-              onPressed: () => _scroll.animateTo(
-                0,
-                duration: const Duration(milliseconds: 300),
-                curve: Curves.easeOut,
-              ),
-              child: const SaIcon(icon: SaIconSource.material(Icons.arrow_upward)),
-            ),
-          ),
-        ),
+        floatingActionButton: TitleListScrollButton(controller: _scroll, visible: _showUp),
         body: SafeArea(
           child: Center(
             child: BlocListener<SearchCubit, SearchViewState>(
@@ -229,7 +214,7 @@ class _SearchBodyState extends State<_SearchBody> {
                   _showUp.value = false;
                 },
                 builder: (context, state) {
-                  if (state.replacing) return const Center(child: CircularProgressIndicator());
+                  if (state.replacing) return const Center(child: SaLoadingIndicator());
                   if (state.input == null) {
                     return SearchHistory(
                       entries: state.history,

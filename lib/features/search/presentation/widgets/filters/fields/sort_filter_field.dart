@@ -42,7 +42,7 @@ class _SortFilterFieldState extends State<SortFilterField> {
     final direction = _value?.direction ?? CatalogSortDirection.ascending;
     final ascending = direction == CatalogSortDirection.ascending;
     return Row(
-      spacing: AppSpacing.s,
+      spacing: AppSpacing.s8,
       children: [
         Expanded(
           child: SaDropdown<String>(
@@ -69,7 +69,7 @@ class _SortFilterFieldState extends State<SortFilterField> {
             },
           ),
         ),
-        IconButton(
+        SaIconButton.standard(
           tooltip: ascending ? t.search.filters.ascending : t.search.filters.descending,
           onPressed: definition == null || definition.directions.length < 2
               ? null
@@ -82,12 +82,9 @@ class _SortFilterFieldState extends State<SortFilterField> {
                     ),
                   );
                 },
-          icon: AnimatedCrossFade(
-            crossFadeState: ascending ? CrossFadeState.showFirst : CrossFadeState.showSecond,
-            firstChild: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.chartUp)),
-            secondChild: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.chartDown)),
-            duration: const Duration(milliseconds: 200),
-          ),
+          icon: ascending
+              ? const SaIconSource.huge(HugeIconsStrokeRounded.chartUp)
+              : const SaIconSource.huge(HugeIconsStrokeRounded.chartDown),
         ),
       ],
     );

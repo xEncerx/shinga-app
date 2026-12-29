@@ -23,7 +23,7 @@ class SyncBody extends StatelessWidget {
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: width),
-          child: Padding(padding: const EdgeInsets.all(AppSpacing.m), child: child),
+          child: Padding(padding: const EdgeInsets.all(AppSpacing.s12), child: child),
         ),
       ),
     ),
@@ -50,13 +50,13 @@ class SyncColumns extends StatelessWidget {
           AppBreakpoints.tablet * MediaQuery.textScalerOf(context).scale(16) / 16;
       if (!wide) {
         return Column(
-          spacing: AppSpacing.l,
+          spacing: AppSpacing.s16,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [first, second],
         );
       }
       return Row(
-        spacing: AppSpacing.l,
+        spacing: AppSpacing.s16,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(child: first),
@@ -76,15 +76,15 @@ class SyncAction extends StatelessWidget {
   final String label;
 
   /// Action icon.
-  final IconData icon;
+  final SaIconSource icon;
 
   /// Null while unavailable.
   final VoidCallback? action;
   @override
-  Widget build(BuildContext context) => FilledButton.icon(
+  Widget build(BuildContext context) => SaButton.filled(
     onPressed: action,
-    style: FilledButton.styleFrom(sizeVariant: ButtonSizeVariant.medium),
-    icon: Icon(icon),
+    size: SaButtonSize.medium,
+    icon: icon,
     label: SaText(label),
   );
 }
@@ -95,30 +95,25 @@ Future<bool> confirmSync(
   required String title,
   required String description,
   required String accept,
-  IconData icon = Icons.sync,
+  SaIconSource icon = const SaIconSource.huge(HugeIconsStrokeRounded.arrowReloadHorizontal),
   bool destructive = false,
 }) async =>
     await showDialog<bool>(
       context: context,
       builder: (context) => SaAppDialog(
-        icon: SaIconSource.material(icon),
+        icon: icon,
         title: SaText(title),
         content: SaText(description),
         scrollable: true,
         actions: [
-          TextButton(
+          SaButton.text(
             onPressed: () => Navigator.pop(context, false),
-            child: SaText(context.t.common.cancel),
+            label: SaText(context.t.common.cancel),
           ),
-          FilledButton(
-            style: destructive
-                ? FilledButton.styleFrom(
-                    backgroundColor: context.colors.error,
-                    foregroundColor: context.colors.onError,
-                  )
-                : null,
+          SaButton.filled(
+            tone: destructive ? SaButtonTone.destructive : SaButtonTone.normal,
             onPressed: () => Navigator.pop(context, true),
-            child: SaText(accept),
+            label: SaText(accept),
           ),
         ],
       ),
@@ -139,49 +134,47 @@ class SyncAlert extends StatelessWidget {
     final t = context.t;
     final syncT = t.sync;
     final sync = context.read<SyncCubit>();
-    return Card(
+    return SaCard(
       color: context.colors.errorContainer,
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.m),
-        child: Column(
-          spacing: AppSpacing.s,
-          children: [
-            Icon(Icons.info_outline, color: context.colors.onErrorContainer),
-            SaText(
-              problem.i18n(t),
-              textAlign: TextAlign.center,
-              style: AppTextStyle.bodyL.copyWith(color: context.colors.onErrorContainer),
-            ),
-            if (state.blocked || state.enabled || state.joining)
-              Wrap(
-                alignment: WrapAlignment.center,
-                children: [
-                  TextButton(
-                    onPressed: state.busy ? null : sync.retry,
-                    child: SaText(t.common.retry),
+      padding: const EdgeInsets.all(AppSpacing.s12),
+      child: Column(
+        spacing: AppSpacing.s8,
+        children: [
+          SaIcon(icon: AppIcons.info, color: context.colors.onErrorContainer),
+          SaText(
+            problem.i18n(t),
+            textAlign: TextAlign.center,
+            style: AppTextStyle.bodyMedium.copyWith(color: context.colors.onErrorContainer),
+          ),
+          if (state.blocked || state.enabled || state.joining)
+            Wrap(
+              alignment: WrapAlignment.center,
+              children: [
+                SaButton.text(
+                  onPressed: state.busy ? null : sync.retry,
+                  label: SaText(t.common.retry),
+                ),
+                if (state.canRecover && problem == SyncProblem.lost)
+                  SaButton.text(
+                    onPressed: state.busy
+                        ? null
+                        : () async {
+                            if (await confirmSync(
+                              context,
+                              title: syncT.reset,
+                              description: syncT.resetBody,
+                              accept: syncT.reset,
+                              icon: const SaIconSource.huge(HugeIconsStrokeRounded.lockSync01),
+                              destructive: true,
+                            )) {
+                              await sync.reset();
+                            }
+                          },
+                    label: SaText(syncT.reset),
                   ),
-                  if (state.canRecover && problem == SyncProblem.lost)
-                    TextButton(
-                      onPressed: state.busy
-                          ? null
-                          : () async {
-                              if (await confirmSync(
-                                context,
-                                title: syncT.reset,
-                                description: syncT.resetBody,
-                                accept: syncT.reset,
-                                icon: Icons.lock_reset,
-                                destructive: true,
-                              )) {
-                                await sync.reset();
-                              }
-                            },
-                      child: SaText(syncT.reset),
-                    ),
-                ],
-              ),
-          ],
-        ),
+              ],
+            ),
+        ],
       ),
     );
   }
@@ -195,10 +188,10 @@ String deviceLabel(Translations t, String? type) => switch (type) {
 };
 
 /// Platform hints are optional; unknown peers get a neutral icon.
-IconData deviceIcon(String? type) => switch (type) {
-  'android' => Icons.phone_android,
-  'desktop' => Icons.desktop_windows,
-  _ => Icons.devices,
+SaIconSource deviceIcon(String? type) => switch (type) {
+  'android' => const SaIconSource.huge(HugeIconsStrokeRounded.smartPhone01),
+  'desktop' => const SaIconSource.huge(HugeIconsStrokeRounded.computer),
+  _ => const SaIconSource.huge(HugeIconsStrokeRounded.computerPhoneSync),
 };
 
 /// Local date and clock time from an observed contact, not a discovery result.
@@ -231,21 +224,21 @@ class _EditNameState extends State<_EditName> {
     return SaAdaptiveSurface(
       title: t.sync.rename,
       closeLabel: commonT.close,
-      content: TextFormField(
+      content: SaFormTextField(
         initialValue: widget.name,
         maxLength: 48,
         autofocus: true,
         textInputAction: TextInputAction.done,
-        decoration: InputDecoration(labelText: t.sync.name),
+        labelText: t.sync.name,
         onChanged: (v) => setState(() => _name = v.trim()),
-        onFieldSubmitted: (_) {
+        onSubmitted: (_) {
           if (_name.isNotEmpty) Navigator.pop(context, _name);
         },
       ),
       actions: [
-        FilledButton(
+        SaButton.filled(
           onPressed: _name.isEmpty ? null : () => Navigator.pop(context, _name),
-          child: SaText(commonT.save),
+          label: SaText(commonT.save),
         ),
       ],
     );

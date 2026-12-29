@@ -104,25 +104,25 @@ class TitleDetailNoteSection extends StatelessWidget {
           if (value.$1 == null) return const SizedBox.shrink();
           final t = Translations.of(context);
           if (value.$2.isEmpty) {
-            return SaTextButton.icon(
+            return SaButton.text(
               onPressed: () => _edit(context),
               label: SaText(t.titleDetail.note.add),
-              icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.edit04)),
+              icon: AppIcons.edit,
             );
           }
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: AppSpacing.s,
+            spacing: AppSpacing.s8,
             children: [
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   SaIconText(
                     icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.note04)),
-                    label: SaText(t.titleDetail.note.title, style: AppTextStyle.title),
+                    label: SaText(t.titleDetail.note.title, style: AppTextStyle.titleMedium),
                   ),
-                  SaIconButton(
-                    icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.edit04)),
+                  SaIconButton.standard(
+                    icon: AppIcons.edit,
                     tooltip: t.titleDetail.noteDialog.title,
                     onPressed: () => _edit(context),
                   ),

@@ -49,9 +49,9 @@ class SaChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final chipTheme = ChipTheme.of(context);
 
-    final chipColor = color ?? chipTheme.backgroundColor?.withValues(alpha: 0.05);
-    final chipBorderColor = chipColor?.withValues(alpha: 0.3) ?? Colors.transparent;
-    final foregroundColor = chipColor?.foreground(context);
+    final chipColor = color ?? context.colors.surfaceContainerHigh;
+    final chipBorderColor = context.colors.outlineVariant;
+    final foregroundColor = color?.foreground(context) ?? context.colors.onSurface;
 
     return Semantics(
       button: onTap != null,
@@ -65,16 +65,16 @@ class SaChip extends StatelessWidget {
           color: chipColor,
           child: InkWell(
             onTap: onTap,
-            focusColor: chipColor?.focusColor(),
-            highlightColor: chipColor?.highlightColor(),
-            hoverColor: chipColor?.hoverColor(),
+            focusColor: chipColor.focusColor(),
+            highlightColor: chipColor.highlightColor(),
+            hoverColor: chipColor.hoverColor(),
             mouseCursor: onTap != null ? SystemMouseCursors.click : SystemMouseCursors.basic,
             child: Padding(
               padding:
                   chipTheme.padding ??
                   const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.m,
-                    vertical: AppSpacing.s,
+                    horizontal: AppSpacing.s12,
+                    vertical: AppSpacing.s8,
                   ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -85,20 +85,20 @@ class SaChip extends StatelessWidget {
                       size: 16,
                       color: iconColor ?? foregroundColor,
                     ),
-                    const SizedBox(width: AppSpacing.xs),
+                    const SizedBox(width: AppSpacing.s4),
                   ],
                   Flexible(
                     child: SaText(
                       label,
                       style:
                           textStyle ??
-                          AppTextStyle.chip.copyWith(
+                          AppTextStyle.labelMedium.copyWith(
                             color: textColor ?? foregroundColor,
                           ),
                     ),
                   ),
                   if (icon != null) ...[
-                    const SizedBox(width: AppSpacing.xs),
+                    const SizedBox(width: AppSpacing.s4),
                     SaIcon(
                       icon: icon!,
                       size: 16,
@@ -123,8 +123,8 @@ class SaChipGroup extends StatefulWidget {
     required this.expandButtonLabel,
     required this.collapseButtonLabel,
     super.key,
-    this.spacing = AppSpacing.s,
-    this.runSpacing = AppSpacing.s,
+    this.spacing = AppSpacing.s8,
+    this.runSpacing = AppSpacing.s8,
     this.animationDuration = const Duration(milliseconds: 300),
     this.maxVisibleChips,
     this.actionButtonStyle,
@@ -173,9 +173,11 @@ class _SaChipGroupState extends State<SaChipGroup> {
   Widget build(BuildContext context) {
     final hasLimit =
         widget.maxVisibleChips != null && widget.chips.length > widget.maxVisibleChips!;
-    final visibleChips = (hasLimit && !_isExpanded)
-        ? widget.chips.take(widget.maxVisibleChips!).toList()
-        : widget.chips.toList();
+    final visibleChips = !hasLimit
+        ? widget.chips
+        : [
+            if (_isExpanded) ...widget.chips else ...widget.chips.take(widget.maxVisibleChips!),
+          ];
 
     if (hasLimit) {
       final moreCount = widget.chips.length - widget.maxVisibleChips!;
@@ -184,18 +186,17 @@ class _SaChipGroupState extends State<SaChipGroup> {
           label: _isExpanded
               ? widget.collapseButtonLabel
               : '${widget.expandButtonLabel} $moreCount',
-          leadingIcon: _isExpanded
-              ? const SaIconSource.material(Icons.expand_less)
-              : const SaIconSource.material(Icons.more_horiz),
+          leadingIcon: _isExpanded ? AppIcons.collapse : AppIcons.more,
+          textStyle: widget.actionButtonStyle,
           onTap: _toggleExpanded,
         ),
       );
     }
 
     return AnimatedSize(
-      duration: widget.animationDuration,
-      curve: Curves.easeInOut,
-      alignment: Alignment.topLeft,
+      duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : widget.animationDuration,
+      curve: AppMotion.curve,
+      alignment: AlignmentDirectional.topStart,
       child: Wrap(
         spacing: widget.spacing,
         runSpacing: widget.runSpacing,

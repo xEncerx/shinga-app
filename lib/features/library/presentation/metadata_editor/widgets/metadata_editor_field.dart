@@ -54,11 +54,11 @@ class MetadataEditorField extends StatelessWidget {
     children: [
       Row(
         children: [
-          Expanded(child: SaText(label, style: AppTextStyle.titleS)),
-          SaIconButton(
+          Expanded(child: SaText(label, style: AppTextStyle.labelMedium)),
+          SaIconButton.standard(
             tooltip: resetTooltip,
             onPressed: enabled ? onReset : null,
-            icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.undo03)),
+            icon: const SaIconSource.huge(HugeIconsStrokeRounded.undo03),
           ),
         ],
       ),

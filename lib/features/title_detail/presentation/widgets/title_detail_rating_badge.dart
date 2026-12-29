@@ -13,11 +13,8 @@ class TitleDetailRatingBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     return SaChip(
       label: rating.toStringAsFixed(2),
-      leadingIcon: const SaIconSource.material(Icons.star_rounded),
+      leadingIcon: const SaIconSource.huge(HugeIconsStrokeRounded.star),
       color: context.appColors.ratingColor,
-      textStyle: AppTextStyle.bodyBold.copyWith(
-        color: context.appColors.ratingColor.foreground(context),
-      ),
     );
   }
 }

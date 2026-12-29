@@ -20,8 +20,8 @@ class ColorSchemeSelector extends StatelessWidget {
     return BlocSelector<AppSettingsCubit, AppSettingsState, AppThemeMode>(
       selector: (state) => state.settings.themeMode,
       builder: (_, themeMode) => Wrap(
-        runSpacing: AppSpacing.xs,
-        spacing: AppSpacing.xs,
+        runSpacing: AppSpacing.s4,
+        spacing: AppSpacing.s4,
         children: AppColorScheme.values.map((scheme) {
           final isSelected = scheme == currentScheme;
           final primaryColor = Theme.of(context).effectivePrimaryColor(scheme.toColorScheme());
@@ -50,7 +50,7 @@ class ColorSchemeSelector extends StatelessWidget {
                 height: 40,
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 200),
-                  padding: const EdgeInsets.all(AppSpacing.spaceUnit * 0.375),
+                  padding: const EdgeInsets.all(AppSpacing.s6),
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     border: Border.all(

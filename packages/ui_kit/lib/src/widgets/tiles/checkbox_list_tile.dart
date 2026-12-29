@@ -54,7 +54,7 @@ class SaCheckboxListTile extends StatelessWidget {
 
   /// Padding around the tile content.
   ///
-  /// Defaults to horizontal [AppSpacing.m].
+  /// Defaults to horizontal [AppSpacing.s12].
   final EdgeInsetsGeometry? contentPadding;
 
   /// Determines whether the [Checkbox] appears at the start or end of the tile.
@@ -64,7 +64,7 @@ class SaCheckboxListTile extends StatelessWidget {
 
   /// Corner radius of the tile.
   ///
-  /// Defaults to [AppRadius.card].
+  /// Defaults to [AppRadius.r20].
   final double? borderRadius;
 
   /// Whether the tile is interactive.
@@ -75,23 +75,16 @@ class SaCheckboxListTile extends StatelessWidget {
 
   /// Background color when [value] is `true`.
   ///
-  /// Defaults to primary theme color at 20 % opacity.
+  /// Inherits the row surface by default.
   final Color? checkedColor;
 
   /// Background color when [value] is `false` or null.
   ///
-  /// Defaults to secondary theme color at 10 % opacity.
+  /// Inherits the row surface by default.
   final Color? uncheckedColor;
 
   /// Called when the tile is long-pressed.
   final VoidCallback? onLongPress;
-
-  Color _resolveColor(BuildContext context) {
-    if (value == true) {
-      return checkedColor ?? context.colors.primary.withValues(alpha: 0.2);
-    }
-    return uncheckedColor ?? context.colors.secondary.withValues(alpha: 0.1);
-  }
 
   void _handleTap() => onChanged!(switch (value) {
     false => true,
@@ -128,7 +121,7 @@ class SaCheckboxListTile extends StatelessWidget {
           constraints: constraints,
           borderRadius: borderRadius,
           enabled: interactive,
-          tileColor: _resolveColor(context),
+          tileColor: value == true ? checkedColor : uncheckedColor,
           onTap: interactive ? _handleTap : null,
           onLongPress: interactive ? onLongPress : null,
         ),

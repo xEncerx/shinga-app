@@ -55,7 +55,7 @@ class SearchFiltersSurface extends StatelessWidget {
           title: t.search.filters.title,
           closeLabel: t.common.close,
           content: state.loading
-              ? const SizedBox(height: 120, child: Center(child: CircularProgressIndicator()))
+              ? const SizedBox(height: 120, child: Center(child: SaLoadingIndicator()))
               : SaStateMessage.error(
                   title: t.search.filters.unavailable,
                   description: failure.toMessage(t).description,

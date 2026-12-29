@@ -35,11 +35,11 @@ class _BooleanFilterFieldState extends State<BooleanFilterField> {
     final t = Translations.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: AppSpacing.s,
+      spacing: AppSpacing.s8,
       children: [
         SaText(
           widget.field.label.resolveLocale(t),
-          style: AppTextStyle.bodyBold,
+          style: AppTextStyle.bodyMedium.emphasized,
         ),
         SaOptionalBooleanSelector(
           value: _value,

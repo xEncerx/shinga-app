@@ -163,7 +163,7 @@ class SaDropdown<T> extends StatelessWidget {
 
   /// Text style applied to the selected value.
   ///
-  /// Defaults to [AppTextStyle.bodyL].
+  /// Defaults to [AppTextStyle.bodyMedium].
   final TextStyle? style;
 
   /// Focus node for keyboard/accessibility control.
@@ -185,9 +185,7 @@ class SaDropdown<T> extends StatelessWidget {
     final trailingIcon =
         icon ??
         SaIcon(
-          icon: const SaIconSource.material(
-            Icons.keyboard_arrow_down_rounded,
-          ),
+          icon: AppIcons.expand,
           size: iconSize,
           color: _effectiveIconColor(context),
         );
@@ -223,7 +221,7 @@ class SaDropdown<T> extends StatelessWidget {
         requestFocusOnTap: false,
         textStyle:
             style ??
-            AppTextStyle.bodyL.copyWith(
+            AppTextStyle.bodyMedium.copyWith(
               color: context.colors.onSurface,
             ),
         inputDecorationTheme: _buildInputDecorationTheme(context),
@@ -272,7 +270,7 @@ class SaDropdown<T> extends StatelessWidget {
           contentPadding:
               contentPadding ??
               const EdgeInsets.symmetric(
-                horizontal: AppSpacing.s,
+                horizontal: AppSpacing.s8,
               ),
         );
   }
@@ -294,7 +292,7 @@ class SaDropdown<T> extends StatelessWidget {
       ),
       shape: WidgetStatePropertyAll(
         RoundedRectangleBorder(
-          borderRadius: borderRadius ?? BorderRadius.circular(AppRadius.l),
+          borderRadius: borderRadius ?? BorderRadius.circular(AppRadius.r12),
         ),
       ),
     );

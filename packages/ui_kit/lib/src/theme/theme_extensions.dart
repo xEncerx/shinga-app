@@ -20,11 +20,6 @@ extension ThemeExtras on BuildContext {
 /// Extension on [ThemeData] to provide a method for getting the effective primary color based on the color scheme.
 extension PrimaryThemeColor on ThemeData {
   /// Returns the effective primary color based on the current brightness and provided [FlexScheme].
-  Color effectivePrimaryColor(FlexScheme colorScheme) {
-    if (brightness == Brightness.dark) {
-      return FlexThemeData.dark(scheme: colorScheme).colorScheme.primary;
-    } else {
-      return FlexThemeData.light(scheme: colorScheme).colorScheme.primary;
-    }
-  }
+  Color effectivePrimaryColor(FlexScheme colorScheme) =>
+      AppTheme.primaryFor(colorScheme, brightness);
 }

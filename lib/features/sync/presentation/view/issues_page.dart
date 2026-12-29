@@ -25,7 +25,7 @@ class SyncIssuesPage extends StatelessWidget {
       appBar: AppBar(leading: const SaBackButton(), title: SaText(syncT.issues)),
       body: ListView(
         key: ValueKey(state.issueOffset),
-        padding: MediaQuery.paddingOf(context) + const EdgeInsets.all(AppSpacing.m),
+        padding: MediaQuery.paddingOf(context) + const EdgeInsets.all(AppSpacing.s12),
         children: [
           if (state.problem != null) SyncAlert(state),
           if (state.issueCount == 0) Center(child: SaText(damageT.done)),
@@ -33,7 +33,7 @@ class SyncIssuesPage extends StatelessWidget {
             if (state.issues.any((issue) => issue.kind == kind)) ...[
               SaText(
                 kind == ObjectKind.cover ? damageT.cover : damageT.library,
-                style: AppTextStyle.titleM,
+                style: AppTextStyle.titleSmall,
               ),
               for (final issue in state.issues.where((issue) => issue.kind == kind))
                 _Repair(issue, state),
@@ -42,25 +42,28 @@ class SyncIssuesPage extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                IconButton(
+                SaIconButton.standard(
                   tooltip: MaterialLocalizations.of(context).previousPageTooltip,
                   onPressed: state.issueOffset > 0 ? () => sync.issuePage(next: false) : null,
-                  icon: const Icon(Icons.chevron_left),
+                  icon: const SaIconSource.huge(HugeIconsStrokeRounded.arrowLeft01),
                 ),
                 SaText(
                   '${state.issueOffset + 1}–${state.issueOffset + state.issues.length} / ${state.issueCount}',
                 ),
-                IconButton(
+                SaIconButton.standard(
                   tooltip: MaterialLocalizations.of(context).nextPageTooltip,
                   onPressed: state.issueOffset + state.issues.length < state.issueCount
                       ? () => sync.issuePage(next: true)
                       : null,
-                  icon: const Icon(Icons.chevron_right),
+                  icon: AppIcons.forward,
                 ),
               ],
             ),
           if (state.enabled && state.issueCount > 0)
-            FilledButton(onPressed: state.busy ? null : sync.retry, child: SaText(t.common.retry)),
+            SaButton.filled(
+              onPressed: state.busy ? null : sync.retry,
+              label: SaText(t.common.retry),
+            ),
         ],
       ),
     );
@@ -78,10 +81,14 @@ class _Repair extends StatelessWidget {
     final damageT = context.t.sync.damage;
     final cover = issue.kind == ObjectKind.cover;
     return SaListTile(
-      leading: Icon(cover ? Icons.broken_image_outlined : Icons.menu_book),
+      leading: SaIcon(
+        icon: cover
+            ? const SaIconSource.huge(HugeIconsStrokeRounded.imageNotFound01)
+            : AppIcons.book,
+      ),
       title: SaText(issue.title),
       subtitle: SaText(damageT.missing),
-      trailing: cover && issue.target != null ? const Icon(Icons.chevron_right) : null,
+      trailing: cover && issue.target != null ? const SaIcon(icon: AppIcons.forward) : null,
       onTap: cover && issue.target != null && !state.busy ? () => _choose(context) : null,
     );
   }
@@ -103,17 +110,19 @@ class _Repair extends StatelessWidget {
             if (state.enabled)
               SaListTile(
                 title: SaText(t.common.retry),
-                leading: const Icon(Icons.sync),
+                leading: const SaIcon(
+                  icon: SaIconSource.huge(HugeIconsStrokeRounded.arrowReloadHorizontal),
+                ),
                 onTap: () => Navigator.pop(context, _RepairAction.retry),
               ),
             SaListTile(
               title: SaText(damageT.replace),
-              leading: const Icon(Icons.image),
+              leading: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.image01)),
               onTap: () => Navigator.pop(context, _RepairAction.replace),
             ),
             SaListTile(
               title: SaText(damageT.restore),
-              leading: const Icon(Icons.restore),
+              leading: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.rotateCcw)),
               onTap: () => Navigator.pop(context, _RepairAction.restore),
             ),
           ],
@@ -149,7 +158,7 @@ class _Repair extends StatelessWidget {
           title: issue.title,
           description: damageT.confirm,
           accept: replace ? damageT.replace : damageT.restore,
-          icon: Icons.image_outlined,
+          icon: const SaIconSource.huge(HugeIconsStrokeRounded.image01),
         )) {
       await sync.repair(issue, prepared);
     }

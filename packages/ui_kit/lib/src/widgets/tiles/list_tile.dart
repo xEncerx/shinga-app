@@ -1,11 +1,190 @@
-import 'package:material_ui/material_ui.dart';
-import 'package:ui_kit/src/src.dart';
+import 'dart:math' as math;
 
-/// A styled list tile that follows the app design system.
-///
-/// Wraps Flutter's [ListTile] with app-themed defaults.
+import 'package:material_ui/material_ui.dart';
+import 'package:ui_kit/ui_kit.dart';
+
+/// A connected set of rows. The parent owns joins and surface geometry.
+class SaListGroup extends StatelessWidget {
+  /// A short, embedded list.
+  const SaListGroup({required List<Widget> this._children, super.key})
+    : _builder = null,
+      _count = null;
+
+  /// A scrolling list that builds visible rows on demand.
+  const SaListGroup.builder({
+    required IndexedWidgetBuilder itemBuilder,
+    required int itemCount,
+    super.key,
+  }) : _builder = itemBuilder,
+       _count = itemCount,
+       _children = null;
+  final List<Widget>? _children;
+  final IndexedWidgetBuilder? _builder;
+  final int? _count;
+
+  @override
+  Widget build(BuildContext context) {
+    if (_children case final rows?) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: AppSpacing.s2,
+        children: [
+          for (var i = 0; i < rows.length; i++)
+            _GroupRow(index: i, count: rows.length, child: rows[i]),
+        ],
+      );
+    }
+    return ListView.separated(
+      padding: EdgeInsets.zero,
+      itemCount: _count!,
+      separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.s2),
+      itemBuilder: (context, index) =>
+          _GroupRow(index: index, count: _count, child: _builder!(context, index)),
+    );
+  }
+}
+
+class _GroupRow extends InheritedWidget {
+  const _GroupRow({required this.index, required this.count, required super.child});
+
+  const _GroupRow.reset({required super.child}) : index = 0, count = 0;
+  final int index;
+  final int count;
+
+  BorderRadius? get radius => count == 0
+      ? null
+      : BorderRadius.vertical(
+          top: Radius.circular(index == 0 ? AppRadius.r20 : AppRadius.r4),
+          bottom: Radius.circular(index == count - 1 ? AppRadius.r20 : AppRadius.r4),
+        );
+
+  @override
+  bool updateShouldNotify(_GroupRow oldWidget) =>
+      oldWidget.index != index || oldWidget.count != count;
+}
+
+/// A single disclosure surface, standalone or joined to a [SaListGroup].
+class SaExpansionTile extends StatefulWidget {
+  /// With an external [controller], its current value takes precedence.
+  const SaExpansionTile({
+    required this.title,
+    required this.children,
+    this.leading,
+    this.subtitle,
+    this.initiallyExpanded = false,
+    this.controller,
+    this.maintainState = false,
+    super.key,
+  });
+
+  /// Primary header.
+  final Widget title;
+
+  /// Optional header icon.
+  final Widget? leading;
+
+  /// Optional supporting information.
+  final Widget? subtitle;
+
+  /// Content revealed below the header.
+  final List<Widget> children;
+
+  /// Initial state when no controller is provided.
+  final bool initiallyExpanded;
+
+  /// Borrowed expansion state.
+  final ExpansibleController? controller;
+
+  /// Keep child state alive while collapsed.
+  final bool maintainState;
+
+  @override
+  State<SaExpansionTile> createState() => _SaExpansionTileState();
+}
+
+class _SaExpansionTileState extends State<SaExpansionTile> {
+  late ExpansibleController _controller;
+  // Expansible restores the nearest PageStorage entry before consulting its
+  // controller. Keep that restoration local to this tile's lifetime.
+  final _storage = PageStorageBucket();
+
+  void _attach(bool expanded) {
+    _controller = widget.controller ?? ExpansibleController();
+    if (widget.controller == null && expanded) _controller.expand();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _attach(widget.initiallyExpanded);
+  }
+
+  @override
+  void didUpdateWidget(SaExpansionTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller == widget.controller) return;
+    final expanded = _controller.isExpanded;
+    if (oldWidget.controller == null) _controller.dispose();
+    _attach(expanded);
+  }
+
+  @override
+  void dispose() {
+    if (widget.controller == null) _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final group = context.dependOnInheritedWidgetOfExactType<_GroupRow>();
+    return Material(
+      color: context.colors.surfaceContainer,
+      borderRadius: group?.radius ?? BorderRadius.circular(AppRadius.r20),
+      clipBehavior: Clip.antiAlias,
+      child: _GroupRow.reset(
+        child: PageStorage(
+          bucket: _storage,
+          child: Expansible(
+            controller: _controller,
+            maintainState: widget.maintainState,
+            animationStyle: AnimationStyle(
+              duration: AppMotion.feedback(context),
+              curve: AppMotion.curve,
+            ),
+            headerBuilder: (context, animation) => Semantics(
+              expanded: _controller.isExpanded,
+              child: SaListTile(
+                leading: widget.leading,
+                title: widget.title,
+                subtitle: widget.subtitle,
+                onTap: _controller.toggle,
+                trailing: Transform.rotate(
+                  angle: AppMotion.curve.transform(animation.value) * math.pi,
+                  child: const SaIcon(icon: AppIcons.expand),
+                ),
+              ),
+            ),
+            bodyBuilder: (context, _) => ExcludeFocus(
+              excluding: !_controller.isExpanded,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.s8),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: widget.children,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Plain by default, or connected inside a [SaListGroup].
 class SaListTile extends StatelessWidget {
-  /// Creates a [SaListTile].
+  /// A row inheriting its enclosing group.
   const SaListTile({
     this.leading,
     this.title,
@@ -19,98 +198,121 @@ class SaListTile extends StatelessWidget {
     this.onTap,
     this.onLongPress,
     super.key,
-  });
+  }) : _standalone = false;
 
-  /// Widget placed at the start of the tile.
+  /// An independent row with its own surface.
+  const SaListTile.standalone({
+    this.leading,
+    this.title,
+    this.subtitle,
+    this.trailing,
+    this.contentPadding,
+    this.tileColor,
+    this.borderRadius,
+    this.enabled = true,
+    this.constraints,
+    this.onTap,
+    this.onLongPress,
+    super.key,
+  }) : _standalone = true;
+  final bool _standalone;
+
+  /// Leading visual.
   final Widget? leading;
 
-  /// Primary content of the tile.
+  /// Primary label.
   final Widget? title;
 
-  /// Additional content displayed below [title].
+  /// Supporting text.
   final Widget? subtitle;
 
-  /// Widget placed at the end of the tile.
+  /// Trailing value or control.
   final Widget? trailing;
 
-  /// Padding around the tile content.
-  ///
-  /// Defaults to horizontal [AppSpacing.m].
+  /// Optional inset override.
   final EdgeInsetsGeometry? contentPadding;
 
-  /// Corner radius of the tile.
-  ///
-  /// Defaults to [AppRadius.card].
+  /// Corner override for ungrouped rows.
   final double? borderRadius;
 
-  /// Whether the tile is interactive.
+  /// Whether gestures are allowed.
   final bool enabled;
 
-  /// Fill color of the tile background.
-  ///
-  /// Defaults to primary theme color at 20 % opacity.
+  /// Optional state-specific surface.
   final Color? tileColor;
 
-  /// Constraints applied to the tile.
+  /// Optional external constraints.
   final BoxConstraints? constraints;
 
-  /// Called when the tile is tapped.
+  /// Primary action.
   final VoidCallback? onTap;
 
-  /// Called when the tile is long-pressed.
+  /// Secondary gesture.
   final VoidCallback? onLongPress;
-
-  bool get _isEnabled => enabled && (onTap != null || onLongPress != null);
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = context.colors;
-
-    final fillColor = tileColor ?? colorScheme.primary.withValues(alpha: 0.2);
-    final effectiveConstraints = constraints ?? const BoxConstraints(minHeight: 48);
-    final effectivePadding = contentPadding ?? const EdgeInsets.symmetric(horizontal: AppSpacing.m);
-    final effectiveBorderRadius = BorderRadius.circular(borderRadius ?? AppRadius.card);
-
+    final group = context.dependOnInheritedWidgetOfExactType<_GroupRow>();
+    final colors = context.colors;
+    final radius = group?.radius ?? BorderRadius.circular(borderRadius ?? AppRadius.r20);
+    final fill =
+        tileColor ??
+        (_standalone || group?.radius != null ? colors.surfaceContainer : Colors.transparent);
+    final density = Theme.of(context).visualDensity;
+    final padding =
+        contentPadding ??
+        EdgeInsets.symmetric(
+          horizontal: AppSpacing.s16,
+          vertical: density.vertical < 0 ? AppSpacing.s8 : AppSpacing.s12,
+        );
+    final primary = enabled ? colors.onSurface : Theme.of(context).disabledColor;
+    final secondary = enabled ? colors.onSurfaceVariant : primary;
     return ConstrainedBox(
-      constraints: effectiveConstraints,
+      constraints: constraints ?? const BoxConstraints(),
       child: Material(
-        color: fillColor,
-        borderRadius: effectiveBorderRadius,
+        color: fill,
+        borderRadius: radius,
         child: InkWell(
+          borderRadius: radius,
           onTap: enabled ? onTap : null,
           onLongPress: enabled ? onLongPress : null,
-          mouseCursor: _isEnabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
-          borderRadius: effectiveBorderRadius,
           child: Padding(
-            padding: effectivePadding,
+            padding: padding,
             child: Row(
-              spacing: AppSpacing.s,
+              spacing: AppSpacing.s12,
               children: [
-                ?leading,
-                if (title != null)
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
+                if (leading case final start?)
+                  IconTheme.merge(
+                    data: IconThemeData(size: 24, color: primary),
+                    child: start,
+                  ),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: AppSpacing.s2,
+                    children: [
+                      if (title case final text?)
                         DefaultTextStyle(
-                          style: AppTextStyle.bodyBold.copyWith(
-                            color: colorScheme.onSurface,
-                          ),
-                          child: title!,
+                          style: AppTextStyle.titleSmall.copyWith(color: primary),
+                          child: text,
                         ),
-                        // Apply default text theme
-                        if (subtitle != null)
-                          DefaultTextStyle(
-                            style: AppTextStyle.captionL.copyWith(
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                            child: subtitle!,
-                          ),
-                      ],
+                      if (subtitle case final description?)
+                        DefaultTextStyle(
+                          style: AppTextStyle.bodyMedium.copyWith(color: secondary),
+                          child: description,
+                        ),
+                    ],
+                  ),
+                ),
+                if (trailing case final end?)
+                  IconTheme.merge(
+                    data: IconThemeData(size: 20, color: secondary),
+                    child: DefaultTextStyle(
+                      style: AppTextStyle.bodyMedium.copyWith(color: secondary),
+                      child: end,
                     ),
                   ),
-                ?trailing,
               ],
             ),
           ),

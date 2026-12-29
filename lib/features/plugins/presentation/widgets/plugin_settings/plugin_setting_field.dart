@@ -120,19 +120,18 @@ final class PluginSettingField extends StatelessWidget {
       validator: (_) => missingRequired ? s.requiredValue : null,
       builder: (field) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: AppSpacing.s,
+        spacing: AppSpacing.s8,
         children: [
           PluginSettingHeader(definition: definition),
           Semantics(label: label, child: editor),
           if (field.errorText case final error?)
-            SaText(error, style: AppTextStyle.body.copyWith(color: context.colors.error)),
+            SaText(error, style: AppTextStyle.bodyMedium.copyWith(color: context.colors.error)),
           if (definition.kind != PluginSettingKind.secret && (hasDefault || !definition.required))
             Align(
               alignment: Alignment.centerLeft,
-              child: SaTextButton(
-                padding: const EdgeInsets.symmetric(vertical: AppSpacing.s),
+              child: SaButton.text(
                 onPressed: enabled ? onReset : null,
-                child: SaText(hasDefault ? s.reset : t.common.clear),
+                label: SaText(hasDefault ? s.reset : t.common.clear),
               ),
             ),
         ],

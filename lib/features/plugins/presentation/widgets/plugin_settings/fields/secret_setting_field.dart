@@ -62,7 +62,7 @@ final class SecretSettingField extends StatelessWidget {
         : s.secretMissing;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: AppSpacing.s,
+      spacing: AppSpacing.s8,
       children: [
         SaFormTextField(
           controller: controller,
@@ -76,16 +76,16 @@ final class SecretSettingField extends StatelessWidget {
           onChanged: onChanged,
         ),
         Wrap(
-          spacing: AppSpacing.s,
+          spacing: AppSpacing.s8,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             SaText(
               status,
-              style: AppTextStyle.captionL.copyWith(color: context.colors.onSurfaceVariant),
+              style: AppTextStyle.bodySmall.copyWith(color: context.colors.onSurfaceVariant),
             ),
             if (canRemove && !removed && (present || dirty))
-              SaTextButton(onPressed: enabled ? onRemove : null, child: SaText(t.common.clear)),
-            if (dirty) SaTextButton(onPressed: enabled ? onUndo : null, child: SaText(s.undo)),
+              SaButton.text(onPressed: enabled ? onRemove : null, label: SaText(t.common.clear)),
+            if (dirty) SaButton.text(onPressed: enabled ? onUndo : null, label: SaText(s.undo)),
           ],
         ),
       ],

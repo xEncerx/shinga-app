@@ -118,7 +118,7 @@ class SaText extends StatelessWidget {
 
   /// The spacing between the icon and text.
   ///
-  /// If null, defaults to [AppSpacing.s].
+  /// If null, defaults to [AppSpacing.s8].
   final double? spacing;
 
   @override
@@ -145,7 +145,10 @@ class SaText extends StatelessWidget {
 
     return SaIconText(
       label: textWidget,
-      spacing: spacing ?? AppSpacing.s,
+      iconAlignment: iconAlignment == IconAlignment.end
+          ? SaIconAlignment.end
+          : SaIconAlignment.start,
+      spacing: spacing ?? AppSpacing.s8,
       icon: SaIcon(
         icon: icon!,
         size: iconSize,

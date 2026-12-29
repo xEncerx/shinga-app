@@ -29,7 +29,7 @@ class OptionalFilterField extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       SaSwitchListTile(
-        title: SaText(label, style: AppTextStyle.bodyBold),
+        title: SaText(label),
         value: enabled,
         onChanged: onChanged,
       ),
@@ -37,7 +37,7 @@ class OptionalFilterField extends StatelessWidget {
         open: enabled,
         alignment: Alignment.topCenter,
         child: Padding(
-          padding: const EdgeInsets.only(top: AppSpacing.s),
+          padding: const EdgeInsets.only(top: AppSpacing.s8),
           child: child,
         ),
       ),

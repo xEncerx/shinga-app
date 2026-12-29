@@ -13,33 +13,36 @@ class AppearanceTitleButtonStylePicker extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Translations.of(context);
 
-    return SaSectionCard(
-      headerLabel: SaText(t.settings.appearance.titleButtonStyle.title),
-      headerIcon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.gridView)),
-      contentPadding: const EdgeInsets.all(AppSpacing.l),
-      child: BlocSelector<AppSettingsCubit, AppSettingsState, TitleButtonStyle>(
-        selector: (state) => state.settings.titleButtonStyle,
-        builder: (context, titleButtonStyle) {
-          return Row(
-            spacing: AppSpacing.l,
-            children: [
-              _TitleButtonStyleOption(
-                label: t.settings.appearance.titleButtonStyle.list,
-                isSelected: titleButtonStyle == TitleButtonStyle.tile,
-                onTap: () =>
-                    context.read<AppSettingsCubit>().changeTitleButtonStyle(TitleButtonStyle.tile),
-                child: const _ListPreview(),
-              ),
-              _TitleButtonStyleOption(
-                label: t.settings.appearance.titleButtonStyle.grid,
-                isSelected: titleButtonStyle == TitleButtonStyle.card,
-                onTap: () =>
-                    context.read<AppSettingsCubit>().changeTitleButtonStyle(TitleButtonStyle.card),
-                child: const _GridPreview(),
-              ),
-            ],
-          );
-        },
+    return SaCard(
+      child: SaSection(
+        title: SaText(t.settings.appearance.titleButtonStyle.title),
+        icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.gridView)),
+        child: BlocSelector<AppSettingsCubit, AppSettingsState, TitleButtonStyle>(
+          selector: (state) => state.settings.titleButtonStyle,
+          builder: (context, titleButtonStyle) {
+            return Row(
+              spacing: AppSpacing.s16,
+              children: [
+                _TitleButtonStyleOption(
+                  label: t.settings.appearance.titleButtonStyle.list,
+                  isSelected: titleButtonStyle == TitleButtonStyle.tile,
+                  onTap: () => context.read<AppSettingsCubit>().changeTitleButtonStyle(
+                    TitleButtonStyle.tile,
+                  ),
+                  child: const _ListPreview(),
+                ),
+                _TitleButtonStyleOption(
+                  label: t.settings.appearance.titleButtonStyle.grid,
+                  isSelected: titleButtonStyle == TitleButtonStyle.card,
+                  onTap: () => context.read<AppSettingsCubit>().changeTitleButtonStyle(
+                    TitleButtonStyle.card,
+                  ),
+                  child: const _GridPreview(),
+                ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -68,20 +71,18 @@ class _TitleButtonStyleOption extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         mouseCursor: SystemMouseCursors.click,
-        borderRadius: BorderRadius.circular(AppRadius.card),
+        borderRadius: BorderRadius.circular(AppRadius.r16),
         child: Container(
           width: 80,
           height: 110,
-          padding: const EdgeInsets.all(AppSpacing.xs),
+          padding: const EdgeInsets.all(AppSpacing.s4),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppRadius.card),
+            borderRadius: BorderRadius.circular(AppRadius.r16),
             border: Border.all(
               color: isSelected ? colors.primary : colors.outline,
               width: 2.5,
             ),
-            color: isSelected
-                ? colors.primary.withValues(alpha: 0.1)
-                : colors.surfaceContainerHighest,
+            color: isSelected ? colors.secondaryContainer : colors.surfaceContainerHighest,
           ),
           child: Stack(
             children: [
@@ -90,10 +91,7 @@ class _TitleButtonStyleOption extends StatelessWidget {
                 Align(
                   alignment: Alignment.bottomRight,
                   child: SaIcon(
-                    icon: const SaIconSource.huge(
-                      HugeIconsStrokeRounded.checkmarkCircle02,
-                      strokeWidth: 2.5,
-                    ),
+                    icon: AppIcons.success,
                     size: 18,
                     color: colors.primary,
                   ),
@@ -113,8 +111,8 @@ class _ListPreview extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListView.separated(
       itemCount: 4,
-      separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.s),
-      padding: const EdgeInsets.all(AppSpacing.xs),
+      separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.s8),
+      padding: const EdgeInsets.all(AppSpacing.s4),
       itemBuilder: (_, _) => DecoratedBox(
         decoration: BoxDecoration(
           color: context.colors.onSurfaceVariant.withValues(alpha: 0.4),
@@ -134,16 +132,16 @@ class _GridPreview extends StatelessWidget {
     return GridView.count(
       crossAxisCount: 2,
       physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: AppSpacing.s,
-      crossAxisSpacing: AppSpacing.s,
-      padding: const EdgeInsets.all(AppSpacing.s).copyWith(top: AppSpacing.xs),
+      mainAxisSpacing: AppSpacing.s8,
+      crossAxisSpacing: AppSpacing.s8,
+      padding: const EdgeInsets.all(AppSpacing.s8).copyWith(top: AppSpacing.s4),
       childAspectRatio: 3 / 4,
       children: List.generate(
         4,
         (_) => DecoratedBox(
           decoration: BoxDecoration(
             color: context.colors.onSurfaceVariant.withValues(alpha: 0.4),
-            borderRadius: BorderRadius.circular(AppRadius.s),
+            borderRadius: BorderRadius.circular(AppRadius.r4),
           ),
         ),
       ),

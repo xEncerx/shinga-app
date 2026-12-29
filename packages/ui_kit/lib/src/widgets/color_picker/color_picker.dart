@@ -1,4 +1,5 @@
 import 'dart:ui' as ui;
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -197,7 +198,7 @@ class _SaColorPickerState extends State<SaColorPicker> {
       errorText: error,
       filled: false,
       isDense: true,
-      contentPadding: const EdgeInsets.symmetric(vertical: AppSpacing.s),
+      contentPadding: const EdgeInsets.symmetric(vertical: AppSpacing.s8),
       border: UnderlineInputBorder(borderSide: BorderSide(color: colors.outline)),
       enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: colors.outline)),
       focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: colors.primary, width: 2)),
@@ -215,13 +216,13 @@ class _SaColorPickerState extends State<SaColorPicker> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: AppSpacing.m,
+        spacing: AppSpacing.s12,
         children: [
           _PaintedColorControl(model: _model, kind: _ControlKind.hue, enabled: _enabled),
           if (widget.enableAlpha)
             _PaintedColorControl(model: _model, kind: _ControlKind.alpha, enabled: _enabled),
           Row(
-            spacing: AppSpacing.m,
+            spacing: AppSpacing.s12,
             children: [
               RepaintBoundary(
                 child: CustomPaint(
@@ -263,7 +264,7 @@ class _SaColorPickerState extends State<SaColorPicker> {
                 enableSuggestions: false,
                 textCapitalization: TextCapitalization.characters,
                 inputFormatters: [_hexFormatter],
-                style: AppTextStyle.body,
+                style: AppTextStyle.bodyMedium,
                 decoration: _decoration(context, widget.enableAlpha ? 'AARRGGBB' : 'RRGGBB', error),
                 onChanged: _hexChanged,
               ),
@@ -271,7 +272,7 @@ class _SaColorPickerState extends State<SaColorPicker> {
           else
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: AppSpacing.m,
+              spacing: AppSpacing.s12,
               children: [
                 for (var i = 0; i < 4; i++)
                   Expanded(
@@ -284,7 +285,7 @@ class _SaColorPickerState extends State<SaColorPicker> {
                         autocorrect: false,
                         enableSuggestions: false,
                         inputFormatters: [_channelFormatters[i]],
-                        style: AppTextStyle.body,
+                        style: AppTextStyle.bodyMedium,
                         decoration: _decoration(context, const ['A', 'R', 'G', 'B'][i], error),
                         onChanged: (text) => _channelChanged(i, text),
                       ),
@@ -341,15 +342,15 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
       ),
     ),
     actions: [
-      SaTextButton(
+      SaButton.text(
         onPressed: () => Navigator.of(context).pop(),
-        child: SaText(widget.cancelLabel),
+        label: SaText(widget.cancelLabel),
       ),
       ValueListenableBuilder<bool>(
         valueListenable: _valid,
-        builder: (context, valid, child) => SaTextButton(
+        builder: (context, valid, child) => SaButton.text(
           onPressed: valid ? () => Navigator.of(context).pop(_draft) : null,
-          child: child!,
+          label: child!,
         ),
         child: SaText(widget.confirmLabel),
       ),

@@ -64,11 +64,8 @@ class SaIntentSwitchListTile extends StatelessWidget {
         SaSelectionIntent.include => true,
       },
       tristate: excludeLabel != null,
-      title: SaText(title, style: AppTextStyle.body),
-      subtitle: SaText(label, style: AppTextStyle.captionL),
-      checkedColor: Colors.transparent,
-      uncheckedColor: Colors.transparent,
-      contentPadding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+      title: SaText(title),
+      subtitle: SaText(label),
       onChanged: onChanged == null
           ? null
           : (checked) => onChanged!(switch (checked) {

@@ -30,8 +30,8 @@ class SaOptionalBooleanSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Wrap(
-    spacing: AppSpacing.s,
-    runSpacing: AppSpacing.s,
+    spacing: AppSpacing.s8,
+    runSpacing: AppSpacing.s8,
     children: [
       for (final option in <(bool?, String)>[
         (null, unsetLabel),
@@ -39,7 +39,7 @@ class SaOptionalBooleanSelector extends StatelessWidget {
         (true, trueLabel),
       ])
         ChoiceChip(
-          label: SaText(option.$2, style: AppTextStyle.body),
+          label: SaText(option.$2, style: AppTextStyle.bodyMedium),
           selected: value == option.$1,
           materialTapTargetSize: MaterialTapTargetSize.padded,
           onSelected: onChanged == null ? null : (_) => onChanged!(option.$1),

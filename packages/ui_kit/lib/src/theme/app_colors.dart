@@ -1,16 +1,18 @@
 import 'package:material_ui/material_ui.dart';
 
-/// A theme extension for custom color palette used throughout the app.
+/// Semantic colors outside Material's scheme and library metadata.
 @immutable
 class AppColors extends ThemeExtension<AppColors> {
-  /// Creates an [AppColors] instance.
+  /// Creates a complete palette.
   const AppColors({
-    required this.grey,
-    required this.lightGreen,
     required this.warning,
     required this.onWarning,
+    required this.warningContainer,
+    required this.onWarningContainer,
     required this.success,
     required this.onSuccess,
+    required this.successContainer,
+    required this.onSuccessContainer,
     required this.bookmarkDropped,
     required this.bookmarkReading,
     required this.bookmarkCompleted,
@@ -18,47 +20,55 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.ratingColor,
   });
 
-  /// The grey color.
-  final Color grey;
-
-  /// The light green color.
-  final Color lightGreen;
-
-  /// The color for dropped bookmark status.
-  final Color bookmarkDropped;
-
-  /// The color for reading bookmark status.
-  final Color bookmarkReading;
-
-  /// The color for completed bookmark status.
-  final Color bookmarkCompleted;
-
-  /// The color for planning bookmark status.
-  final Color bookmarkPlanning;
-
-  /// The color used for ratings.
-  final Color ratingColor;
-
-  /// The color for warning state messages.
+  /// warning role.
   final Color warning;
 
-  /// The color for text/icons on warning state messages.
+  /// on warning role.
   final Color onWarning;
 
-  /// The color for error state messages.
+  /// warning container role.
+  final Color warningContainer;
+
+  /// on warning container role.
+  final Color onWarningContainer;
+
+  /// success role.
   final Color success;
 
-  /// The color for text/icons on error state messages.
+  /// on success role.
   final Color onSuccess;
 
-  /// The light theme color palette.
+  /// success container role.
+  final Color successContainer;
+
+  /// on success container role.
+  final Color onSuccessContainer;
+
+  /// bookmark dropped role.
+  final Color bookmarkDropped;
+
+  /// bookmark reading role.
+  final Color bookmarkReading;
+
+  /// bookmark completed role.
+  final Color bookmarkCompleted;
+
+  /// bookmark planning role.
+  final Color bookmarkPlanning;
+
+  /// rating color role.
+  final Color ratingColor;
+
+  /// light palette.
   static const light = AppColors(
-    grey: Color(0xFF616161),
-    lightGreen: Color(0xFF15B569),
     warning: Color(0xFF8C4D00),
-    onWarning: Color(0xFFFFDDBE),
-    success: Color(0xFFC8E6C9),
-    onSuccess: Color(0xFF1B5E20),
+    onWarning: Color(0xFFFFFFFF),
+    warningContainer: Color(0xFFFFDCBA),
+    onWarningContainer: Color(0xFF502900),
+    success: Color(0xFF226B37),
+    onSuccess: Color(0xFFFFFFFF),
+    successContainer: Color(0xFFAFF4B5),
+    onSuccessContainer: Color(0xFF003915),
     bookmarkDropped: Color(0xFF990100),
     bookmarkReading: Color(0xFF1D74FF),
     bookmarkCompleted: Color(0xFFFFA800),
@@ -66,14 +76,16 @@ class AppColors extends ThemeExtension<AppColors> {
     ratingColor: Color(0xFFE65000),
   );
 
-  /// The dark theme color palette.
+  /// dark palette.
   static const dark = AppColors(
-    grey: Color(0xFFBDBDBD),
-    lightGreen: Color(0xFF15B569),
-    warning: Color(0xFFF5C52F),
-    onWarning: Color(0xFF5D4037),
-    success: Color(0xFF2E7D32),
-    onSuccess: Color(0xFFC3F7B9),
+    warning: Color(0xFFFFB86A),
+    onWarning: Color(0xFF492500),
+    warningContainer: Color(0xFF673A00),
+    onWarningContainer: Color(0xFFFFDCBA),
+    success: Color(0xFF8DDA99),
+    onSuccess: Color(0xFF003915),
+    successContainer: Color(0xFF005322),
+    onSuccessContainer: Color(0xFFAFF4B5),
     bookmarkDropped: Color(0xFFE53935),
     bookmarkReading: Color(0xFF1E88E5),
     bookmarkCompleted: Color(0xFFFFB300),
@@ -82,49 +94,48 @@ class AppColors extends ThemeExtension<AppColors> {
   );
 
   @override
-  /// Creates a copy of this [AppColors] with the given fields replaced.
-  ThemeExtension<AppColors> copyWith({
-    Color? grey,
-    Color? lightGreen,
+  AppColors copyWith({
     Color? warning,
     Color? onWarning,
+    Color? warningContainer,
+    Color? onWarningContainer,
     Color? success,
     Color? onSuccess,
+    Color? successContainer,
+    Color? onSuccessContainer,
     Color? bookmarkDropped,
     Color? bookmarkReading,
     Color? bookmarkCompleted,
     Color? bookmarkPlanning,
-    Color? bookmarkNotSet,
     Color? ratingColor,
-  }) {
-    return AppColors(
-      grey: grey ?? this.grey,
-      lightGreen: lightGreen ?? this.lightGreen,
-      warning: warning ?? this.warning,
-      onWarning: onWarning ?? this.onWarning,
-      success: success ?? this.success,
-      onSuccess: onSuccess ?? this.onSuccess,
-      bookmarkDropped: bookmarkDropped ?? this.bookmarkDropped,
-      bookmarkReading: bookmarkReading ?? this.bookmarkReading,
-      bookmarkCompleted: bookmarkCompleted ?? this.bookmarkCompleted,
-      bookmarkPlanning: bookmarkPlanning ?? this.bookmarkPlanning,
-      ratingColor: ratingColor ?? this.ratingColor,
-    );
-  }
+  }) => AppColors(
+    warning: warning ?? this.warning,
+    onWarning: onWarning ?? this.onWarning,
+    warningContainer: warningContainer ?? this.warningContainer,
+    onWarningContainer: onWarningContainer ?? this.onWarningContainer,
+    success: success ?? this.success,
+    onSuccess: onSuccess ?? this.onSuccess,
+    successContainer: successContainer ?? this.successContainer,
+    onSuccessContainer: onSuccessContainer ?? this.onSuccessContainer,
+    bookmarkDropped: bookmarkDropped ?? this.bookmarkDropped,
+    bookmarkReading: bookmarkReading ?? this.bookmarkReading,
+    bookmarkCompleted: bookmarkCompleted ?? this.bookmarkCompleted,
+    bookmarkPlanning: bookmarkPlanning ?? this.bookmarkPlanning,
+    ratingColor: ratingColor ?? this.ratingColor,
+  );
 
   @override
-  /// Linearly interpolates between this [AppColors] and [other] by [t].
-  ThemeExtension<AppColors> lerp(ThemeExtension<AppColors>? other, double t) {
-    if (other is! AppColors) {
-      return this;
-    }
+  AppColors lerp(covariant AppColors? other, double t) {
+    if (other == null) return this;
     return AppColors(
-      grey: Color.lerp(grey, other.grey, t)!,
-      lightGreen: Color.lerp(lightGreen, other.lightGreen, t)!,
       warning: Color.lerp(warning, other.warning, t)!,
       onWarning: Color.lerp(onWarning, other.onWarning, t)!,
+      warningContainer: Color.lerp(warningContainer, other.warningContainer, t)!,
+      onWarningContainer: Color.lerp(onWarningContainer, other.onWarningContainer, t)!,
       success: Color.lerp(success, other.success, t)!,
       onSuccess: Color.lerp(onSuccess, other.onSuccess, t)!,
+      successContainer: Color.lerp(successContainer, other.successContainer, t)!,
+      onSuccessContainer: Color.lerp(onSuccessContainer, other.onSuccessContainer, t)!,
       bookmarkDropped: Color.lerp(bookmarkDropped, other.bookmarkDropped, t)!,
       bookmarkReading: Color.lerp(bookmarkReading, other.bookmarkReading, t)!,
       bookmarkCompleted: Color.lerp(bookmarkCompleted, other.bookmarkCompleted, t)!,

@@ -102,7 +102,6 @@ class _SettingsAdBlockerPageState extends State<SettingsAdBlockerPage> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = context.colors;
     final adBlockerT = Translations.of(context).settings.reader.adBlocker;
     final isAdBlockerEnabled = context.select(
       /// Type need here to set the correct state of the cubit.
@@ -160,7 +159,7 @@ class _SettingsAdBlockerPageState extends State<SettingsAdBlockerPage> {
           },
           child: !_isInitialized
               ? failureMessage == null
-                    ? const Center(child: CircularProgressIndicator())
+                    ? const Center(child: SaLoadingIndicator())
                     : Center(
                         child: SaStateMessage.error(
                           title: failureMessage.title,
@@ -171,7 +170,7 @@ class _SettingsAdBlockerPageState extends State<SettingsAdBlockerPage> {
                   child: Form(
                     key: _formKey,
                     child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(AppSpacing.s),
+                      padding: const EdgeInsets.all(AppSpacing.s8),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -199,24 +198,21 @@ class _SettingsAdBlockerPageState extends State<SettingsAdBlockerPage> {
                             open: isAdBlockerEnabled,
                             alignment: Alignment.topCenter,
                             child: Column(
-                              spacing: AppSpacing.s,
+                              spacing: AppSpacing.s8,
                               mainAxisSize: MainAxisSize.min,
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 SaListTile(
                                   title: SaText(adBlockerT.filterSubscriptions),
-                                  tileColor: Colors.transparent,
-                                  trailing: SaIconButton(
-                                    icon: const SaIcon(
-                                      icon: SaIconSource.huge(HugeIconsStrokeRounded.add01),
-                                    ),
+                                  trailing: SaIconButton.standard(
+                                    icon: AppIcons.add,
                                     onPressed: _addField,
                                   ),
                                 ),
                                 for (final field in _fields)
                                   Row(
                                     key: ValueKey(field.id),
-                                    spacing: AppSpacing.s,
+                                    spacing: AppSpacing.s8,
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Expanded(
@@ -227,13 +223,9 @@ class _SettingsAdBlockerPageState extends State<SettingsAdBlockerPage> {
                                           onSaved: (value) => _savedValues[field.id] = value,
                                         ),
                                       ),
-                                      SaIconButton(
-                                        icon: SaIcon(
-                                          icon: const SaIconSource.huge(
-                                            HugeIconsStrokeRounded.delete01,
-                                          ),
-                                          color: colorScheme.error,
-                                        ),
+                                      SaIconButton.standard(
+                                        tone: SaButtonTone.destructive,
+                                        icon: AppIcons.delete,
                                         onPressed: () => _removeField(field.id),
                                       ),
                                     ],
@@ -241,18 +233,18 @@ class _SettingsAdBlockerPageState extends State<SettingsAdBlockerPage> {
                                 const SaDivider(),
                                 ValueListenableBuilder<bool>(
                                   valueListenable: adBlocker.isReady,
-                                  builder: (_, isReady, _) => SaPrimaryButton(
+                                  builder: (_, isReady, _) => SaButton.filled(
                                     onPressed: filtersWrite is AdBlockerWrite$Pending
                                         ? null
                                         : _onSave,
                                     isLoading: !isReady || filtersWrite is AdBlockerWrite$Pending,
-                                    child: SaText(adBlockerT.saveFilters.title),
+                                    label: SaText(adBlockerT.saveFilters.title),
                                   ),
                                 ),
-                                SaOpacityButton(
+                                SaButton.tonal(
+                                  tone: SaButtonTone.destructive,
                                   onPressed: _clearingCache ? null : _onClearCache,
-                                  backgroundColor: colorScheme.error,
-                                  child: SaText(adBlockerT.clearCache.title),
+                                  label: SaText(adBlockerT.clearCache.title),
                                 ),
                               ],
                             ),

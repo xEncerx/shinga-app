@@ -22,30 +22,30 @@ class SearchMatchModeField extends StatelessWidget {
       checkedColor: Colors.transparent,
       uncheckedColor: Colors.transparent,
       contentPadding: EdgeInsets.zero,
-      title: SaText(t.looseSearch, style: AppTextStyle.body),
+      title: SaText(t.looseSearch),
       onChanged: (loose) => onChanged(
         loose == true ? CatalogPositiveMode.any : CatalogPositiveMode.all,
       ),
       trailing: MenuAnchor(
         semanticLabel: t.matchModes.title,
         style: const MenuStyle(alignment: Alignment.bottomRight),
-        builder: (context, controller, _) => SaIconButton(
+        builder: (context, controller, _) => SaIconButton.standard(
           tooltip: t.matchModes.title,
-          icon: const SaIcon(icon: SaIconSource.material(Icons.info_outline)),
+          icon: AppIcons.info,
           onPressed: () => controller.isOpen ? controller.close() : controller.open(),
         ),
         menuChildren: [
           SizedBox(
             width: 288,
             child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.m),
+              padding: const EdgeInsets.all(AppSpacing.s12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: AppSpacing.s,
+                spacing: AppSpacing.s8,
                 children: [
-                  SaText(t.matchModes.title, style: AppTextStyle.bodyBold),
-                  SaText(t.matchModes.loose, style: AppTextStyle.body),
-                  SaText(t.matchModes.strict, style: AppTextStyle.body),
+                  SaText(t.matchModes.title, style: AppTextStyle.bodyMedium.emphasized),
+                  SaText(t.matchModes.loose, style: AppTextStyle.bodyMedium),
+                  SaText(t.matchModes.strict, style: AppTextStyle.bodyMedium),
                 ],
               ),
             ),

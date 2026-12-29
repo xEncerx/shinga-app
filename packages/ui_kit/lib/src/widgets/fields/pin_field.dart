@@ -74,7 +74,7 @@ class SaPinField extends StatelessWidget {
 
   /// Text style applied to the digit inside each cell.
   ///
-  /// Falls back to [AppTextStyle.textField] when not specified.
+  /// Falls back to [AppTextStyle.bodyLarge] when not specified.
   final TextStyle? textStyle;
 
   /// Uniform scale factor applied to the cell size when it is focused.
@@ -85,7 +85,7 @@ class SaPinField extends StatelessWidget {
 
   /// Horizontal gap between adjacent cells in logical pixels.
   ///
-  /// Defaults to [AppSpacing.s] when `null`.
+  /// Defaults to [AppSpacing.s8] when `null`.
   final double? spacing;
 
   /// Optional controller to read or manipulate the current PIN value.
@@ -115,7 +115,7 @@ class SaPinField extends StatelessWidget {
   /// When `null`, a thin 18 × 1.8 px bar aligned to the cell bottom is used.
   final Widget? cursorBuilder;
 
-  static const double _defaultCellBorderRadius = AppRadius.l;
+  static const double _defaultCellBorderRadius = AppRadius.r12;
   static const double _defaultCellBorderWidth = 1;
   static const double _defaultSelectedCellBorderWidth = 1.3;
 
@@ -127,7 +127,7 @@ class SaPinField extends StatelessWidget {
 
     final defaultPinTheme = _defaultPinTheme(colorScheme);
     return SizedBox(
-      width: width * focusedSizeFactor * length + (spacing ?? AppSpacing.s) * (length - 1),
+      width: width * focusedSizeFactor * length + (spacing ?? AppSpacing.s8) * (length - 1),
       height: height * focusedSizeFactor,
       child: Pinput(
         length: length,
@@ -139,7 +139,7 @@ class SaPinField extends StatelessWidget {
         submittedPinTheme: _submittedPinTheme(defaultPinTheme, colorScheme),
         disabledPinTheme: _disabledPinTheme(defaultPinTheme, colorScheme),
         errorPinTheme: _errorPinTheme(defaultPinTheme, colorScheme),
-        separatorBuilder: (_) => SizedBox(width: spacing ?? AppSpacing.s),
+        separatorBuilder: (_) => SizedBox(width: spacing ?? AppSpacing.s8),
         cursor: cursorBuilder ?? _cursor(cursorColor),
         inputFormatters: inputFormatters,
         keyboardType: keyboardType,
@@ -158,7 +158,7 @@ class SaPinField extends StatelessWidget {
     return PinTheme(
       width: themeData?.width ?? width,
       height: themeData?.height ?? height,
-      textStyle: textStyle ?? AppTextStyle.textField,
+      textStyle: textStyle ?? AppTextStyle.bodyLarge,
       decoration: BoxDecoration(
         color: themeData?.fillColor ?? Colors.transparent,
         borderRadius: BorderRadius.circular(themeData?.borderRadius ?? _defaultCellBorderRadius),

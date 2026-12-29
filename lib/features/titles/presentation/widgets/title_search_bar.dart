@@ -30,11 +30,7 @@ class TitleSearchBar extends StatelessWidget implements PreferredSizeWidget {
           hintText: t.search.hint,
           filled: true,
           fillColor: colorScheme.surface,
-          hintStyle: AppTextStyle.titleM.copyWith(color: colorScheme.onSurfaceVariant),
-          prefixIcon: SaIcon(
-            icon: const SaIconSource.huge(HugeIconsStrokeRounded.search01),
-            color: colorScheme.onSurfaceVariant,
-          ),
+          prefixIcon: const SaIcon(icon: AppIcons.search),
           border: const OutlineInputBorder(
             borderRadius: BorderRadius.all(Radius.circular(AppRadius.full)),
             borderSide: BorderSide.none,
@@ -43,7 +39,7 @@ class TitleSearchBar extends StatelessWidget implements PreferredSizeWidget {
         onTap: onTap,
       ),
       actions: actions,
-      actionsPadding: const EdgeInsets.only(right: AppSpacing.m),
+      actionsPadding: const EdgeInsets.only(right: AppSpacing.s12),
     );
   }
 }

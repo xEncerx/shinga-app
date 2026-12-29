@@ -32,7 +32,7 @@ final class _GradientProgressColor extends SaProgressColor {
 }
 
 /// A customizable linear progress indicator widget.
-class SaProgressIndicator extends StatefulWidget {
+class SaProgressIndicator extends StatelessWidget {
   /// Creates a [SaProgressIndicator] widget.
   const SaProgressIndicator({
     super.key,
@@ -69,197 +69,56 @@ class SaProgressIndicator extends StatefulWidget {
   final Curve animationCurve;
 
   @override
-  State<SaProgressIndicator> createState() => _SaProgressIndicatorState();
+  Widget build(BuildContext context) {
+    final target = value?.clamp(0.0, 1.0);
+    if (target == null) return _ProgressTrack(indicator: this, value: null);
+    final animate = shouldAnimateValue && !MediaQuery.disableAnimationsOf(context);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: target, end: target),
+      duration: animate ? animationDuration : Duration.zero,
+      curve: animationCurve,
+      builder: (context, current, _) =>
+          _ProgressTrack(indicator: this, value: animate ? current : target),
+    );
+  }
 }
 
-class _SaProgressIndicatorState extends State<SaProgressIndicator>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _animationController;
-  late Animation<double> _valueAnimation;
-  double _currentValue = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _animationController = AnimationController(
-      vsync: this,
-      duration: widget.animationDuration,
-    );
-
-    _currentValue = widget.value ?? 0.0;
-    _valueAnimation =
-        Tween<double>(
-          begin: _currentValue,
-          end: _currentValue,
-        ).animate(
-          CurvedAnimation(
-            parent: _animationController,
-            curve: widget.animationCurve,
-          ),
-        );
-  }
-
-  @override
-  void didUpdateWidget(SaProgressIndicator oldWidget) {
-    super.didUpdateWidget(oldWidget);
-
-    // Update animation duration if changed
-    if (widget.animationDuration != oldWidget.animationDuration) {
-      _animationController.duration = widget.animationDuration;
-    }
-
-    // Animate to new value if it changed and smooth animation is enabled
-    if (widget.value != oldWidget.value && widget.value != null && widget.shouldAnimateValue) {
-      _animateToValue(widget.value!);
-    } else if (widget.value != oldWidget.value && widget.value != null) {
-      // Without smooth animation, just update the current value
-      _currentValue = widget.value!;
-    }
-  }
-
-  void _animateToValue(double newValue) {
-    final currentAnimatedValue = _valueAnimation.value;
-
-    _valueAnimation =
-        Tween<double>(
-          begin: currentAnimatedValue,
-          end: newValue,
-        ).animate(
-          CurvedAnimation(
-            parent: _animationController,
-            curve: widget.animationCurve,
-          ),
-        );
-
-    _animationController
-      ..reset()
-      ..forward();
-
-    _currentValue = newValue;
-  }
-
-  @override
-  void dispose() {
-    _animationController.dispose();
-    super.dispose();
-  }
+class _ProgressTrack extends StatelessWidget {
+  const _ProgressTrack({required this.indicator, required this.value});
+  final SaProgressIndicator indicator;
+  final double? value;
 
   @override
   Widget build(BuildContext context) {
-    final resolvedColor = widget.color ?? SaProgressColor.solid(context.colors.primary);
-
-    // If value is null (indeterminate), don't animate
-    if (widget.value == null) {
-      return _buildIndicator(null, resolvedColor);
-    }
-
-    // Without smooth animation, just show the value directly
-    if (!widget.shouldAnimateValue) {
-      return _buildIndicator(widget.value, resolvedColor);
-    }
-
-    // With smooth animation, use AnimatedBuilder for optimal rebuilds
-    return AnimatedBuilder(
-      animation: _valueAnimation,
-      builder: (context, child) {
-        return _buildIndicator(_valueAnimation.value, resolvedColor);
-      },
-    );
-  }
-
-  Widget _buildIndicator(double? value, SaProgressColor resolvedColor) {
-    return switch (resolvedColor) {
-      // For solid color, we can directly use LinearProgressIndicator with valueColor
+    final scheme = context.colors;
+    final radius = BorderRadius.circular(indicator.borderRadius ?? AppRadius.r2);
+    final paint = indicator.color ?? SaProgressColor.solid(scheme.primary);
+    // Mask only the moving foreground; the track must not pick up the gradient.
+    return switch (paint) {
       _SolidProgressColor(:final color, :final trackColor) => LinearProgressIndicator(
         value: value,
-        valueColor: AlwaysStoppedAnimation(color),
-        minHeight: widget.height,
-        backgroundColor: trackColor ?? color.withValues(alpha: 0.4),
-        borderRadius: BorderRadius.circular(widget.borderRadius ?? AppRadius.xs),
+        color: color,
+        minHeight: indicator.height,
+        backgroundColor: trackColor ?? scheme.surfaceContainerHighest,
+        borderRadius: radius,
       ),
-      // For gradient, we use a custom implementation since LinearProgressIndicator doesn't support gradients directly
-      _GradientProgressColor(:final gradient, :final trackColor) => _GradientProgressBar(
-        value: value ?? 0.0,
-        height: widget.height,
-        gradient: gradient,
-        trackColor: trackColor,
-        borderRadius: widget.borderRadius ?? AppRadius.xs,
+      _GradientProgressColor(:final gradient, :final trackColor) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: trackColor ?? scheme.surfaceContainerHighest,
+          borderRadius: radius,
+        ),
+        child: ShaderMask(
+          blendMode: BlendMode.srcIn,
+          shaderCallback: gradient.createShader,
+          child: LinearProgressIndicator(
+            value: value,
+            color: Colors.white,
+            backgroundColor: Colors.transparent,
+            minHeight: indicator.height,
+            borderRadius: radius,
+          ),
+        ),
       ),
     };
   }
-}
-
-class _GradientProgressBar extends StatelessWidget {
-  const _GradientProgressBar({
-    required this.value,
-    required this.gradient,
-    required this.trackColor,
-    required this.borderRadius,
-    this.height = 4,
-  });
-
-  final double value;
-  final double height;
-  final Gradient gradient;
-  final Color? trackColor;
-  final double borderRadius;
-
-  @override
-  Widget build(BuildContext context) {
-    final bg = context.colors.surfaceContainerHighest;
-
-    return SizedBox(
-      height: height,
-      child: CustomPaint(
-        painter: _GradientProgressPainter(
-          value: value.clamp(0.0, 1.0),
-          gradient: gradient,
-          backgroundColor: trackColor ?? bg,
-          borderRadius: borderRadius,
-        ),
-      ),
-    );
-  }
-}
-
-class _GradientProgressPainter extends CustomPainter {
-  const _GradientProgressPainter({
-    required this.value,
-    required this.gradient,
-    required this.backgroundColor,
-    required this.borderRadius,
-  });
-
-  final double value;
-  final Gradient gradient;
-  final Color backgroundColor;
-  final double borderRadius;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final radius = Radius.circular(borderRadius);
-    final trackRect = Offset.zero & size;
-    final rrect = RRect.fromRectAndRadius(trackRect, radius);
-
-    canvas.drawRRect(rrect, Paint()..color = backgroundColor);
-
-    if (value <= 0) return;
-
-    final gradientPaint = Paint()..shader = gradient.createShader(trackRect);
-    final progressRect = Rect.fromLTWH(0, 0, size.width * value, size.height);
-    final progressRRect = RRect.fromRectAndRadius(progressRect, radius);
-
-    canvas
-      ..save()
-      ..clipRRect(progressRRect)
-      ..drawRect(trackRect, gradientPaint)
-      ..restore();
-  }
-
-  @override
-  bool shouldRepaint(_GradientProgressPainter oldDelegate) =>
-      oldDelegate.value != value ||
-      oldDelegate.gradient != gradient ||
-      oldDelegate.backgroundColor != backgroundColor ||
-      oldDelegate.borderRadius != borderRadius;
 }

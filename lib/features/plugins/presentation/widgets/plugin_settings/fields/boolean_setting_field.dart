@@ -32,7 +32,7 @@ final class BooleanSettingField extends StatelessWidget {
       value: value,
       enabled: enabled,
       onChanged: onChanged,
-      title: SaText(value ? t.common.yes : t.common.no, style: AppTextStyle.bodyL),
+      title: SaText(value ? t.common.yes : t.common.no),
       checkedColor: context.colors.surfaceContainerHigh,
       uncheckedColor: context.colors.surfaceContainerHigh,
     );

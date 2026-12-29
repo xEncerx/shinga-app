@@ -64,7 +64,7 @@ class _WorkspaceState extends State<_Workspace> {
           final draft = state.draft;
           final loading = state.failed
               ? const SizedBox.shrink()
-              : const Center(child: SaProgressIndicator());
+              : const Center(child: SaLoadingIndicator());
           final list = page == null
               ? loading
               : page.total == 0
@@ -99,9 +99,9 @@ class _WorkspaceState extends State<_Workspace> {
                 actions: [
                   if (page != null && page.total > 0)
                     MenuAnchor(
-                      builder: (_, menu, _) => SaIconButton(
+                      builder: (_, menu, _) => SaIconButton.standard(
                         tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
-                        icon: const SaIcon(icon: SaIconSource.material(Icons.more_vert)),
+                        icon: AppIcons.more,
                         onPressed: state.busy || state.failed
                             ? null
                             : () => menu.isOpen ? menu.close() : menu.open(),
@@ -115,25 +115,25 @@ class _WorkspaceState extends State<_Workspace> {
               body: SafeArea(
                 child: Column(
                   children: [
-                    if (state.busy) const LinearProgressIndicator(),
+                    if (state.busy) const SaProgressIndicator(),
                     if (state.failed || state.changed)
                       Flexible(
                         child: SingleChildScrollView(
                           child: Semantics(
                             liveRegion: true,
                             child: Padding(
-                              padding: const EdgeInsets.all(AppSpacing.m),
+                              padding: const EdgeInsets.all(AppSpacing.s12),
                               child: Wrap(
                                 crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
                                   SaText.icon(
                                     state.failed ? conflictsT.failed : conflictsT.changed,
-                                    icon: const SaIconSource.material(Icons.warning_rounded),
+                                    icon: AppIcons.warning,
                                   ),
                                   if (state.failed)
-                                    SaTextButton(
+                                    SaButton.text(
                                       onPressed: owner.retry,
-                                      child: SaText(t.common.retry),
+                                      label: SaText(t.common.retry),
                                     ),
                                 ],
                               ),
@@ -200,13 +200,13 @@ class _Titles extends StatelessWidget {
     return ListView.separated(
       key: const PageStorageKey('conflict-list'),
       primary: false,
-      padding: const EdgeInsets.all(AppSpacing.s),
+      padding: const EdgeInsets.all(AppSpacing.s8),
       itemCount: rows.length + (rows.length < total ? 1 : 0),
-      separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.s),
+      separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.s8),
       itemBuilder: (context, index) {
         if (index == rows.length) {
           return Center(
-            child: SaTextButton(onPressed: onMore, child: SaText(t.common.loadMore)),
+            child: SaButton.text(onPressed: onMore, label: SaText(t.common.loadMore)),
           );
         }
         final row = rows[index];
@@ -221,20 +221,18 @@ class _Titles extends StatelessWidget {
           selected: selected == row.key,
           child: SaListTile(
             enabled: enabled,
-            contentPadding: const EdgeInsets.all(AppSpacing.m),
+            contentPadding: const EdgeInsets.all(AppSpacing.s12),
             leading: LibraryCoverImage(
               entryId: row.title.id,
               cover: row.title.cover,
               width: 48,
               height: 72,
             ),
-            title: SaText(row.title.title, style: AppTextStyle.titleM),
+            title: SaText(row.title.title),
             subtitle: SaText(
               t.library.conflicts.copies(source: sourceName, count: row.copies),
             ),
-            trailing: selected == row.key
-                ? const SaIcon(icon: SaIconSource.material(Icons.chevron_right))
-                : null,
+            trailing: selected == row.key ? const SaIcon(icon: AppIcons.forward) : null,
             onTap: () => onSelect(row.key),
           ),
         );
@@ -258,14 +256,14 @@ class _Confirmation extends StatelessWidget {
         conflictsT.summary(eligible: batch.eligible, total: batch.total, count: batch.removals),
       ),
       actions: [
-        SaTextButton(
+        SaButton.text(
           onPressed: () => Navigator.of(context).pop(false),
-          child: SaText(t.common.cancel),
+          label: SaText(t.common.cancel),
         ),
         if (batch.eligible > 0)
-          SaPrimaryButton(
+          SaButton.filled(
             onPressed: () => Navigator.of(context).pop(true),
-            child: SaText(conflictsT.merge),
+            label: SaText(conflictsT.merge),
           ),
       ],
     );

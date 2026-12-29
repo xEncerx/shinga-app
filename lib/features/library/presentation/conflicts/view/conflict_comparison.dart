@@ -70,25 +70,25 @@ class _ConflictComparisonState extends State<ConflictComparison> {
     return SingleChildScrollView(
       key: PageStorageKey(review.conflict.key),
       primary: false,
-      padding: const EdgeInsets.all(AppSpacing.l),
+      padding: const EdgeInsets.all(AppSpacing.s16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: AppSpacing.m,
+        spacing: AppSpacing.s12,
         children: [
-          SaText(conflictsT.choose, style: AppTextStyle.titleM),
+          SaText(conflictsT.choose, style: AppTextStyle.titleSmall),
           if (review.total > 2)
             Wrap(
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                SaIconButton(
+                SaIconButton.standard(
                   tooltip: material.previousPageTooltip,
-                  icon: const SaIcon(icon: SaIconSource.material(Icons.chevron_left)),
+                  icon: const SaIconSource.huge(HugeIconsStrokeRounded.arrowLeft01),
                   onPressed: index > 1 && compare != null ? () => compare(index - 1) : null,
                 ),
                 SaText('${index + 1} / ${review.total}'),
-                SaIconButton(
+                SaIconButton.standard(
                   tooltip: material.nextPageTooltip,
-                  icon: const SaIcon(icon: SaIconSource.material(Icons.chevron_right)),
+                  icon: AppIcons.forward,
                   onPressed: index + 1 < review.total && compare != null
                       ? () => compare(index + 1)
                       : null,
@@ -104,10 +104,10 @@ class _ConflictComparisonState extends State<ConflictComparison> {
                   : 1;
               final width = columns == 1
                   ? constraints.maxWidth
-                  : (constraints.maxWidth - AppSpacing.s) / 2;
+                  : (constraints.maxWidth - AppSpacing.s8) / 2;
               return Wrap(
-                spacing: AppSpacing.s,
-                runSpacing: AppSpacing.s,
+                spacing: AppSpacing.s8,
+                runSpacing: AppSpacing.s8,
                 children: [
                   for (final (index, entry) in entries.indexed)
                     SizedBox(
@@ -138,12 +138,12 @@ class _ConflictComparisonState extends State<ConflictComparison> {
               SaText(conflictsT.selected(number: review.numberOf(draft.selected!))),
             SaText.icon(
               conflictsT.delete(count: review.total - 1),
-              icon: const SaIconSource.material(Icons.delete_outline),
-              style: AppTextStyle.body.copyWith(color: context.colors.error),
+              icon: AppIcons.delete,
+              style: AppTextStyle.bodyMedium.copyWith(color: context.colors.error),
             ),
-            SaPrimaryButton(
+            SaButton.filled(
               onPressed: enabled && draft.selected != null ? onKeep : null,
-              child: SaText(conflictsT.keep),
+              label: SaText(conflictsT.keep),
             ),
           ],
         ],
@@ -174,13 +174,13 @@ class _Copy extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: context.colors.surfaceContainer,
-        borderRadius: BorderRadius.circular(AppRadius.card),
+        borderRadius: BorderRadius.circular(AppRadius.r16),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.s),
+        padding: const EdgeInsets.all(AppSpacing.s8),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: AppSpacing.s,
+          spacing: AppSpacing.s8,
           children: [
             Semantics(
               checked: selected,
@@ -188,9 +188,9 @@ class _Copy extends StatelessWidget {
               child: SaListTile(
                 onTap: onSelect,
                 tileColor: selected
-                    ? context.colors.primary.withValues(alpha: 0.18)
+                    ? context.colors.secondaryContainer
                     : context.colors.surfaceContainerHighest,
-                contentPadding: const EdgeInsets.all(AppSpacing.s),
+                contentPadding: const EdgeInsets.all(AppSpacing.s8),
                 leading: LibraryCoverImage(
                   entryId: entry.id,
                   cover: entry.metadata.value(MetadataField.cover, locale),
@@ -200,23 +200,23 @@ class _Copy extends StatelessWidget {
                 title: SaText(t.library.conflicts.version(number: index + 1)),
                 subtitle: SaText(entry.metadata.value(MetadataField.title, locale)!),
                 trailing: SaIcon(
-                  icon: SaIconSource.material(
-                    selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
-                  ),
+                  icon: selected
+                      ? const SaIconSource.huge(HugeIconsStrokeRounded.radioButton)
+                      : const SaIconSource.huge(HugeIconsStrokeRounded.circle),
                 ),
               ),
             ),
             for (final (label, value) in lines)
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s8),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    SaText(label, style: AppTextStyle.titleM),
-                    SaReadMoreText(
+                    SaText(label, style: AppTextStyle.titleSmall),
+                    SaExpandableText(
                       value,
-                      expandButtonLabel: t.titleDetail.common.readMoreText,
-                      collapseButtonLabel: t.common.fields.hideLabel,
+                      expandLabel: t.titleDetail.common.readMoreText,
+                      collapseLabel: t.common.fields.hideLabel,
                     ),
                   ],
                 ),

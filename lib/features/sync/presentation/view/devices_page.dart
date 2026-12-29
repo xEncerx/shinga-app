@@ -26,23 +26,23 @@ class SyncDevicesPage extends StatelessWidget {
           final other = state.devices.where((d) => d.id != state.member);
           return SyncBody(
             child: Column(
-              spacing: AppSpacing.s,
+              spacing: AppSpacing.s8,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (state.problem != null) SyncAlert(state),
                 if (state.member != null)
                   SyncColumns(
                     first: Column(
-                      spacing: AppSpacing.s,
+                      spacing: AppSpacing.s8,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        SaText(deviceT.local, style: AppTextStyle.titleM),
+                        SaText(deviceT.local, style: AppTextStyle.titleSmall),
                         for (final row in state.devices.where((d) => d.id == state.member))
                           _Device(row, state),
-                        const SizedBox(height: AppSpacing.s),
+                        const SizedBox(height: AppSpacing.s8),
                         SyncAction(
                           t.common.add,
-                          Icons.add,
+                          AppIcons.add,
                           state.blocked || state.busy
                               ? null
                               : () => context.router.push(const SyncInviteRoute()),
@@ -50,15 +50,16 @@ class SyncDevicesPage extends StatelessWidget {
                       ],
                     ),
                     second: Column(
-                      spacing: AppSpacing.s,
+                      spacing: AppSpacing.s8,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (other.isNotEmpty) SaText(deviceT.others, style: AppTextStyle.titleM),
+                        if (other.isNotEmpty)
+                          SaText(deviceT.others, style: AppTextStyle.titleSmall),
                         for (final row in other) _Device(row, state),
                         if (state.failedPeers.isNotEmpty)
-                          OutlinedButton(
+                          SaButton.outlined(
                             onPressed: state.busy ? null : context.read<SyncCubit>().retry,
-                            child: SaText(t.common.retry),
+                            label: SaText(t.common.retry),
                           ),
                       ],
                     ),
@@ -95,12 +96,12 @@ class _Device extends StatelessWidget {
             ? deviceT.unknown
             : deviceT.seen(time: contactTime(context, row.contact!)));
     return SaListTile(
-      leading: Icon(deviceIcon(row.type)),
+      leading: SaIcon(icon: deviceIcon(row.type)),
       title: SaText(name),
       subtitle: SaText(self ? type : '$type · $status'),
-      trailing: IconButton(
+      trailing: SaIconButton.standard(
         tooltip: self ? syncT.rename : deviceT.remove,
-        icon: Icon(self ? Icons.edit_outlined : Icons.person_remove_outlined),
+        icon: self ? AppIcons.edit : const SaIconSource.huge(HugeIconsStrokeRounded.userMinus01),
         onPressed: state.busy || state.blocked
             ? null
             : () async {
@@ -112,7 +113,7 @@ class _Device extends StatelessWidget {
                   title: deviceT.remove,
                   description: deviceT.removeBody(name: name),
                   accept: deviceT.remove,
-                  icon: Icons.person_remove_outlined,
+                  icon: const SaIconSource.huge(HugeIconsStrokeRounded.userMinus01),
                   destructive: true,
                 )) {
                   await sync.remove(row.id);

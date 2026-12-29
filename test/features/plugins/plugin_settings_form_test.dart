@@ -202,7 +202,7 @@ void main() {
       find.descendant(of: find.byType(SaNumericField), matching: find.byType(SaFormTextField)),
       '0',
     );
-    await tester.tap(find.widgetWithText(SaTextButton, t.common.clear));
+    await tester.tap(find.widgetWithText(SaButton, t.common.clear));
     await tester.tap(find.text(t.common.save));
     await tester.pump();
     expect(changes!.whereType<RemovePluginSetting>().map((c) => c.id), contains('token'));

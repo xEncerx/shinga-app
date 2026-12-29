@@ -19,7 +19,7 @@ class ReviewBadge extends StatelessWidget {
     final count = _count(context);
     final label = t.settings.sectionName;
     return SaNavigationItem(
-      icon: const SaIconSource.huge(HugeIconsStrokeRounded.settings02),
+      icon: AppIcons.settings,
       label: label,
       semanticsLabel: count == 0 ? label : '$label. ${t.sync.reviewCount(count: count)}',
       decorateIcon: count == 0 ? null : (icon) => Badge.count(count: count, child: icon),

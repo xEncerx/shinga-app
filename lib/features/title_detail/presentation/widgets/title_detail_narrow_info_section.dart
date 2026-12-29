@@ -52,19 +52,19 @@ class TitleDetailNarrowInfoSection extends StatelessWidget {
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: AppSpacing.s,
+      spacing: AppSpacing.s8,
       children: [
         if (type != null)
           SaText(
             type!,
-            style: AppTextStyle.title.copyWith(
-              color: context.appColors.lightGreen,
+            style: AppTextStyle.titleMedium.copyWith(
+              color: context.appColors.success,
             ),
           ),
         if (status != null)
           SaText(
             status!,
-            style: AppTextStyle.title,
+            style: AppTextStyle.titleMedium,
           ),
         if (chapters != null ||
             volumes != null ||
@@ -72,8 +72,8 @@ class TitleDetailNarrowInfoSection extends StatelessWidget {
             releasedAt != null ||
             endedAt != null)
           Wrap(
-            spacing: AppSpacing.m,
-            runSpacing: AppSpacing.s,
+            spacing: AppSpacing.s12,
+            runSpacing: AppSpacing.s8,
             children: [
               if (chapters != null)
                 SaStatisticBox(
@@ -84,7 +84,7 @@ class TitleDetailNarrowInfoSection extends StatelessWidget {
               if (volumes != null)
                 SaStatisticBox(
                   value: numberFormatter.format(volumes),
-                  icon: const SaIconSource.huge(HugeIconsStrokeRounded.bookOpen02),
+                  icon: AppIcons.book,
                   description: t.library.details.volumes,
                 ),
               if (views != null)

@@ -59,7 +59,7 @@ class SaSwitchListTile extends StatelessWidget {
 
   /// Padding around the tile content.
   ///
-  /// Defaults to horizontal [AppSpacing.m].
+  /// Defaults to horizontal [AppSpacing.s12].
   final EdgeInsetsGeometry? contentPadding;
 
   /// Determines whether the [Switch] appears at the start or end of the tile.
@@ -69,7 +69,7 @@ class SaSwitchListTile extends StatelessWidget {
 
   /// Corner radius of the tile.
   ///
-  /// Defaults to [AppRadius.card].
+  /// Defaults to [AppRadius.r20].
   final double? borderRadius;
 
   /// Whether the tile is interactive.
@@ -83,12 +83,12 @@ class SaSwitchListTile extends StatelessWidget {
 
   /// Background color when [value] is `true`.
   ///
-  /// Defaults to primary theme color at 20 % opacity.
+  /// Inherits the row surface by default.
   final Color? checkedColor;
 
   /// Background color when [value] is `false`.
   ///
-  /// Defaults to secondary theme color at 10 % opacity.
+  /// Inherits the row surface by default.
   final Color? uncheckedColor;
 
   /// Called when the tile is long-pressed.
@@ -118,13 +118,6 @@ class SaSwitchListTile extends StatelessWidget {
   /// The icon to use on the thumb of this switch.
   final WidgetStateProperty<Icon?>? thumbIcon;
 
-  Color _resolveTileColor(BuildContext context) {
-    if (value) {
-      return checkedColor ?? context.colors.primary.withValues(alpha: 0.2);
-    }
-    return uncheckedColor ?? context.colors.secondary.withValues(alpha: 0.1);
-  }
-
   @override
   Widget build(BuildContext context) {
     final switchWidget = Switch(
@@ -149,9 +142,9 @@ class SaSwitchListTile extends StatelessWidget {
       contentPadding: contentPadding,
       constraints: constraints,
       borderRadius: borderRadius,
-      enabled: enabled,
-      tileColor: tileColor ?? _resolveTileColor(context),
-      onTap: enabled ? () => onChanged?.call(!value) : null,
+      enabled: enabled && onChanged != null,
+      tileColor: tileColor ?? (value ? checkedColor : uncheckedColor),
+      onTap: onChanged == null ? null : () => onChanged!(!value),
       onLongPress: onLongPress,
     );
   }

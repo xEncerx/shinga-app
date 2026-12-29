@@ -15,9 +15,9 @@ class TitleDetailCategories extends StatelessWidget {
     if (categories.isEmpty) return const SizedBox.shrink();
     final t = Translations.of(context);
 
-    return SaSectionCard.transparent(
-      headerLabel: SaText(t.titleDetail.categories),
-      headerIcon: const SaIcon(
+    return SaSection(
+      title: SaText(t.titleDetail.categories),
+      icon: const SaIcon(
         icon: SaIconSource.huge(HugeIconsStrokeRounded.maskTheater02),
       ),
       child: SaChipGroup(

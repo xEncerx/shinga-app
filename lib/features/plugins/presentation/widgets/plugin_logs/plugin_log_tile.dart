@@ -47,10 +47,10 @@ final class PluginLogTile extends StatelessWidget {
         child: Material(
           shape: RoundedRectangleBorder(
             side: BorderSide(color: color),
-            borderRadius: BorderRadius.circular(AppRadius.m),
+            borderRadius: BorderRadius.circular(AppRadius.r12),
           ),
           child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.s),
+            padding: const EdgeInsets.all(AppSpacing.s8),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -60,7 +60,7 @@ final class PluginLogTile extends StatelessWidget {
                     children: [
                       SaText(
                         '${entry.level} | $clock',
-                        style: AppTextStyle.bodyL.copyWith(color: color),
+                        style: AppTextStyle.bodyMedium.copyWith(color: color),
                       ),
                       SaText(entry.message),
                       if (expanded && entry.details != null)
@@ -68,12 +68,9 @@ final class PluginLogTile extends StatelessWidget {
                     ],
                   ),
                 ),
-                SaIconButton(
+                SaIconButton.standard(
                   tooltip: Translations.of(context).plugins.logs.copy,
-                  icon: SaIcon(
-                    icon: const SaIconSource.huge(HugeIconsStrokeRounded.copy01),
-                    color: color,
-                  ),
+                  icon: AppIcons.copy,
                   onPressed: onCopy,
                 ),
               ],

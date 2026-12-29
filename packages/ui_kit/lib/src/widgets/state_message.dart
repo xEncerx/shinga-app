@@ -56,7 +56,7 @@ class SaStateMessage extends StatelessWidget {
     super.key,
     this.compact = false,
   }) : stateType = SaStateMessageType.warning,
-       icon = const SaIconSource.material(Icons.warning_rounded);
+       icon = AppIcons.warning;
 
   /// Creates an error state message.
   const SaStateMessage.error({
@@ -68,7 +68,7 @@ class SaStateMessage extends StatelessWidget {
     super.key,
     this.compact = false,
   }) : stateType = SaStateMessageType.error,
-       icon = const SaIconSource.material(Icons.error_rounded);
+       icon = AppIcons.error;
 
   /// Creates a success state message.
   const SaStateMessage.success({
@@ -78,7 +78,7 @@ class SaStateMessage extends StatelessWidget {
     super.key,
     this.compact = false,
   }) : stateType = SaStateMessageType.success,
-       icon = const SaIconSource.material(Icons.check_circle_outline_rounded),
+       icon = AppIcons.success,
        buttonText = null,
        onPressed = null;
 
@@ -90,7 +90,7 @@ class SaStateMessage extends StatelessWidget {
     super.key,
     this.compact = false,
   }) : stateType = SaStateMessageType.info,
-       icon = const SaIconSource.material(Icons.info_outline_rounded),
+       icon = AppIcons.info,
        buttonText = null,
        onPressed = null;
 
@@ -125,37 +125,37 @@ class SaStateMessage extends StatelessWidget {
     final (fg, bg) = _getColors(context);
 
     final content = Column(
-      spacing: spacing ?? AppSpacing.s,
+      spacing: spacing ?? AppSpacing.s8,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (icon != null) _buildStateIcon(fg, bg),
+        if (icon case final glyph?)
+          if (compact)
+            SaIcon(icon: glyph, color: colorScheme.onSurfaceVariant)
+          else
+            SaMotif(
+              size: 96,
+              color: bg,
+              child: SaIcon(icon: glyph, color: fg),
+            ),
         SaText(
           title,
           textAlign: compact ? TextAlign.start : TextAlign.center,
-          style: compact ? AppTextStyle.bodyBold : AppTextStyle.h5,
+          style: compact ? AppTextStyle.bodyMedium.emphasized : AppTextStyle.headlineSmall,
         ),
         if (description != null)
           SaText(
             description!,
             textAlign: compact ? TextAlign.start : TextAlign.center,
-            style: (compact ? AppTextStyle.body : AppTextStyle.titleM).copyWith(
+            style: (compact ? AppTextStyle.bodyMedium : AppTextStyle.titleSmall).copyWith(
               color: colorScheme.onSurfaceVariant,
             ),
           ),
-        if (buttonText != null)
-          SaPrimaryButton(
-            foregroundColor: fg,
-            backgroundColor: bg,
-            borderRadius: BorderRadius.circular(AppRadius.full),
-            onPressed: onPressed,
-            child: SaText(buttonText!, style: AppTextStyle.bodyBold),
-          ),
+        if (buttonText != null) SaButton.tonal(onPressed: onPressed, label: SaText(buttonText!)),
       ],
     );
     if (compact) return content;
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 400),
-      child: Center(child: content),
+    return Center(
+      child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 400), child: content),
     );
   }
 
@@ -169,21 +169,11 @@ class SaStateMessage extends StatelessWidget {
       case SaStateMessageType.error:
         return (colorScheme.onErrorContainer, colorScheme.errorContainer);
       case SaStateMessageType.success:
-        return (appColors.onSuccess, appColors.success);
+        return (appColors.onSuccessContainer, appColors.successContainer);
       case SaStateMessageType.warning:
-        return (appColors.onWarning, appColors.warning);
+        return (appColors.onWarningContainer, appColors.warningContainer);
       case SaStateMessageType.empty:
         return (colorScheme.onSurfaceVariant, colorScheme.surfaceContainerHighest);
     }
-  }
-
-  Widget _buildStateIcon(Color iconColor, Color backgroundColor) {
-    return SaDecoratedIcon(
-      icon: icon!,
-      iconSize: compact ? 24 : 48,
-      shape: BoxShape.circle,
-      iconColor: iconColor,
-      backgroundColor: backgroundColor,
-    );
   }
 }

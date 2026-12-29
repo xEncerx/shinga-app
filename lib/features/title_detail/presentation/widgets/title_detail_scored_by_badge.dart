@@ -13,11 +13,8 @@ class TitleDetailScoredByBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     return SaChip(
       label: numberFormatter.format(scoredBy),
-      leadingIcon: const SaIconSource.material(Icons.people),
-      color: context.appColors.grey,
-      textStyle: AppTextStyle.bodyBold.copyWith(
-        color: context.appColors.grey.foreground(context),
-      ),
+      leadingIcon: const SaIconSource.huge(HugeIconsStrokeRounded.userGroup),
+      color: context.colors.onSurfaceVariant,
     );
   }
 }

@@ -37,7 +37,7 @@ class TitleCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const innerRadius = AppRadius.card - AppSpacing.xs;
+    const innerRadius = AppRadius.r16 - AppSpacing.s4;
 
     return SizedBox(
       width: defaultWidth,
@@ -48,14 +48,14 @@ class TitleCard extends StatelessWidget {
           if (bookmarkColor != null) _BookmarkHighlight(color: bookmarkColor!),
           // ========= Main content card =========
           Card(
-            margin: const EdgeInsets.all(AppSpacing.xs),
+            margin: const EdgeInsets.all(AppSpacing.s4),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(innerRadius),
             ),
             child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.xs).copyWith(top: AppSpacing.s),
+              padding: const EdgeInsets.all(AppSpacing.s4).copyWith(top: AppSpacing.s8),
               child: Column(
-                spacing: AppSpacing.xs,
+                spacing: AppSpacing.s4,
                 children: [
                   Flexible(
                     flex: 9,
@@ -63,7 +63,7 @@ class TitleCard extends StatelessWidget {
                         cover ??
                         TitleCover(
                           cover: previewCover!,
-                          borderRadius: BorderRadius.circular(innerRadius - AppSpacing.xs),
+                          borderRadius: BorderRadius.circular(innerRadius - AppSpacing.s4),
                         ),
                   ),
                   Flexible(
@@ -73,7 +73,7 @@ class TitleCard extends StatelessWidget {
                         previewName,
                         maxLines: 2,
                         textAlign: TextAlign.center,
-                        style: AppTextStyle.body.copyWith(
+                        style: AppTextStyle.bodyMedium.copyWith(
                           overflow: TextOverflow.ellipsis,
                           height: 1,
                         ),
@@ -91,7 +91,7 @@ class TitleCard extends StatelessWidget {
               child: InkWell(
                 onTap: onTap,
                 mouseCursor: SystemMouseCursors.click,
-                borderRadius: BorderRadius.circular(AppRadius.card),
+                borderRadius: BorderRadius.circular(AppRadius.r16),
               ),
             ),
           ),
@@ -116,8 +116,8 @@ class _BookmarkHighlight extends StatelessWidget {
         child: DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: const BorderRadius.only(
-              bottomLeft: Radius.circular(AppRadius.card),
-              bottomRight: Radius.circular(AppRadius.card),
+              bottomLeft: Radius.circular(AppRadius.r16),
+              bottomRight: Radius.circular(AppRadius.r16),
             ),
             gradient: LinearGradient(
               begin: Alignment.bottomCenter,

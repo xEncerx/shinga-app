@@ -14,18 +14,15 @@ class TitleDetailAltNames extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Translations.of(context);
 
-    return SaSectionCard.transparent(
-      headerLabel: SaText(t.titleDetail.altNames),
-      headerIcon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.translate)),
+    return SaSection(
+      title: SaText(t.titleDetail.altNames),
+      icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.translate)),
       child: SelectionArea(
-        child: SaReadMoreText(
+        child: SaExpandableText(
           names.isEmpty ? t.titleDetail.noAltNames : names.join('\n'),
-          trimLines: 3,
-          trimMode: TrimMode.line,
-          style: AppTextStyle.bodyL,
-          expandButtonLabel: t.titleDetail.common.readMoreText,
-          collapseButtonLabel: t.titleDetail.common.hideText,
-          showExpandableGradient: false,
+          style: AppTextStyle.bodyMedium,
+          expandLabel: t.titleDetail.common.readMoreText,
+          collapseLabel: t.titleDetail.common.hideText,
         ),
       ),
     );

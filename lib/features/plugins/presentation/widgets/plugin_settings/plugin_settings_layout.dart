@@ -14,19 +14,19 @@ final class PluginSettingsLayout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
-    padding: const EdgeInsets.all(AppSpacing.l),
+    padding: const EdgeInsets.all(AppSpacing.s16),
     child: Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1200),
         child: LayoutBuilder(
           builder: (context, constraints) {
             final wide = constraints.maxWidth >= AppBreakpoints.desktop;
-            final width = wide ? (constraints.maxWidth - AppSpacing.xl) / 2 : constraints.maxWidth;
+            final width = wide ? (constraints.maxWidth - AppSpacing.s24) / 2 : constraints.maxWidth;
             return Flex(
               direction: wide ? Axis.horizontal : Axis.vertical,
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: AppSpacing.m,
+              spacing: AppSpacing.s12,
               children: [
                 SizedBox(width: width, child: information),
                 SizedBox(width: width, child: settings),

@@ -21,13 +21,13 @@ class SettingsMainPage extends StatelessWidget {
     return SaNavigationScaffold(
       appBar: AppBar(
         title: SaText(t.settings.sectionName),
-        actionsPadding: const EdgeInsets.only(right: AppSpacing.s),
+        actionsPadding: const EdgeInsets.only(right: AppSpacing.s8),
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppSpacing.s),
+        padding: const EdgeInsets.all(AppSpacing.s8),
         child: SafeArea(
           child: Column(
-            spacing: AppSpacing.s,
+            spacing: AppSpacing.s8,
             children: [
               BlocSelector<AppSettingsCubit, AppSettingsState, AppLanguage>(
                 selector: (state) => state.settings.language,
@@ -35,7 +35,6 @@ class SettingsMainPage extends StatelessWidget {
                   value: appLanguage,
                   values: AppLanguage.values,
                   title: SaText(t.settings.language.title),
-                  tileColor: Colors.transparent,
                   leading: const SaDecoratedIcon(
                     icon: SaIconSource.huge(HugeIconsStrokeRounded.languageSkill),
                   ),
@@ -50,20 +49,18 @@ class SettingsMainPage extends StatelessWidget {
                   icon: SaIconSource.huge(HugeIconsStrokeRounded.paintBoard),
                 ),
                 trailing: const SaIcon(
-                  icon: SaIconSource.huge(HugeIconsStrokeRounded.arrowRight01),
+                  icon: AppIcons.forward,
                 ),
-                tileColor: Colors.transparent,
                 onTap: () => context.router.push(const SettingsAppearanceRoute()),
               ),
               SaListTile(
                 title: SaText(t.settings.plugins.title),
                 leading: const ReviewBadge(
-                  child: SaDecoratedIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.puzzle)),
+                  child: SaDecoratedIcon(icon: AppIcons.plugins),
                 ),
                 trailing: const SaIcon(
-                  icon: SaIconSource.huge(HugeIconsStrokeRounded.arrowRight01),
+                  icon: AppIcons.forward,
                 ),
-                tileColor: Colors.transparent,
                 onTap: () => context.router.push(const SettingsPluginsRoute()),
               ),
               SaListTile(
@@ -72,20 +69,18 @@ class SettingsMainPage extends StatelessWidget {
                   icon: SaIconSource.huge(HugeIconsStrokeRounded.internet),
                 ),
                 trailing: const SaIcon(
-                  icon: SaIconSource.huge(HugeIconsStrokeRounded.arrowRight01),
+                  icon: AppIcons.forward,
                 ),
-                tileColor: Colors.transparent,
                 onTap: () => context.router.push(const SettingsNetworkRoute()),
               ),
               SaListTile(
                 title: SaText(t.settings.reader.title),
                 leading: const SaDecoratedIcon(
-                  icon: SaIconSource.huge(HugeIconsStrokeRounded.bookOpen02),
+                  icon: AppIcons.book,
                 ),
                 trailing: const SaIcon(
-                  icon: SaIconSource.huge(HugeIconsStrokeRounded.arrowRight01),
+                  icon: AppIcons.forward,
                 ),
-                tileColor: Colors.transparent,
                 onTap: () => context.router.push(const SettingsReadingRoute()),
               ),
             ],

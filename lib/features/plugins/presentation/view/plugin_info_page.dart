@@ -110,24 +110,24 @@ final class _PluginInfoBodyState extends State<_PluginInfoBody> {
                             )
                           : null,
                     ),
-                    SaIconButton(
+                    SaIconButton.standard(
                       tooltip: t.plugins.logs.title,
-                      icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.fileView)),
+                      icon: const SaIconSource.huge(HugeIconsStrokeRounded.fileView),
                       onPressed: () =>
                           context.router.push(PluginLogsRoute(reference: widget.reference)),
                     ),
                     PopupMenuButton<String>(
                       enabled: !busy,
                       tooltip: s.more,
-                      icon: const SaIcon(icon: SaIconSource.material(Icons.more_vert)),
+                      icon: const SaIcon(icon: AppIcons.more),
                       onSelected: (_) => unawaited(_confirmUninstall()),
                       itemBuilder: (_) => [
                         PopupMenuItem(
                           value: 'uninstall',
                           child: SaText.icon(
                             s.uninstall.action,
-                            icon: const SaIconSource.huge(HugeIconsStrokeRounded.trash),
-                            style: AppTextStyle.bodyL.copyWith(color: context.colors.error),
+                            icon: AppIcons.delete,
+                            style: AppTextStyle.bodyMedium.copyWith(color: context.colors.error),
                           ),
                         ),
                       ],
@@ -136,50 +136,46 @@ final class _PluginInfoBodyState extends State<_PluginInfoBody> {
                 ),
                 body: PluginSettingsLayout(
                   information: PluginInformation(plugin: plugin),
-                  settings: SaSectionCard(
-                    headerLabel: SaText(
-                      s.parameters,
-                      style: AppTextStyle.titleL,
-                    ),
-                    headerIcon: const SaIcon(
-                      icon: SaIconSource.huge(HugeIconsStrokeRounded.settings02),
-                    ),
-                    contentPadding: const EdgeInsets.all(AppSpacing.l),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (state.failure case final failure?) ...[
-                          SaText(
-                            failure.toMessage(t).description,
-                            style: AppTextStyle.bodyL.copyWith(color: context.colors.error),
-                          ),
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: SaTextButton(
-                              onPressed: busy
-                                  ? null
-                                  : () {
-                                      setState(() => _formEpoch++);
-                                      unawaited(context.read<PluginSettingsCubit>().reload());
-                                    },
-                              child: SaText(t.common.reload),
+                  settings: SaCard(
+                    child: SaSection(
+                      title: SaText(s.parameters),
+                      icon: const SaIcon(
+                        icon: AppIcons.settings,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (state.failure case final failure?) ...[
+                            SaText(
+                              failure.toMessage(t).description,
+                              style: AppTextStyle.bodyMedium.copyWith(color: context.colors.error),
                             ),
-                          ),
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: SaButton.text(
+                                onPressed: busy
+                                    ? null
+                                    : () {
+                                        setState(() => _formEpoch++);
+                                        unawaited(context.read<PluginSettingsCubit>().reload());
+                                      },
+                                label: SaText(t.common.reload),
+                              ),
+                            ),
+                          ],
+                          if (state.view case final view?)
+                            PluginSettingsForm(
+                              key: ValueKey((_formEpoch, view.revision)),
+                              view: view,
+                              isLoading: busy,
+                              saved: state.saved,
+                              onSave: (changes) =>
+                                  unawaited(context.read<PluginSettingsCubit>().save(changes)),
+                            ),
+                          if (state.isLoading && state.view == null)
+                            const Center(child: SaLoadingIndicator()),
                         ],
-                        if (state.view case final view?)
-                          PluginSettingsForm(
-                            key: ValueKey((_formEpoch, view.revision)),
-                            view: view,
-                            isLoading: busy,
-                            saved: state.saved,
-                            onSave: (changes) =>
-                                unawaited(context.read<PluginSettingsCubit>().save(changes)),
-                          ),
-                        if (state.isLoading && state.view == null) ...[
-                          const SaProgressIndicator(),
-                          Center(child: SaText(t.common.loading, style: AppTextStyle.bodyL)),
-                        ],
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -242,7 +238,7 @@ final class _PluginInfoBodyState extends State<_PluginInfoBody> {
         description: t.plugins.settings.uninstall.description,
         cancelText: t.common.cancel,
         confirmText: t.plugins.settings.uninstall.action,
-        icon: const SaIconSource.huge(HugeIconsStrokeRounded.trash),
+        icon: AppIcons.delete,
         iconColor: context.colors.error,
         onConfirm: () => unawaited(context.read<PluginSettingsCubit>().uninstall()),
       ),

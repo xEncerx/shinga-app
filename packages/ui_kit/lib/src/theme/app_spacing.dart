@@ -1,32 +1,41 @@
-/// Default Spacings.
-abstract class AppSpacing {
-  /// The default unit of spacing
-  static const double spaceUnit = 16;
+/// Shared spacing scale in logical pixels.
+abstract final class AppSpacing {
+  /// 1 logical pixels.
+  static const s1 = 1.0;
 
-  /// xxxs spacing value (1pt)
-  static const double xxxs = 0.0625 * spaceUnit;
+  /// 2 logical pixels.
+  static const s2 = 2.0;
 
-  /// xxs spacing value (2pt)
-  static const double xxs = 0.125 * spaceUnit;
+  /// 4 logical pixels.
+  static const s4 = 4.0;
 
-  /// xs spacing value (4pt)
-  static const double xs = 0.25 * spaceUnit;
+  /// 6 logical pixels.
+  static const s6 = 6.0;
 
-  /// s spacing value (8pt)
-  static const double s = 0.5 * spaceUnit;
+  /// 8 logical pixels.
+  static const s8 = 8.0;
 
-  /// m spacing value (12pt)
-  static const double m = 0.75 * spaceUnit;
+  /// 12 logical pixels.
+  static const s12 = 12.0;
 
-  /// l spacing value (16pt)
-  static const double l = spaceUnit;
+  /// 16 logical pixels.
+  static const s16 = 16.0;
 
-  /// xl spacing value (24pt)
-  static const double xl = 1.5 * spaceUnit;
+  /// 20 logical pixels.
+  static const s20 = 20.0;
 
-  /// xxl spacing value (40pt)
-  static const double xxl = 2.5 * spaceUnit;
+  /// 24 logical pixels.
+  static const s24 = 24.0;
 
-  /// xxxl pacing value (64pt)
-  static const double xxxl = 4 * spaceUnit;
+  /// 32 logical pixels.
+  static const s32 = 32.0;
+
+  /// 40 logical pixels.
+  static const s40 = 40.0;
+
+  /// 48 logical pixels.
+  static const s48 = 48.0;
+
+  /// 64 logical pixels.
+  static const s64 = 64.0;
 }

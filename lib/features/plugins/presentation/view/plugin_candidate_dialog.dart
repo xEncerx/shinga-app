@@ -23,7 +23,7 @@ final class _PluginCandidateDialogState extends State<PluginCandidateDialog> {
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context);
-    final theme = Theme.of(context);
+    final colors = context.colors;
     final candidate = widget.candidate;
     final installation = t.plugins.installationDialog;
     final previousVersion = candidate.previous?.manifest.version.value;
@@ -38,25 +38,18 @@ final class _PluginCandidateDialogState extends State<PluginCandidateDialog> {
 
     return SaAppDialog(
       title: SaText(t.plugins.installationDialog.title),
-      titlePadding: const EdgeInsets.all(AppSpacing.m).copyWith(bottom: 0),
+      titlePadding: const EdgeInsets.all(AppSpacing.s12).copyWith(bottom: 0),
       scrollable: true,
       constraints: const BoxConstraints(maxWidth: 640),
-      contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.m)
-          .copyWith(bottom: AppSpacing.m),
+      contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.s12)
+          .copyWith(bottom: AppSpacing.s12),
       content: Column(
         children: [
           SaListTile(
             leading: PluginIcon(icon: candidate.manifest.icon, dimension: 48),
-            title: SaText(
-              candidate.manifest.name,
-              style: AppTextStyle.titleM,
-            ),
-            subtitle: SaText(
-              candidate.manifest.id.value,
-              style: AppTextStyle.body,
-            ),
-            contentPadding: const EdgeInsets.symmetric(vertical: AppSpacing.m),
-            tileColor: Colors.transparent,
+            title: SaText(candidate.manifest.name),
+            subtitle: SaText(candidate.manifest.id.value),
+            contentPadding: const EdgeInsets.symmetric(vertical: AppSpacing.s12),
           ),
           SaListTile(
             leading: const SaDecoratedIcon(
@@ -64,16 +57,15 @@ final class _PluginCandidateDialogState extends State<PluginCandidateDialog> {
             ),
             title: SaText(
               t.plugins.installationDialog.version,
-              style: AppTextStyle.titleS.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              style: AppTextStyle.labelMedium.copyWith(color: colors.onSurfaceVariant),
             ),
             trailing: SaText(
               previousVersion != null && previousVersion != version
                   ? installation.versionChanged(oldVersion: previousVersion, newVersion: version)
                   : version,
-              style: AppTextStyle.bodyBold,
+              style: AppTextStyle.bodyMedium.emphasized,
             ),
             contentPadding: .zero,
-            tileColor: Colors.transparent,
           ),
           SaListTile(
             leading: const SaDecoratedIcon(
@@ -81,33 +73,29 @@ final class _PluginCandidateDialogState extends State<PluginCandidateDialog> {
             ),
             title: SaText(
               t.plugins.installationDialog.signer,
-              style: AppTextStyle.titleS.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              style: AppTextStyle.labelMedium.copyWith(color: colors.onSurfaceVariant),
             ),
             trailing: Expanded(
               child: SaText(
                 candidate.signer.i18n,
                 textAlign: TextAlign.end,
-                style: AppTextStyle.bodyBold,
+                style: AppTextStyle.bodyMedium.emphasized,
               ),
             ),
-            contentPadding: const EdgeInsets.only(bottom: AppSpacing.l),
-            tileColor: Colors.transparent,
+            contentPadding: const EdgeInsets.only(bottom: AppSpacing.s16),
           ),
-          SaSectionCard.transparent(
-            headerLabel: SaText(
-              t.plugins.installationDialog.networkPermission.title,
-              style: AppTextStyle.titleM,
-            ),
-            headerIcon: const SaDecoratedIcon(
+          SaSection(
+            title: SaText(t.plugins.installationDialog.networkPermission.title),
+            icon: const SaDecoratedIcon(
               icon: SaIconSource.huge(HugeIconsStrokeRounded.internet),
             ),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.l),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s16),
               child: Column(
                 children: [
                   SaText(
                     t.plugins.installationDialog.networkPermission.description,
-                    style: AppTextStyle.body.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                    style: AppTextStyle.bodyMedium.copyWith(color: colors.onSurfaceVariant),
                   ),
                   if (requestedHosts.isEmpty)
                     SaListTile(
@@ -115,10 +103,9 @@ final class _PluginCandidateDialogState extends State<PluginCandidateDialog> {
                         icon: const SaIconSource.huge(
                           HugeIconsStrokeRounded.cellularNetworkOffline,
                         ),
-                        color: theme.colorScheme.primary,
+                        color: colors.primary,
                       ),
                       title: SaText(t.plugins.settings.permissions.empty),
-                      tileColor: Colors.transparent,
                       contentPadding: EdgeInsets.zero,
                     )
                   else
@@ -128,10 +115,9 @@ final class _PluginCandidateDialogState extends State<PluginCandidateDialog> {
                           icon: const SaIconSource.huge(
                             HugeIconsStrokeRounded.link04,
                           ),
-                          color: theme.colorScheme.primary,
+                          color: colors.primary,
                         ),
                         title: SaText(e.toString()),
-                        tileColor: Colors.transparent,
                         contentPadding: EdgeInsets.zero,
                       ),
                     ),
@@ -139,34 +125,31 @@ final class _PluginCandidateDialogState extends State<PluginCandidateDialog> {
               ),
             ),
           ),
-          const SizedBox(height: AppSpacing.m),
+          const SizedBox(height: AppSpacing.s12),
           if (warning != null)
             Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.m),
+              padding: const EdgeInsets.only(bottom: AppSpacing.s12),
               child: SaText(
                 warning,
-                style: AppTextStyle.body.copyWith(color: theme.colorScheme.error),
+                style: AppTextStyle.bodyMedium.copyWith(color: colors.error),
               ),
             ),
           SaCheckboxListTile(
             value: _approved,
-            title: SaText(
-              t.plugins.installationDialog.approveMessage,
-              style: AppTextStyle.body,
-            ),
+            title: SaText(t.plugins.installationDialog.approveMessage),
             onChanged: (value) => setState(() => _approved = value ?? false),
           ),
-          const SizedBox(height: AppSpacing.l),
+          const SizedBox(height: AppSpacing.s16),
         ],
       ),
       actions: [
-        SaTextButton(
+        SaButton.text(
           onPressed: () => Navigator.of(context).pop(false),
-          child: SaText(t.common.cancel),
+          label: SaText(t.common.cancel),
         ),
-        SaPrimaryButton(
+        SaButton.filled(
           onPressed: _approved ? () => Navigator.of(context).pop(true) : null,
-          child: SaText(t.plugins.installationDialog.approve),
+          label: SaText(t.plugins.installationDialog.approve),
         ),
       ],
     );

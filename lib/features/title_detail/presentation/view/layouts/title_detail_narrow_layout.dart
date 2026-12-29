@@ -65,8 +65,9 @@ class TitleDetailNarrowLayout extends StatelessWidget {
       floatingActionButton: onMenuPressed == null
           ? null
           : SaFloatingActionButton(
+              tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
               onPressed: onMenuPressed,
-              child: const SaIcon(icon: SaIconSource.material(Icons.menu_rounded)),
+              child: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.menu01)),
             ),
       body: SafeArea(
         child: Builder(
@@ -84,33 +85,33 @@ class TitleDetailNarrowLayout extends StatelessWidget {
                     ),
                   ),
                   Positioned(
-                    top: AppSpacing.s,
-                    left: AppSpacing.s,
+                    top: AppSpacing.s8,
+                    left: AppSpacing.s8,
                     child: SaBackButton(onPressed: () => Navigator.of(context).maybePop()),
                   ),
                   if (headerAction != null)
-                    Positioned(top: AppSpacing.s, right: 56, child: headerAction!),
+                    Positioned(top: AppSpacing.s8, right: 56, child: headerAction!),
                   if (onEdit != null)
                     Positioned(
-                      top: AppSpacing.s,
-                      right: AppSpacing.s,
-                      child: SaIconButton(
+                      top: AppSpacing.s8,
+                      right: AppSpacing.s8,
+                      child: SaIconButton.standard(
                         tooltip: t.library.metadataEditor.title,
                         onPressed: onEdit,
-                        icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.edit04)),
+                        icon: AppIcons.edit,
                       ),
                     ),
                   Padding(
-                    padding: const EdgeInsets.all(AppSpacing.m)
+                    padding: const EdgeInsets.all(AppSpacing.s12)
                         .copyWith(bottom: 64, top: kToolbarHeight),
                     child: Column(
-                      spacing: AppSpacing.m,
+                      spacing: AppSpacing.s12,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Align(
                           alignment: Alignment.centerRight,
                           child: Column(
-                            spacing: AppSpacing.s,
+                            spacing: AppSpacing.s8,
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
                               TitleDetailLocalizableName(
@@ -121,8 +122,8 @@ class TitleDetailNarrowLayout extends StatelessWidget {
                               ),
                               if (source.rating != null || source.scoredBy != null)
                                 Wrap(
-                                  spacing: AppSpacing.s,
-                                  runSpacing: AppSpacing.s,
+                                  spacing: AppSpacing.s8,
+                                  runSpacing: AppSpacing.s8,
                                   children: [
                                     if (source.rating case final rating?)
                                       TitleDetailRatingBadge(rating: rating),
@@ -134,7 +135,7 @@ class TitleDetailNarrowLayout extends StatelessWidget {
                           ),
                         ),
                         Row(
-                          spacing: AppSpacing.m,
+                          spacing: AppSpacing.s12,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             LibraryCoverImage(

@@ -128,23 +128,22 @@ class _TitleDetailReadButtonState extends State<TitleDetailReadButton> {
   Widget build(BuildContext context) {
     final t = Translations.of(context);
     return Column(
-      spacing: AppSpacing.xs,
+      spacing: AppSpacing.s4,
       children: [
         Row(
-          spacing: AppSpacing.xs,
+          spacing: AppSpacing.s4,
           children: [
             Expanded(
-              child: SaPrimaryButton.icon(
-                width: double.infinity,
+              child: SaButton.filled(
                 label: SaText(t.titleDetail.readButton.readTitle),
-                icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.bookOpen02)),
+                icon: AppIcons.book,
                 onPressed: () => TitleDetailReadingScope.open(context, widget.title),
                 onLongPress: widget.target == null ? null : _openEditLinkDialog,
               ),
             ),
             if (widget.target != null)
-              SaIconButton(
-                icon: const SaIcon(icon: SaIconSource.material(Icons.edit_note_rounded)),
+              SaIconButton.standard(
+                icon: const SaIconSource.huge(HugeIconsStrokeRounded.fileEdit),
                 tooltip: t.titleDetail.checkpointDialog.title,
                 onPressed: _openCheckpoint,
               ),
@@ -154,21 +153,21 @@ class _TitleDetailReadButtonState extends State<TitleDetailReadButton> {
           SaText(
             t.titleDetail.readButton.longPressAction,
             textAlign: TextAlign.center,
-            style: AppTextStyle.captionS.copyWith(color: context.colors.onSurfaceVariant),
+            style: AppTextStyle.bodySmall.copyWith(color: context.colors.onSurfaceVariant),
           ),
         if (widget.chapter.isNotEmpty || widget.volume.isNotEmpty)
           Wrap(
-            spacing: AppSpacing.s,
+            spacing: AppSpacing.s8,
             children: [
               if (widget.chapter.isNotEmpty)
                 SaText(
                   '${t.titleDetail.checkpointDialog.chapter}: ${widget.chapter}',
-                  style: AppTextStyle.captionS,
+                  style: AppTextStyle.bodySmall,
                 ),
               if (widget.volume.isNotEmpty)
                 SaText(
                   '${t.titleDetail.checkpointDialog.volume}: ${widget.volume}',
-                  style: AppTextStyle.captionS,
+                  style: AppTextStyle.bodySmall,
                 ),
             ],
           ),

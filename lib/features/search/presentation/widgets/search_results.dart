@@ -58,20 +58,20 @@ class GlobalSearchResults extends StatelessWidget {
               final source = state.results[index];
               final name = sourceName(source.source);
               return Padding(
-                padding: const EdgeInsets.all(AppSpacing.m),
+                padding: const EdgeInsets.all(AppSpacing.s12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: AppSpacing.s,
+                  spacing: AppSpacing.s8,
                   children: [
                     SaListTile(
-                      title: SaText(name, style: AppTextStyle.title),
-                      trailing: const SaIcon(icon: SaIconSource.material(Icons.chevron_right)),
+                      title: SaText(name),
+                      trailing: const SaIcon(icon: AppIcons.forward),
                       onTap: () => openSource(source.source, state.executedQuery),
                     ),
                     if (source.items.isNotEmpty)
                       CatalogTitleCarousel(items: source.items, onActivate: onActivate),
                     if (source.loading)
-                      const LinearProgressIndicator()
+                      const SaProgressIndicator()
                     else if (source.failure case SourceFailure<void>(:final reason))
                       SaStateMessage.error(
                         title: t.search.failed,
@@ -116,7 +116,7 @@ class LocalSearchResults extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (state.results.isEmpty) return const Center(child: CircularProgressIndicator());
+    if (state.results.isEmpty) return const Center(child: SaLoadingIndicator());
     final source = state.results.single;
     final t = Translations.of(context);
     final failure = source.failure?.reason;
@@ -153,11 +153,11 @@ class LocalSearchResults extends StatelessWidget {
                 error: failure is SourceChanged ? null : failure,
                 onLoadMore: () => loadMore(source.source, state.dataset),
                 messages: messages,
-                padding: const EdgeInsets.all(AppSpacing.m),
+                padding: const EdgeInsets.all(AppSpacing.s12),
                 gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                   maxCrossAxisExtent: isCardStyle ? TitleCard.defaultWidth : TitleTile.maxWidth,
-                  mainAxisSpacing: AppSpacing.s,
-                  crossAxisSpacing: AppSpacing.s,
+                  mainAxisSpacing: AppSpacing.s8,
+                  crossAxisSpacing: AppSpacing.s8,
                   childAspectRatio: isCardStyle
                       ? TitleCard.defaultWidth / TitleCard.defaultHeight
                       : 1,

@@ -32,13 +32,13 @@ class PluginCard extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Padding(
-              padding: const EdgeInsets.all(AppSpacing.m),
+              padding: const EdgeInsets.all(AppSpacing.s12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: AppSpacing.m,
+                    spacing: AppSpacing.s12,
                     children: [
                       PluginIcon(
                         icon: plugin.manifest.icon,
@@ -52,23 +52,21 @@ class PluginCard extends StatelessWidget {
                               plugin.manifest.name,
                               maxLines: 3,
                               overflow: TextOverflow.ellipsis,
-                              style: AppTextStyle.title,
+                              style: AppTextStyle.titleMedium,
                             ),
                             SaText(
                               'v${plugin.manifest.version}',
                               maxLines: 1,
-                              style: AppTextStyle.body.copyWith(
+                              style: AppTextStyle.bodyMedium.copyWith(
                                 color: context.colors.outline,
                               ),
                             ),
                           ],
                         ),
                       ),
-                      SaIconButton(
+                      SaIconButton.standard(
                         tooltip: Translations.of(context).plugins.settings.title,
-                        icon: const SaIcon(
-                          icon: SaIconSource.huge(HugeIconsStrokeRounded.settings02),
-                        ),
+                        icon: AppIcons.settings,
                         onPressed: () => context.router.push(
                           PluginInfoRoute(reference: plugin.reference),
                         ),

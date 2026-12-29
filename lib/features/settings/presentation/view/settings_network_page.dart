@@ -72,95 +72,94 @@ class _SettingsNetworkPageState extends State<SettingsNetworkPage> {
           child: SettingsContent(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: AppSpacing.l,
+              spacing: AppSpacing.s16,
               children: [
-                SaSectionCard(
-                  headerLabel: SaText(n.proxyTitle),
-                  headerIcon: const SaIcon(
-                    icon: SaIconSource.huge(HugeIconsStrokeRounded.internet),
-                  ),
-                  contentPadding: const EdgeInsets.all(AppSpacing.l),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: AppSpacing.l,
-                    children: [
-                      RadioGroup<NetworkProxyMode>(
-                        groupValue: _mode,
-                        onChanged: _changeMode,
-                        child: Column(
-                          spacing: AppSpacing.s,
-                          children: [
-                            for (final (mode, label) in [
-                              (NetworkProxyMode.direct, n.direct),
-                              (NetworkProxyMode.system, n.system),
-                              (NetworkProxyMode.custom, n.custom),
-                            ])
-                              SaListTile(
-                                enabled: !saving,
-                                leading: Radio<NetworkProxyMode>(value: mode),
-                                title: SaText(label, style: AppTextStyle.bodyL),
-                                trailing: checks[mode] is NetworkCheck$Pending
-                                    ? const SizedBox.square(
-                                        dimension: 16,
-                                        child: CircularProgressIndicator(strokeWidth: 2),
-                                      )
-                                    : checks[mode] is NetworkCheck$Result
-                                    ? SizedBox.square(
-                                        dimension: 12,
-                                        child: DecoratedBox(
-                                          decoration: BoxDecoration(
-                                            shape: BoxShape.circle,
-                                            color: (checks[mode]! as NetworkCheck$Result).connected
-                                                ? context.appColors.lightGreen
-                                                : context.colors.error,
+                SaCard(
+                  child: SaSection(
+                    title: SaText(n.proxyTitle),
+                    icon: const SaIcon(
+                      icon: SaIconSource.huge(HugeIconsStrokeRounded.internet),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: AppSpacing.s16,
+                      children: [
+                        RadioGroup<NetworkProxyMode>(
+                          groupValue: _mode,
+                          onChanged: _changeMode,
+                          child: Column(
+                            spacing: AppSpacing.s8,
+                            children: [
+                              for (final (mode, label) in [
+                                (NetworkProxyMode.direct, n.direct),
+                                (NetworkProxyMode.system, n.system),
+                                (NetworkProxyMode.custom, n.custom),
+                              ])
+                                SaListTile(
+                                  enabled: !saving,
+                                  leading: Radio<NetworkProxyMode>(value: mode),
+                                  title: SaText(label),
+                                  trailing: checks[mode] is NetworkCheck$Pending
+                                      ? const SaLoadingIndicator(size: 16)
+                                      : checks[mode] is NetworkCheck$Result
+                                      ? SizedBox.square(
+                                          dimension: 12,
+                                          child: DecoratedBox(
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              color:
+                                                  (checks[mode]! as NetworkCheck$Result).connected
+                                                  ? context.appColors.success
+                                                  : context.colors.error,
+                                            ),
                                           ),
-                                        ),
-                                      )
-                                    : null,
-                                tileColor: _mode == mode
-                                    ? context.colors.primary.withValues(alpha: 0.08)
-                                    : Colors.transparent,
-                                onTap: () => _changeMode(mode),
-                              ),
-                          ],
+                                        )
+                                      : null,
+                                  tileColor: _mode == mode
+                                      ? context.colors.secondaryContainer
+                                      : Colors.transparent,
+                                  onTap: () => _changeMode(mode),
+                                ),
+                            ],
+                          ),
                         ),
-                      ),
-                      if (_mode == NetworkProxyMode.custom) ...[
-                        const SaDivider(),
-                        SaTextField(
-                          controller: _url,
-                          enabled: !saving,
-                          labelText: n.url,
-                          hintText: 'http://user:pass@127.0.0.1:8080',
-                          errorText: state.apply is NetworkApply$Invalid ? n.invalid : null,
-                          contentPadding: const EdgeInsets.all(AppSpacing.l),
-                          keyboardType: TextInputType.url,
-                          autocorrect: false,
-                          enableSuggestions: false,
-                        ),
+                        if (_mode == NetworkProxyMode.custom) ...[
+                          const SaDivider(),
+                          SaTextField(
+                            controller: _url,
+                            enabled: !saving,
+                            labelText: n.url,
+                            hintText: 'http://user:pass@127.0.0.1:8080',
+                            errorText: state.apply is NetworkApply$Invalid ? n.invalid : null,
+                            contentPadding: const EdgeInsets.all(AppSpacing.s16),
+                            keyboardType: TextInputType.url,
+                            autocorrect: false,
+                            enableSuggestions: false,
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
                 if (state.apply is NetworkApply$Failure)
                   SaText(
                     n.saveFailure,
-                    style: AppTextStyle.bodyL.copyWith(color: context.colors.error),
+                    style: AppTextStyle.bodyMedium.copyWith(color: context.colors.error),
                   ),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  spacing: AppSpacing.m,
+                  spacing: AppSpacing.s12,
                   children: [
                     Flexible(
-                      child: SaTextButton(
+                      child: SaButton.text(
                         onPressed: checks[_mode] is NetworkCheck$Pending || saving ? null : _test,
-                        child: SaText(n.test, style: AppTextStyle.buttonS),
+                        label: SaText(n.test),
                       ),
                     ),
-                    SaPrimaryButton(
+                    SaButton.filled(
                       isLoading: saving,
                       onPressed: saving ? null : _apply,
-                      child: SaText(n.apply),
+                      label: SaText(n.apply),
                     ),
                   ],
                 ),

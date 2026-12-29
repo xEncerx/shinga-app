@@ -54,7 +54,7 @@ class MetadataEditorCover extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         ClipRRect(
-          borderRadius: BorderRadius.circular(AppRadius.card),
+          borderRadius: BorderRadius.circular(AppRadius.r16),
           child: LibraryCoverImage(
             cover: cover,
             entryId: entryId,
@@ -64,36 +64,27 @@ class MetadataEditorCover extends StatelessWidget {
           ),
         ),
         Positioned(
-          top: AppSpacing.xs,
-          right: AppSpacing.xs,
+          top: AppSpacing.s4,
+          right: AppSpacing.s4,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.end,
-            spacing: AppSpacing.xs,
+            spacing: AppSpacing.s4,
             children: [
-              SaPrimaryButton(
-                height: 28,
-                elevation: 0,
-                backgroundColor: context.colors.surface,
-                foregroundColor: context.colors.onSurface,
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s),
-                borderRadius: BorderRadius.circular(AppRadius.full),
+              SaButton.tonal(
+                size: SaButtonSize.xSmall,
                 onPressed: onEdit,
-                child: SaText(editLabel),
+                label: SaText(editLabel),
               ),
-              SaPrimaryButton(
-                height: 28,
-                elevation: 0,
-                backgroundColor: context.colors.error,
-                foregroundColor: context.colors.onError,
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s),
-                borderRadius: BorderRadius.circular(AppRadius.full),
+              SaButton.filled(
+                tone: SaButtonTone.destructive,
+                size: SaButtonSize.xSmall,
                 onPressed: onDelete,
-                child: SaText(deleteLabel),
+                label: SaText(deleteLabel),
               ),
-              SaIconButton(
+              SaIconButton.tonal(
                 tooltip: resetLabel,
                 onPressed: onReset,
-                icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.undo03)),
+                icon: const SaIconSource.huge(HugeIconsStrokeRounded.undo03),
               ),
             ],
           ),

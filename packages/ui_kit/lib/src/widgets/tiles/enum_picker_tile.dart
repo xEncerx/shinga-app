@@ -54,12 +54,12 @@ class SaEnumPickerTile<T extends Enum> extends StatelessWidget {
 
   /// Padding around the tile content.
   ///
-  /// Defaults to horizontal [AppSpacing.m].
+  /// Defaults to horizontal [AppSpacing.s12].
   final EdgeInsetsGeometry? contentPadding;
 
   /// Corner radius of the tile.
   ///
-  /// Defaults to [AppRadius.card].
+  /// Defaults to [AppRadius.r20].
   final double? borderRadius;
 
   /// Whether the tile is interactive.
@@ -67,7 +67,7 @@ class SaEnumPickerTile<T extends Enum> extends StatelessWidget {
 
   /// Fill color of the tile background.
   ///
-  /// Defaults to primary theme color at 20 % opacity.
+  /// Inherits the row surface by default.
   final Color? tileColor;
 
   /// Constraints applied to the tile.
@@ -81,8 +81,8 @@ class SaEnumPickerTile<T extends Enum> extends StatelessWidget {
 
   /// Icon shown next to the selected value in the picker dialog.
   ///
-  /// Defaults to [Icons.check_rounded].
-  final IconData? checkIcon;
+  /// Defaults to [AppIcons.check].
+  final SaIconSource? checkIcon;
 
   /// Color of the [checkIcon].
   ///
@@ -98,7 +98,7 @@ class SaEnumPickerTile<T extends Enum> extends StatelessWidget {
         selected: value,
         dialogTitle: dialogTitle,
         cancelLabel: cancelLabel,
-        checkIcon: checkIcon ?? Icons.check_rounded,
+        checkIcon: checkIcon ?? AppIcons.check,
         checkIconColor: checkIconColor,
       ),
     );
@@ -147,7 +147,7 @@ class _EnumPickerDialog<T extends Enum> extends StatelessWidget {
   final T? selected;
   final Widget? dialogTitle;
   final String? cancelLabel;
-  final IconData checkIcon;
+  final SaIconSource checkIcon;
   final Color? checkIconColor;
 
   @override
@@ -157,7 +157,7 @@ class _EnumPickerDialog<T extends Enum> extends StatelessWidget {
 
     return SaAppDialog(
       title: dialogTitle,
-      contentPadding: const EdgeInsets.only(top: AppSpacing.s),
+      contentPadding: const EdgeInsets.only(top: AppSpacing.s8),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -170,20 +170,20 @@ class _EnumPickerDialog<T extends Enum> extends StatelessWidget {
                   onTap: () => Navigator.of(context).pop(item),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.xl,
-                      vertical: AppSpacing.m,
+                      horizontal: AppSpacing.s24,
+                      vertical: AppSpacing.s12,
                     ),
                     child: Row(
                       children: [
                         Expanded(
                           child: SaText(
                             labelBuilder(item),
-                            style: AppTextStyle.bodyL,
+                            style: AppTextStyle.bodyMedium,
                           ),
                         ),
                         if (selected == item)
                           SaIcon(
-                            icon: const SaIconSource.material(Icons.check_rounded),
+                            icon: checkIcon,
                             color: effectiveCheckColor,
                             size: 20,
                           ),
@@ -197,9 +197,9 @@ class _EnumPickerDialog<T extends Enum> extends StatelessWidget {
       ),
       actions: [
         if (cancelLabel != null)
-          SaTextButton(
+          SaButton.text(
             onPressed: () => Navigator.of(context).pop(),
-            child: SaText(cancelLabel!),
+            label: SaText(cancelLabel!),
           ),
       ],
     );

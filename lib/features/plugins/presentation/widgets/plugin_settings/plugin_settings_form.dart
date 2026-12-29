@@ -166,10 +166,10 @@ final class _PluginSettingsFormState extends State<PluginSettingsForm> {
       key: _form,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: AppSpacing.l,
+        spacing: AppSpacing.s16,
         children: [
           if (widget.view.definitions.isEmpty)
-            SaText(t.plugins.settings.noSettings, style: AppTextStyle.bodyL),
+            SaText(t.plugins.settings.noSettings, style: AppTextStyle.bodyMedium),
           for (final definition in widget.view.definitions)
             PluginSettingField(
               key: ValueKey(definition.id),
@@ -191,19 +191,19 @@ final class _PluginSettingsFormState extends State<PluginSettingsForm> {
             Wrap(
               alignment: WrapAlignment.end,
               crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: AppSpacing.m,
-              runSpacing: AppSpacing.s,
+              spacing: AppSpacing.s12,
+              runSpacing: AppSpacing.s8,
               children: [
                 if (widget.saved && _dirty.isEmpty)
                   SaText.icon(
                     t.plugins.settings.saved,
-                    icon: const SaIconSource.material(Icons.check_circle_outline),
-                    style: AppTextStyle.body.copyWith(color: context.colors.onSurfaceVariant),
+                    icon: AppIcons.success,
+                    style: AppTextStyle.bodyMedium.copyWith(color: context.colors.onSurfaceVariant),
                   ),
-                SaPrimaryButton(
+                SaButton.filled(
                   isLoading: widget.isLoading,
                   onPressed: widget.isLoading || _dirty.isEmpty ? null : _save,
-                  child: SaText(t.common.save),
+                  label: SaText(t.common.save),
                 ),
               ],
             ),

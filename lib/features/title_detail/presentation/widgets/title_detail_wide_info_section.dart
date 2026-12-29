@@ -54,14 +54,14 @@ class TitleDetailWideInfoSection extends StatelessWidget {
     return DottedBorder(
       options: RoundedRectDottedBorderOptions(
         padding: const EdgeInsets.all(1),
-        radius: const Radius.circular(AppRadius.l),
+        radius: const Radius.circular(AppRadius.r12),
         color: context.colors.onSurfaceVariant.withValues(alpha: 0.8),
         dashPattern: [4, 4],
       ),
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: Theme.of(context).cardColor.withValues(alpha: 0.8),
-          borderRadius: BorderRadius.circular(AppRadius.l),
+          borderRadius: BorderRadius.circular(AppRadius.r12),
         ),
         child: Wrap(
           children: [
@@ -96,7 +96,7 @@ class TitleDetailWideInfoSection extends StatelessWidget {
               SaStatisticBox(
                 value: numberFormatter.format(volumes),
                 description: t.library.details.volumes,
-                icon: const SaIconSource.huge(HugeIconsStrokeRounded.bookOpen02),
+                icon: AppIcons.book,
                 showBorder: false,
                 iconAlignment: SaIconAlignment.start,
                 crossAxisAlignment: CrossAxisAlignment.start,

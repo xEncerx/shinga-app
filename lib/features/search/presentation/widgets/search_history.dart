@@ -35,28 +35,28 @@ class SearchHistory extends StatelessWidget {
       );
     }
     return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.m),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s12),
       itemCount: entries.length + 1,
       itemBuilder: (context, index) {
         if (index == 0) {
           return Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.m),
+            padding: const EdgeInsets.only(bottom: AppSpacing.s12),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                SaText(t.search.history.title, style: AppTextStyle.body),
-                SaTextButton(onPressed: onClear, child: SaText(t.common.clear)),
+                SaText(t.search.history.title, style: AppTextStyle.bodyMedium),
+                SaButton.text(onPressed: onClear, label: SaText(t.common.clear)),
               ],
             ),
           );
         }
         final entry = entries[index - 1];
         return SaListTile(
-          title: SaText(entry.query, style: AppTextStyle.body),
-          tileColor: Colors.transparent,
-          trailing: SaIconButton(
+          title: SaText(entry.query),
+          trailing: SaIconButton.standard(
+            tone: SaButtonTone.destructive,
             tooltip: t.search.history.delete,
-            icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.trash)),
+            icon: AppIcons.delete,
             onPressed: () => onDelete(entry.query),
           ),
           onTap: () => onSelected(entry.query),

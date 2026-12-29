@@ -104,9 +104,9 @@ final class _PasswordPreparationState extends State<_PasswordPreparation> {
           scrollable: true,
           content: Column(
             mainAxisSize: MainAxisSize.min,
-            spacing: AppSpacing.m,
+            spacing: AppSpacing.s12,
             children: [
-              SaText(t.plugins.passwordDialog.description, style: AppTextStyle.body),
+              SaText(t.plugins.passwordDialog.description, style: AppTextStyle.bodyMedium),
               SaTextField(
                 controller: _password,
                 enabled: !pending,
@@ -121,14 +121,14 @@ final class _PasswordPreparationState extends State<_PasswordPreparation> {
             ],
           ),
           actions: [
-            SaTextButton(
+            SaButton.text(
               onPressed: () {
                 context.read<PluginLibraryController>().cancel();
                 Navigator.of(context).pop();
               },
-              child: SaText(t.common.cancel),
+              label: SaText(t.common.cancel),
             ),
-            SaPrimaryButton(
+            SaButton.filled(
               isLoading: pending,
               onPressed: switch (failure) {
                 null ||
@@ -136,7 +136,7 @@ final class _PasswordPreparationState extends State<_PasswordPreparation> {
                 PluginArchiveDecryptionFailed() => _prepare,
                 _ => null,
               },
-              child: SaText(t.plugins.passwordDialog.prepare),
+              label: SaText(t.plugins.passwordDialog.prepare),
             ),
           ],
         );

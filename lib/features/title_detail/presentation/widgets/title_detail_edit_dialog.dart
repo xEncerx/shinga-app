@@ -117,7 +117,7 @@ class _TitleDetailEditDialogState extends State<TitleDetailEditDialog> {
           content: SizedBox(
             width: 480,
             child: Column(
-              spacing: AppSpacing.m,
+              spacing: AppSpacing.s12,
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -144,14 +144,14 @@ class _TitleDetailEditDialogState extends State<TitleDetailEditDialog> {
                 if (failed)
                   SaText(
                     mutation.failure.toMessage(t).description,
-                    style: AppTextStyle.body.copyWith(color: context.colors.error),
+                    style: AppTextStyle.bodyMedium.copyWith(color: context.colors.error),
                   ),
               ],
             ),
           ),
           actions: [
-            SaTextButton(onPressed: saving ? null : _cancel, child: SaText(t.common.cancel)),
-            SaTextButton(onPressed: saving ? null : _save, child: SaText(t.common.save)),
+            SaButton.text(onPressed: saving ? null : _cancel, label: SaText(t.common.cancel)),
+            SaButton.text(onPressed: saving ? null : _save, label: SaText(t.common.save)),
           ],
         ),
       );

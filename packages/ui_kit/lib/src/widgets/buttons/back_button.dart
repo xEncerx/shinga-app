@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:ui_kit/src/src.dart';
+import 'package:ui_kit/ui_kit.dart';
 
 /// A custom back button widget for the UI kit.
 class SaBackButton extends StatelessWidget {
@@ -19,12 +19,14 @@ class SaBackButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return UnconstrainedBox(
-      child: SaIconButton(
+      child: SaIconButton.standard(
         tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-        icon: SaIcon(
-          icon: icon ?? const SaIconSource.material(Icons.arrow_back_ios_new_rounded),
-          size: 18,
-        ),
+        style: const ButtonStyle(iconSize: WidgetStatePropertyAll(24)),
+        icon:
+            icon ??
+            (Directionality.of(context) == TextDirection.ltr
+                ? AppIcons.back
+                : const SaIconSource.huge(HugeIconsStrokeRounded.arrowLeft01)),
         onPressed: onPressed ?? () => Navigator.of(context).pop(),
       ),
     );

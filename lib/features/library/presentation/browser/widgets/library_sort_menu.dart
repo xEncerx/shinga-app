@@ -38,13 +38,13 @@ final class _LibrarySortMenuState extends State<LibrarySortMenu> {
           minimumSize: const WidgetStatePropertyAll(Size(_menuWidth, 0)),
           maximumSize: const WidgetStatePropertyAll(Size(_menuWidth, double.infinity)),
           shape: WidgetStatePropertyAll(
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.card)),
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.r16)),
           ),
         ),
         onOpen: () => setState(() => _field = null),
-        builder: (_, controller, _) => SaIconButton(
+        builder: (_, controller, _) => SaIconButton.standard(
           tooltip: t.library.sort.title,
-          icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.listFilter)),
+          icon: const SaIconSource.huge(HugeIconsStrokeRounded.listFilter),
           onPressed: () => controller.isOpen ? controller.close() : controller.open(),
         ),
         menuChildren: [
@@ -77,15 +77,15 @@ final class _LibrarySortMenuState extends State<LibrarySortMenu> {
                             closeOnActivate: false,
                             onPressed: () => setState(() => _field = choice),
                             leadingIcon: sort.runtimeType == choice.runtimeType
-                                ? const SaIcon(icon: SaIconSource.material(Icons.check))
+                                ? const SaIcon(icon: AppIcons.check)
                                 : null,
                             trailingIcon: SaIcon(
-                              icon: const SaIconSource.material(Icons.arrow_right_rounded),
+                              icon: AppIcons.forward,
                               color: mutedColor,
                             ),
                             child: SaText(
                               choice.i18n(t),
-                              style: AppTextStyle.body,
+                              style: AppTextStyle.bodyMedium,
                             ),
                           )
                       else ...[
@@ -94,12 +94,12 @@ final class _LibrarySortMenuState extends State<LibrarySortMenu> {
                           onPressed: () => setState(() => _field = null),
                           style: MenuItemButton.styleFrom(foregroundColor: mutedColor),
                           leadingIcon: SaIcon(
-                            icon: const SaIconSource.material(Icons.arrow_left_rounded),
+                            icon: const SaIconSource.huge(HugeIconsStrokeRounded.arrowLeft01),
                             color: mutedColor,
                           ),
                           child: SaText(
                             field.i18n(t),
-                            style: AppTextStyle.body.copyWith(color: mutedColor),
+                            style: AppTextStyle.bodyMedium.copyWith(color: mutedColor),
                           ),
                         ),
                         if (field is LibraryTitleSort) ...[
@@ -146,14 +146,12 @@ final class _LibrarySortMenuState extends State<LibrarySortMenu> {
         }
       },
       leadingIcon: SaIcon(
-        icon: SaIconSource.material(
-          selection.direction == LibrarySortDirection.ascending
-              ? Icons.north_rounded
-              : Icons.south_rounded,
-        ),
+        icon: selection.direction == LibrarySortDirection.ascending
+            ? const SaIconSource.huge(HugeIconsStrokeRounded.arrowUp02)
+            : const SaIconSource.huge(HugeIconsStrokeRounded.arrowDown02),
       ),
-      trailingIcon: selected ? const SaIcon(icon: SaIconSource.material(Icons.check)) : null,
-      child: SaText(text, style: AppTextStyle.body),
+      trailingIcon: selected ? const SaIcon(icon: AppIcons.check) : null,
+      child: SaText(text, style: AppTextStyle.bodyMedium),
     );
   }
 
