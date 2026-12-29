@@ -29,7 +29,10 @@ class MainApp extends StatelessWidget {
         routerConfig: deps.appRouter.config(),
         scrollBehavior: const MyCustomScrollBehavior(),
         debugShowCheckedModeBanner: false,
-        builder: (_, child) => child!,
+        builder: (_, child) => BlocProvider.value(
+          value: deps.sync..localize(t.flutterLocale.toLanguageTag()),
+          child: child,
+        ),
       ),
     );
   }

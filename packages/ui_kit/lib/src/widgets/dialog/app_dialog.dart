@@ -8,8 +8,8 @@ import 'package:ui_kit/ui_kit.dart';
 class SaAppDialog extends StatelessWidget {
   /// Creates an [SaAppDialog] widget.
   const SaAppDialog({
-    required this.content,
     super.key,
+    this.content,
     this.icon,
     this.iconPadding,
     this.iconColor,
@@ -51,7 +51,7 @@ class SaAppDialog extends StatelessWidget {
   final TextStyle? titleTextStyle;
 
   /// The main content of the dialog.
-  final Widget content;
+  final Widget? content;
 
   /// Padding around the [content].
   final EdgeInsetsGeometry? contentPadding;
@@ -98,31 +98,43 @@ class SaAppDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final compactPair =
+        actionsAlignment == null &&
+        actions?.length == 2 &&
+        MediaQuery.sizeOf(context).width < AppBreakpoints.tablet;
 
     return AlertDialog(
-      title: icon == null && title == null
+      icon: icon == null
           ? null
-          : Row(
-              spacing: AppSpacing.s,
-              children: [
-                if (icon != null)
-                  SaDecoratedIcon(
-                    icon: icon!,
-                    iconColor: iconColor ?? colors.primary,
-                    padding: iconPadding,
-                  ),
-                if (title != null) Expanded(child: title!),
-              ],
+          : Center(
+              child: SaDecoratedIcon(
+                icon: icon!,
+                iconColor: iconColor ?? colors.primary,
+                padding: iconPadding,
+              ),
+            ),
+      title: title == null
+          ? null
+          : DefaultTextStyle.merge(
+              textAlign: TextAlign.center,
+              child: Center(child: title),
             ),
       titlePadding: titlePadding,
       titleTextStyle: titleTextStyle ?? AppTextStyle.h6.copyWith(color: colors.onSurface),
-      content: content,
+      content: content is Text || content is SaText
+          ? DefaultTextStyle.merge(textAlign: TextAlign.center, child: content!)
+          : content,
       contentPadding: contentPadding,
       contentTextStyle:
           contentTextStyle ?? AppTextStyle.bodyL.copyWith(color: colors.onSurfaceVariant),
       actions: actions,
       actionsPadding: actionsPadding,
-      actionsAlignment: actionsAlignment ?? MainAxisAlignment.end,
+      actionsAlignment:
+          actionsAlignment ?? (compactPair ? MainAxisAlignment.center : MainAxisAlignment.end),
+      actionsOverflowAlignment: compactPair
+          ? OverflowBarAlignment.center
+          : OverflowBarAlignment.end,
+      actionsOverflowButtonSpacing: AppSpacing.s,
       backgroundColor: backgroundColor ?? colors.surface,
       elevation: elevation,
       shadowColor: shadowColor,

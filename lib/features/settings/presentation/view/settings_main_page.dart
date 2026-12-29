@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/core/core.dart';
 import 'package:shinga/features/settings/settings.dart';
+import 'package:shinga/features/sync/presentation/widgets/review_badge.dart';
 import 'package:shinga/i18n/i18n.dart';
 import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
@@ -56,7 +57,9 @@ class SettingsMainPage extends StatelessWidget {
               ),
               SaListTile(
                 title: SaText(t.settings.plugins.title),
-                leading: const SaDecoratedIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.puzzle)),
+                leading: const ReviewBadge(
+                  child: SaDecoratedIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.puzzle)),
+                ),
                 trailing: const SaIcon(
                   icon: SaIconSource.huge(HugeIconsStrokeRounded.arrowRight01),
                 ),

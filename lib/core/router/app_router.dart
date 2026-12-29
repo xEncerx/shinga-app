@@ -7,6 +7,10 @@ import 'package:shinga/features/plugins/plugins.dart';
 import 'package:shinga/features/reader/reader.dart';
 import 'package:shinga/features/search/search.dart';
 import 'package:shinga/features/settings/settings.dart';
+import 'package:shinga/features/sync/presentation/view/devices_page.dart';
+import 'package:shinga/features/sync/presentation/view/issues_page.dart';
+import 'package:shinga/features/sync/presentation/view/pairing_page.dart';
+import 'package:shinga/features/sync/presentation/view/sync_page.dart';
 import 'package:shinga/features/title_detail/title_detail.dart';
 import 'package:shinga/features/titles/titles.dart';
 
@@ -31,6 +35,12 @@ class AppRouter extends RootStackRouter {
             AutoRoute(page: SettingsMainRoute.page, initial: true),
             AutoRoute(page: SettingsAppearanceRoute.page),
             AutoRoute(page: SettingsPluginsRoute.page),
+            AutoRoute(page: SettingsBaseHeadersRoute.page),
+            AutoRoute(page: SyncRoute.page),
+            AutoRoute(page: SyncDevicesRoute.page),
+            AutoRoute(page: SyncInviteRoute.page),
+            AutoRoute(page: SyncJoinRoute.page),
+            AutoRoute(page: SyncIssuesRoute.page),
             AutoRoute(page: SettingsNetworkRoute.page),
             AutoRoute(page: SettingsReadingRoute.page),
             AutoRoute(page: SettingsCacheRoute.page),

@@ -86,7 +86,7 @@ class SaConfirmationDialog extends StatelessWidget {
       iconColor: iconColor ?? context.appColors.warning,
       title: title != null ? SaText(title!) : null,
       titleTextStyle: titleTextStyle,
-      content: description != null ? SaText(description!) : const SizedBox.shrink(),
+      content: description != null ? SaText(description!) : null,
       contentTextStyle: descriptionTextStyle,
       actions: [
         cancelButton ??

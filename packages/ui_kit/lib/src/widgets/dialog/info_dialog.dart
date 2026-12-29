@@ -61,7 +61,7 @@ class SaInfoDialog extends StatelessWidget {
       iconColor: iconColor ?? context.colors.primary,
       title: title != null ? SaText(title!) : null,
       titleTextStyle: titleTextStyle,
-      content: description != null ? SaText(description!) : const SizedBox.shrink(),
+      content: description != null ? SaText(description!) : null,
       contentTextStyle: descriptionTextStyle,
       scrollable: true,
       actions: closeText != null

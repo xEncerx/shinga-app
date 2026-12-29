@@ -5,14 +5,49 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/core/core.dart';
 import 'package:shinga/features/settings/settings.dart';
+import 'package:shinga/features/sync/presentation/widgets/review_badge.dart';
 import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// Edits the global default headers applied to plugin HTTP requests.
+/// Independent plugin preferences and synchronization entry points.
 @RoutePage()
 class SettingsPluginsPage extends StatelessWidget {
   /// Creates the plugin settings screen.
   const SettingsPluginsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Translations.of(context);
+    final syncT = t.sync;
+    return SaNavigationScaffold(
+      appBar: AppBar(title: SaText(t.settings.plugins.title), leading: const SaBackButton()),
+      body: ListView(
+        padding: const EdgeInsets.all(AppSpacing.s),
+        children: [
+          SaListTile(
+            title: SaText(syncT.headers),
+            leading: const Icon(Icons.tune),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => context.router.push(const SettingsBaseHeadersRoute()),
+          ),
+          const SizedBox(height: AppSpacing.s),
+          SaListTile(
+            title: SaText(syncT.title),
+            leading: const ReviewBadge(child: Icon(Icons.sync)),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => context.router.push(const SyncRoute()),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Edits the global default headers applied to plugin HTTP requests.
+@RoutePage()
+class SettingsBaseHeadersPage extends StatelessWidget {
+  /// Opens the editor without depending on sync availability.
+  const SettingsBaseHeadersPage({super.key});
 
   @override
   Widget build(BuildContext context) => BlocBuilder<AppSettingsCubit, AppSettingsState>(
@@ -23,7 +58,7 @@ class SettingsPluginsPage extends StatelessWidget {
       final t = Translations.of(context).settings;
       return Scaffold(
         appBar: AppBar(
-          title: SaText('${t.sectionName} | ${t.plugins.title}'),
+          title: SaText(Translations.of(context).sync.headers),
           leading: const SaBackButton(),
         ),
         body: Center(
@@ -83,7 +118,7 @@ class _SettingsPluginsPageState extends State<_SettingsPluginsEditor> {
       final t = Translations.of(context).settings;
       return Scaffold(
         appBar: AppBar(
-          title: SaText('${t.sectionName} | ${t.plugins.title}'),
+          title: SaText(Translations.of(context).sync.headers),
           leading: const SaBackButton(),
         ),
         body: SafeArea(

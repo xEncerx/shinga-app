@@ -4,14 +4,18 @@ publish_to: "none"
 version: 0.4.0
 
 environment:
-  sdk: ">=3.13.0"
+  sdk: ">=3.14.0"
+  flutter: ">=3.50.0"
 
 workspace:
   - packages/*
 
 dependencies:
   auto_route: ^11.2.0
+  biometric_storage: 6.0.0-dev.13
   bloc_concurrency: ^0.3.1
+  bonsoir: ^7.1.6
+  cryptography: ^2.9.0
   device_info_plus: ^13.3.0
   dio: ^5.11.1
   dio_cache_interceptor: ^4.1.0
@@ -31,8 +35,9 @@ dependencies:
   freezed_annotation: ^3.1.0
   image: 4.13.1
   json_annotation: ^4.12.0
-  material_ui: ^1.11.1
+  material_ui: ^1.14.0
   meta: ^1.19.0
+  mobile_scanner: ^7.5.1
   package_info_plus: ^10.2.2
   path_provider: ^2.1.6
   plugin_host_network:
@@ -45,8 +50,14 @@ dependencies:
     path: packages/plugin_runtime
   plugin_runtime_d4rt:
     path: packages/plugin_runtime_d4rt
+  qr_flutter: ^4.1.0
+  share_plus: ^13.3.1
+  shinga_cloud:
+    path: ../shinga-cloud
   shinga_library:
     path: ../shinga-cloud/packages/shinga_library
+  shinga_pki:
+    path: ../shinga-cloud/packages/shinga_pki
   shinga_plugin_sdk:
     path: packages/shinga_plugin_sdk
   slang: ^4.19.2
@@ -63,6 +74,7 @@ dependencies:
   url_launcher: ^6.3.3
   webview_guardian: ^0.3.0
   window_manager: ^0.7.1
+  zxing2: ^0.2.4
 
 dev_dependencies:
   archive: ^4.7.1

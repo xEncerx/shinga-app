@@ -6,5 +6,6 @@ export 'library_i18n.dart';
 export 'locale_extensions.dart';
 export 'plugin_i18n.dart';
 export 'settings_i18n.dart';
+export 'sync_i18n.dart';
 export 'title_detail_i18n.dart';
 export 'title_read_mode_i18n.dart';

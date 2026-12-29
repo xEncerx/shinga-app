@@ -21,6 +21,10 @@ import 'package:shinga/features/settings/data/ad_blocker_service.dart';
 import 'package:shinga/features/settings/data/localization_service.dart';
 import 'package:shinga/features/settings/data/network_settings_service.dart';
 import 'package:shinga/features/settings/data/repositories/app_settings_repository_impl.dart';
+import 'package:shinga/features/sync/application/sync_lan.dart';
+import 'package:shinga/features/sync/application/sync_runtime.dart';
+import 'package:shinga/features/sync/application/sync_session.dart';
+import 'package:shinga/features/sync/presentation/state/sync_controller.dart';
 import 'package:shinga/i18n/translations.g.dart';
 import 'package:system_proxy_reader/system_proxy_reader.dart';
 import 'package:talker/talker.dart';
@@ -176,10 +180,11 @@ final Map<String, FutureOr<void> Function($MutableDependencies deps)> _initializ
     deps
       ..library = library
       ..addDisposer(library.dispose);
-  },
-
-  'Initialize network': (deps) async {
-    // TODO: add network init state
+    final session = SyncSession(paths.cloud, library.store);
+    final sync = SyncCubit(SyncRuntime(session, SyncLan(session)));
+    deps
+      ..sync = sync
+      ..addDisposer(sync.close);
   },
 
   'Initialize ad blocker': (deps) async {

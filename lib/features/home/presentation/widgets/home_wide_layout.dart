@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:shinga/features/sync/presentation/widgets/review_badge.dart';
 import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -25,7 +26,7 @@ class HomeWideLayout extends StatelessWidget {
       onSelected: onSelected,
       showSelectedLabel: false,
       style: const SaNavigationStyle(
-        margin:  EdgeInsets.fromLTRB(AppSpacing.m, AppSpacing.m, 0, AppSpacing.m)
+        margin: EdgeInsets.fromLTRB(AppSpacing.m, AppSpacing.m, 0, AppSpacing.m),
       ),
       items: [
         SaNavigationItem(
@@ -40,10 +41,7 @@ class HomeWideLayout extends StatelessWidget {
           icon: const SaIconSource.huge(HugeIconsStrokeRounded.puzzle),
           label: t.plugins.title,
         ),
-        SaNavigationItem(
-          icon: const SaIconSource.huge(HugeIconsStrokeRounded.settings02),
-          label: t.settings.sectionName,
-        ),
+        ReviewBadge.settings(context, t),
       ],
     );
   }

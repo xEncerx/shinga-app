@@ -8,6 +8,7 @@ targets:
         options:
           databases:
             app_database: lib/core/storage/app_database.dart
+            custody_database: lib/features/sync/data/storage/custody_database.dart
           schema_dir: drift_schemas/
           store_date_time_values_as_text: true
           test_dir: test/data/database/migrations/

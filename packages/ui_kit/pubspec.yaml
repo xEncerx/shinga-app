@@ -3,8 +3,8 @@ description: "Reusable UI components"
 version: 0.1.0
 
 environment:
-  sdk: ">=3.11.0"
-  flutter: ">=3.41.0"
+  sdk: ">=3.13.0"
+  flutter: ">=3.47.0"
 
 resolution: workspace
 
@@ -20,7 +20,7 @@ dependencies:
 
   hugeicons: ^4.4.0
   intl: ^0.20.3
-  material_ui: ^1.11.1
+  material_ui: ^1.14.0
   octo_image: ^2.1.5
   pinput: ^7.0.0
   shimmer: ^4.0.0

@@ -9,6 +9,7 @@ import 'package:shinga/features/plugins/plugins.dart';
 import 'package:shinga/features/search/domain/search_history_repository.dart';
 import 'package:shinga/features/settings/domain/network_settings.dart';
 import 'package:shinga/features/settings/domain/repositories/app_settings_repository.dart';
+import 'package:shinga/features/sync/presentation/state/sync_controller.dart';
 import 'package:talker/talker.dart';
 import 'package:webview_guardian/webview_guardian.dart';
 
@@ -28,6 +29,9 @@ abstract interface class Dependencies {
 
   /// Local-first membership, metadata, personal state and immutable cover APIs.
   abstract final LibraryApplication library;
+
+  /// Optional synchronization, including independent local review counts.
+  abstract final SyncCubit sync;
 
   /// Durable global and logical-source search history.
   abstract final SearchHistoryRepository searchHistory;
@@ -86,6 +90,8 @@ final class $MutableDependencies implements Dependencies {
   @override
   late LibraryApplication library;
   @override
+  late SyncCubit sync;
+  @override
   late SearchHistoryRepository searchHistory;
   @override
   late PluginAuthoringApi pluginAuthoring;
@@ -115,6 +121,7 @@ final class $MutableDependencies implements Dependencies {
     pluginManager: pluginManager,
     sourceCatalog: sourceCatalog,
     library: library,
+    sync: sync,
     searchHistory: searchHistory,
     pluginAuthoring: pluginAuthoring,
     pluginSigningIdentity: pluginSigningIdentity,
@@ -134,6 +141,7 @@ final class _$ImmutableDependencies implements Dependencies {
     required this.pluginManager,
     required this.sourceCatalog,
     required this.library,
+    required this.sync,
     required this.searchHistory,
     required this.pluginAuthoring,
     required this.pluginSigningIdentity,
@@ -156,6 +164,8 @@ final class _$ImmutableDependencies implements Dependencies {
   final SourceCatalogApi sourceCatalog;
   @override
   final LibraryApplication library;
+  @override
+  final SyncCubit sync;
   @override
   final SearchHistoryRepository searchHistory;
   @override

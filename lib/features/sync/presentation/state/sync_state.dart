@@ -1,0 +1,153 @@
+part of 'sync_controller.dart';
+
+/// Dashboard status is about this host, not global convergence.
+enum SyncStatus {
+  /// Disabled by explicit preference.
+  off,
+
+  /// Enabled with no reachable devices.
+  waiting,
+
+  /// No usable link.
+  offline,
+
+  /// Receiving through an authenticated channel.
+  exchanging,
+
+  /// A peer pass completed with no outstanding sampled obligations.
+  received,
+
+  /// A storage or protocol failure needs attention.
+  blocked,
+}
+
+/// Immutable public projection. No private credentials or invitation text.
+final class SyncState extends Equatable {
+  const SyncState._({
+    this.busy = false,
+    this.blocked = false,
+    this.canRecover = false,
+    this.problem,
+    this.member,
+    this.enabled = false,
+    this.joining = false,
+    this.online = false,
+    this.discoveryFailed = false,
+    this.expires,
+    this.lastPass,
+    this.devices = const [],
+    this.nearby = const [],
+    this.requests = const [],
+    this.progress = false,
+    this.conflicts = 0,
+    this.previews = const [],
+    this.issues = const [],
+    this.issueCount = 0,
+    this.issueOffset = 0,
+  });
+
+  /// A user command owns the session.
+  final bool busy;
+
+  /// The host must reopen before any further changes.
+  final bool blocked;
+
+  /// A controlled local reset is available only for lost authority.
+  final bool canRecover;
+
+  /// Current safe recovery category.
+  final SyncProblem? problem;
+
+  /// Current public member id.
+  final String? member;
+
+  /// Persistent preference, independent of reachability.
+  final bool enabled;
+
+  /// A signed application is outstanding.
+  final bool joining;
+
+  /// Available LAN interface, not proof of a peer.
+  final bool online;
+
+  /// Multicast is unavailable independently of verified links.
+  final bool discoveryFailed;
+
+  /// Active invitation deadline, not its secret.
+  final DateTime? expires;
+
+  /// Most recent complete local receive pass.
+  final DateTime? lastPass;
+
+  /// Published active membership.
+  final List<SyncDevice> devices;
+
+  /// Ephemeral nearby choices.
+  final List<NearbyDevice> nearby;
+
+  /// Current signed enrollment requests.
+  final List<JoinRequest> requests;
+
+  /// At least one authenticated peer has not finished its pass.
+  final bool progress;
+
+  /// Number of unresolved source groups.
+  final int conflicts;
+
+  /// Small localized conflict preview for expanded layouts.
+  final List<ConflictSummary> previews;
+
+  /// Current published damage only.
+  final List<LibraryIssue> issues;
+
+  /// Number of affected choices including those beyond the current prefix.
+  final int issueCount;
+
+  /// First position of the current bounded issue page.
+  final int issueOffset;
+
+  /// Failed peers remain visible even if other members are connected.
+  Iterable<SyncDevice> get failedPeers => devices.where((row) => row.problem != null);
+
+  /// The current name is keyed by identity, not display text.
+  String? get name => devices.where((d) => d.id == member).firstOrNull?.name;
+
+  /// Local receive status without claiming that every replica has converged.
+  SyncStatus get status {
+    if (blocked || problem == SyncProblem.full || problem == SyncProblem.storage) {
+      return SyncStatus.blocked;
+    }
+    if (!enabled) return SyncStatus.off;
+    if (!online) return SyncStatus.offline;
+    if (!devices.any((d) => d.connected)) return SyncStatus.waiting;
+    if (progress) return SyncStatus.exchanging;
+    if (lastPass == null || issueCount > 0 || devices.any((d) => d.problem != null)) {
+      return SyncStatus.waiting;
+    }
+    return SyncStatus.received;
+  }
+
+  @override
+  List<Object?> get props => [
+    busy,
+    blocked,
+    canRecover,
+    problem,
+    member,
+    enabled,
+    joining,
+    online,
+    discoveryFailed,
+    expires,
+    lastPass,
+    devices,
+    nearby,
+    requests,
+    progress,
+    conflicts,
+    previews,
+    issues,
+    issueCount,
+    issueOffset,
+  ];
+}

@@ -103,6 +103,7 @@ abstract final class AppTheme {
       extensions: [AppColors.dark, LoggerColors.dark],
       fontFamily: FontFamily.main,
     ).copyWith(
+      typography: Typography.material2025(),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: Colors.white,
         behavior: SnackBarBehavior.floating,
@@ -201,6 +202,7 @@ abstract final class AppTheme {
       extensions: [AppColors.light, LoggerColors.light],
       fontFamily: FontFamily.main,
     ).copyWith(
+      typography: Typography.material2025(),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: Colors.white,
         behavior: SnackBarBehavior.floating,
