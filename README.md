@@ -17,13 +17,13 @@ Shinga is an open-source Flutter app for discovering, organizing, and reading ma
 
 - Connect sources through plugins to browse and search titles.
 - Keep a local library with custom bookmarks, reading progress, ratings, and notes.
+- Sync your library and custom covers across devices, directly or through an optional self-hosted server.
 - Customize title metadata and covers, and switch sources while keeping your data.
 - Read in the built-in browser with ad blocking or in an external browser.
 
 ## Planned
 
 - Built-in plugin editor for creating and editing plugins.
-- Synchronization between devices.
 
 ## Download
 
@@ -34,31 +34,23 @@ Get the app from our [Releases page](https://github.com/xEncerx/shinga-app/relea
 
 ### Setup
 
-Install Flutter and the build tools for your target platform.
+Install Git, PowerShell 7.4+, Flutter 3.50.4, stable Rust via rustup, and a native C++ toolchain. On Windows, enable Developer Mode and install Visual Studio's Desktop development with C++ workload.
 
-```bash
+Run these commands in the same PowerShell session. Preparation generates code in a private temporary Pub cache; keep it until you're done building. No separate cloud checkout or release credentials are needed.
+
+```powershell
 git clone https://github.com/xEncerx/shinga-app.git
 cd shinga-app
-flutter pub get
-dart run slang
-dart run build_runner build --delete-conflicting-outputs
+./.github/prepare.ps1
 ```
 
 ### Android
 
-Release Android builds must be signed. Put your keystore at `android/app/release-keystore.jks` and create `android/app/key.properties`:
+Install JDK 17 and the Android SDK with NDK `28.2.13676358`. For a debug APK:
 
-```properties
-storeFile=release-keystore.jks
-storePassword=
-keyAlias=
-keyPassword=
-```
-
-Keep the keystore and `key.properties` private.
-
-```bash
-flutter build apk --release --split-per-abi
+```powershell
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+flutter build apk --debug
 ```
 
 ### Windows
@@ -74,3 +66,4 @@ flutter build windows --release
 - [shinga-plugin-resources](https://github.com/xEncerx/shinga-plugin-resources) — plugin documentation and resources.
 - [d4rt](https://github.com/xEncerx/d4rt) — Dart interpreter fork used to run plugins.
 - [webview_guardian](https://github.com/xEncerx/webview_guardian) — WebView ad-blocking library.
+- [shinga-cloud](https://github.com/xEncerx/shinga-cloud) — library sync and optional self-hosted server.

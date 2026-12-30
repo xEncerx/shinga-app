@@ -37,6 +37,8 @@ migrate_working_dir/
 .pub-cache/
 .pub/
 /build/
+/tools/build.ps1
+/tools/generate.ps1
 coverage/
 devtools_options.yaml
 

@@ -8,6 +8,7 @@ Shinga has been completely rebuilt around plugins and a local-first library, rep
 - Added plugin signature and compatibility checks, with network permissions shown before installation.
 - Added browsing and search across connected sources, with source-specific filters, sorting, and discovery collections.
 - Added a local library with customizable bookmarks, reading progress, personal ratings, notes, and saved reading links.
+- Added optional library sync between devices.
 - Added editing of saved title metadata and covers.
 - Added switching a library title's source while preserving bookmarks, progress, ratings, notes, reading links, and metadata edits.
 - Added title removal from the library with confirmation.

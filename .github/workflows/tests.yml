@@ -14,9 +14,11 @@ on:
       - feature/**
       - release/**
 
+permissions:
+  contents: read
+
 env:
-  FLUTTER_VERSION: '3.50.1'
-  PUB_CACHE: D:\a\_temp\pub-cache
+  FLUTTER_VERSION: '3.50.4'
 
 jobs:
   test:
@@ -33,51 +35,18 @@ jobs:
 
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
-          cache: true
 
-      - name: Prepare cache directories
-        run: New-Item -ItemType Directory -Force -Path $env:PUB_CACHE | Out-Null
-
-      - name: Cache Pub dependencies
-        uses: actions/cache@v4
+      - uses: ./.github/actions/prepare
         with:
-          path: ${{ env.PUB_CACHE }}
-          key: ${{ runner.os }}-pub-${{ hashFiles('**/pubspec.lock', '**/pubspec.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-pub-
-
-      - name: Disable Flutter analytics
-        run: flutter config --no-analytics
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Check formatting
-        run: dart format --output=none --set-exit-if-changed .
-
-      - name: Generate translations
-        run: dart run slang
-
-      - name: Generate plugin protocol bridges
-        working-directory: packages/plugin_protocol
-        run: dart run build_runner build --delete-conflicting-outputs
-
-      - name: Generate plugin SDK bridges
-        working-directory: packages/shinga_plugin_sdk
-        run: dart run build_runner build --delete-conflicting-outputs
-
-      - name: Generate plugin persistence database
-        working-directory: packages/plugin_host_persistence
-        run: dart run build_runner build --delete-conflicting-outputs
-
-      - name: Generate code
-        run: dart run build_runner build --delete-conflicting-outputs
+          check-formatting: 'true'
 
       - name: Analyze project
         run: flutter analyze
@@ -123,46 +92,22 @@ jobs:
   android-integration:
     name: Native Android integration
     runs-on: ubuntu-latest
-    env:
-      PUB_CACHE: /home/runner/.pub-cache
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Set up Java
-        uses: actions/setup-java@v4
         with:
-          distribution: temurin
-          java-version: '17'
+          persist-credentials: false
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
-          cache: true
 
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Generate translations
-        run: dart run slang
-
-      - name: Generate plugin protocol bridges
-        working-directory: packages/plugin_protocol
-        run: dart run build_runner build --delete-conflicting-outputs
-
-      - name: Generate plugin SDK bridges
-        working-directory: packages/shinga_plugin_sdk
-        run: dart run build_runner build --delete-conflicting-outputs
-
-      - name: Generate plugin persistence database
-        working-directory: packages/plugin_host_persistence
-        run: dart run build_runner build --delete-conflicting-outputs
-
-      - name: Generate code
-        run: dart run build_runner build --delete-conflicting-outputs
+      - uses: ./.github/actions/prepare
+        with:
+          android: 'true'
 
       - name: Enable KVM
         run: |

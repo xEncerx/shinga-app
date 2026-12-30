@@ -2,18 +2,12 @@ name: Release
 
 on:
   workflow_run:
-    workflows:
-      - Tests
-    branches:
-      - main
-    types:
-      - completed
+    workflows: [Tests]
+    branches: [main]
+    types: [completed]
 
 env:
-  FLUTTER_VERSION: '3.50.1'
-  JAVA_VERSION: '17'
-  PUB_CACHE: D:\a\_temp\pub-cache
-  GRADLE_USER_HOME: D:\a\_temp\gradle
+  FLUTTER_VERSION: '3.50.4'
 
 jobs:
   release:
@@ -23,9 +17,11 @@ jobs:
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_repository.full_name == github.repository
+    concurrency:
+      group: release-main
+      cancel-in-progress: false
     permissions:
       contents: write
-
     defaults:
       run:
         shell: pwsh
@@ -34,285 +30,155 @@ jobs:
       - name: Enable Git long paths
         run: git config --global core.longpaths true
 
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
+          persist-credentials: false
 
-      - name: Read pubspec version
-        id: version
-        run: |
-          $match = Select-String -Path "pubspec.yaml" -Pattern "^version:\s*([^\s#]+)" | Select-Object -First 1
-
-          if ($null -eq $match) {
-            throw "pubspec.yaml does not contain a version field."
-          }
-
-          $version = $match.Matches[0].Groups[1].Value
-          $artifactVersion = $version -replace "[^A-Za-z0-9._-]", "_"
-
-          "version=$version" >> $env:GITHUB_OUTPUT
-          "tag=v$version" >> $env:GITHUB_OUTPUT
-          "artifact_version=$artifactVersion" >> $env:GITHUB_OUTPUT
-
-      - name: Check release status
-        id: release_info
+      - name: Check release eligibility and prepare notes
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $version = "${{ steps.version.outputs.version }}"
-          $tag = "${{ steps.version.outputs.tag }}"
-
-          function Test-ReleaseExists([string]$releaseTag) {
-            gh release view $releaseTag --repo $env:GITHUB_REPOSITORY *> $null
-            return $LASTEXITCODE -eq 0
+          $PSNativeCommandUseErrorActionPreference = $true
+          $field = Select-String -Path pubspec.yaml -Pattern '^version:\s*(\S+)\s*(?:#.*)?$'
+          if ($field.Count -ne 1 -or $field.Matches[0].Groups[1].Value -notmatch '^\d+\.\d+\.\d+$') {
+            throw 'Expected a single major.minor.patch app version.'
           }
-
-          function Convert-ToReleaseVersion([string]$value) {
-            $clean = $value -replace "^v", ""
-            $clean = ($clean -split "[+-]")[0]
-            return [version]$clean
-          }
-
-          $hasCurrentRelease = (Test-ReleaseExists $tag) -or (Test-ReleaseExists $version)
-          $latestTag = gh release list `
-            --repo $env:GITHUB_REPOSITORY `
-            --exclude-drafts `
-            --limit 1 `
-            --json tagName `
-            --jq ".[0].tagName"
-
-          if ($latestTag -eq "null") {
-            $latestTag = ""
-          }
-
-          if ($hasCurrentRelease) {
-            $shouldBuild = $false
-          } elseif ([string]::IsNullOrWhiteSpace($latestTag)) {
-            $shouldBuild = $true
-          } else {
-            $shouldBuild = (Convert-ToReleaseVersion $version).CompareTo((Convert-ToReleaseVersion $latestTag)) -gt 0
-          }
-
-          "should_build=$($shouldBuild.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
-
-          if (-not $shouldBuild) {
-            Write-Host "Release build skipped. Existing release: $hasCurrentRelease. Latest release tag: $latestTag. Pubspec version: $version."
-          }
-
-      - name: Extract release notes
-        if: ${{ steps.release_info.outputs.should_build == 'true' }}
-        run: |
-          $version = "${{ steps.version.outputs.version }}"
-          $found = $false
-          $notes = [System.Collections.Generic.List[string]]::new()
-
-          foreach ($line in Get-Content "CHANGELOG.md") {
-            if ($line -match "^## ") {
-              if ($found) {
-                break
+          $version = $field.Matches[0].Groups[1].Value
+          $tag = "v$version"
+          $pages = gh api --paginate --slurp "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" | ConvertFrom-Json -NoEnumerate
+          if ($pages -isnot [array] -or !$pages.Count) { throw 'Invalid release list.' }
+          $lastSplitCode = 4001
+          $publishedBuild = $lastSplitCode
+          foreach ($page in $pages) {
+            foreach ($release in $page) {
+              if ($release.tag_name -in $tag, $version) {
+                Write-Host 'Release already exists.'
+                exit 0
               }
+              if ($release.draft) { continue }
+              $publishedVersion = [version](($release.tag_name -replace '^v', '') -split '[+-]')[0]
+              if ($publishedVersion -ge [version]$version) {
+                Write-Host 'Version is not newer.'
+                exit 0
+              }
+              # Universal releases record their build so older workflow retries cannot downgrade Android.
+              if ($publishedVersion -ge [version]'0.4.0') {
+                if ([string]$release.body -notmatch '(?m)^Android versionCode: ([0-9]+)\r?$') {
+                  throw "Missing Android versionCode for $($release.tag_name)."
+                }
+                $publishedBuild = [Math]::Max($publishedBuild, [int]$Matches[1])
+              }
+            }
+          }
+          if (git tag --list $tag) { throw "Tag $tag already exists without a release." }
 
+          $notes = foreach ($line in Get-Content CHANGELOG.md) {
+            if ($line.StartsWith('## ')) {
+              if ($found) { break }
               $found = $line.Trim() -eq "## $version"
-              continue
-            }
-
-            if ($found) {
-              $notes.Add($line)
-            }
+            } elseif ($found) { $line }
           }
-
           $body = ($notes -join "`n").Trim()
+          if (!$body) { throw "Missing CHANGELOG.md section for $version" }
 
-          if ([string]::IsNullOrWhiteSpace($body)) {
-            throw "Missing CHANGELOG.md section for $version"
-          }
+          # Reserve ten attempts per Release run above the last split APK code.
+          # A partial upload needs a fresh identity, including on reruns of the same SHA.
+          $attempt = [int]$env:GITHUB_RUN_ATTEMPT
+          if ($attempt -gt 10) { throw 'Start a new Tests run to allocate more release attempts.' }
+          $build = $lastSplitCode + 10 * ([int]$env:GITHUB_RUN_NUMBER - 1) + $attempt
+          if ($build -gt 65535) { throw 'Build exceeds the Windows version field.' }
+          if ($build -le $publishedBuild) { throw 'Stale release build. Start a new Tests run.' }
+          "$body`n`n---`nFlutter version: $env:FLUTTER_VERSION`nAndroid versionCode: $build" | Set-Content release_notes.md
+          "APP_VERSION=$version" >> $env:GITHUB_ENV
+          "BUILD_NUMBER=$build" >> $env:GITHUB_ENV
+          'publish=true' >> $env:GITHUB_OUTPUT
 
-          "$body`n`n---`nFlutter version: $env:FLUTTER_VERSION`n" | Set-Content -Path "release_notes.md" -Encoding utf8
-
-      - name: Stop when release is not needed
-        if: ${{ steps.release_info.outputs.should_build != 'true' }}
-        run: Write-Host "Release is already published or pubspec version is not newer than the latest release."
-
-      - name: Set up Java
-        if: ${{ steps.release_info.outputs.should_build == 'true' }}
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: ${{ env.JAVA_VERSION }}
-
-      - name: Set up Flutter
-        if: ${{ steps.release_info.outputs.should_build == 'true' }}
-        uses: subosito/flutter-action@v2
+      - uses: shorebirdtech/setup-shorebird@v1
+        if: steps.release.outputs.publish == 'true'
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: stable
-          cache: true
 
-      - name: Prepare cache directories
-        if: ${{ steps.release_info.outputs.should_build == 'true' }}
-        run: |
-          New-Item -ItemType Directory -Force -Path $env:PUB_CACHE | Out-Null
-          New-Item -ItemType Directory -Force -Path $env:GRADLE_USER_HOME | Out-Null
-
-      - name: Cache Pub dependencies
-        if: ${{ steps.release_info.outputs.should_build == 'true' }}
-        uses: actions/cache@v4
+      - uses: ./.github/actions/prepare
+        if: steps.release.outputs.publish == 'true'
         with:
-          path: ${{ env.PUB_CACHE }}
-          key: ${{ runner.os }}-pub-${{ hashFiles('**/pubspec.lock', '**/pubspec.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-pub-
+          android: 'true'
 
-      - name: Cache Gradle dependencies
-        if: ${{ steps.release_info.outputs.should_build == 'true' }}
-        uses: actions/cache@v4
-        with:
-          path: |
-            ${{ env.GRADLE_USER_HOME }}\caches
-            ${{ env.GRADLE_USER_HOME }}\wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-
-
-      - name: Disable Flutter analytics
-        if: ${{ steps.release_info.outputs.should_build == 'true' }}
-        run: flutter config --no-analytics
-
-      - name: Install dependencies
-        if: ${{ steps.release_info.outputs.should_build == 'true' }}
-        run: flutter pub get
-
-      - name: Generate translations
-        if: ${{ steps.release_info.outputs.should_build == 'true' }}
-        run: dart run slang
-
-      - name: Generate plugin protocol bridges
-        if: ${{ steps.release_info.outputs.should_build == 'true' }}
-        working-directory: packages/plugin_protocol
-        run: dart run build_runner build --delete-conflicting-outputs
-
-      - name: Generate plugin SDK bridges
-        if: ${{ steps.release_info.outputs.should_build == 'true' }}
-        working-directory: packages/shinga_plugin_sdk
-        run: dart run build_runner build --delete-conflicting-outputs
-
-      - name: Generate plugin persistence database
-        if: ${{ steps.release_info.outputs.should_build == 'true' }}
-        working-directory: packages/plugin_host_persistence
-        run: dart run build_runner build --delete-conflicting-outputs
-
-      - name: Generate code
-        if: ${{ steps.release_info.outputs.should_build == 'true' }}
-        run: dart run build_runner build --delete-conflicting-outputs
-
-      - name: Validate release secrets
-        if: ${{ steps.release_info.outputs.should_build == 'true' }}
+      - name: Build signed universal APK without publishing
+        id: android
+        if: steps.release.outputs.publish == 'true'
         env:
+          SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
-          $requiredSecrets = @(
-            "KEYSTORE_BASE64",
-            "KEYSTORE_PASSWORD",
-            "KEY_PASSWORD",
-            "KEY_ALIAS"
-          )
-
-          foreach ($secretName in $requiredSecrets) {
-            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($secretName))) {
-              throw "$secretName secret is required."
+          $PSNativeCommandUseErrorActionPreference = $true
+          foreach ($key in 'SHOREBIRD_TOKEN','KEYSTORE_BASE64','KEYSTORE_PASSWORD','KEY_PASSWORD','KEY_ALIAS') {
+            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($key))) {
+              throw "$key secret is required."
             }
           }
+          [IO.File]::WriteAllBytes('android/app/keystore.jks', [Convert]::FromBase64String($env:KEYSTORE_BASE64))
+          Remove-Item Env:KEYSTORE_BASE64
+          shorebird release android --artifact apk --flutter-version $env:FLUTTER_VERSION `
+            --build-name $env:APP_VERSION --build-number $env:BUILD_NUMBER `
+            --no-upload --export-dir "$env:RUNNER_TEMP/android"
 
-      - name: Decode Android keystore
-        if: ${{ steps.release_info.outputs.should_build == 'true' }}
+      - name: Clean up Android signing
+        if: always() && steps.android.outcome != 'skipped' && steps.release.outputs.publish == 'true'
+        run: |
+          if (Test-Path android/app/keystore.jks) { Remove-Item android/app/keystore.jks -Force }
+          if (Test-Path android/gradlew.bat) { ./android/gradlew.bat --stop }
+
+      - name: Verify and stage APK
+        if: steps.release.outputs.publish == 'true'
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $apk = 'build/app/outputs/flutter-apk/app-release.apk'
+          $tools = Get-ChildItem "$env:ANDROID_HOME/build-tools" -Directory |
+            Where-Object Name -Match '^\d+\.\d+\.\d+$' | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+          & "$tools/apksigner.bat" verify $apk
+          New-Item -ItemType Directory dist
+          Copy-Item $apk dist/
+
+      - name: Build Windows x64 without publishing
+        if: steps.release.outputs.publish == 'true'
         env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
         run: |
-          if ([string]::IsNullOrWhiteSpace($env:KEYSTORE_BASE64)) {
-            throw "KEYSTORE_BASE64 secret is required."
+          shorebird release windows --flutter-version $env:FLUTTER_VERSION `
+            --build-name $env:APP_VERSION --build-number $env:BUILD_NUMBER `
+            --no-upload --export-dir "$env:RUNNER_TEMP/windows"
+
+      - name: Package complete Windows bundle
+        if: steps.release.outputs.publish == 'true'
+        run: |
+          $bundle = 'build/windows/x64/runner/Release'
+          $exe = Get-Item "$bundle/Shinga.exe"
+          if ($exe.VersionInfo.ProductVersion -ne "$env:APP_VERSION+$env:BUILD_NUMBER") {
+            throw 'Unexpected Windows release version.'
           }
+          [IO.Compression.ZipFile]::CreateFromDirectory($bundle, "dist/shinga-$env:APP_VERSION-windows-x64.zip")
 
-          [IO.File]::WriteAllBytes(
-            "android\app\keystore.jks",
-            [Convert]::FromBase64String($env:KEYSTORE_BASE64)
-          )
-
-      - name: Build Android APKs
-        if: ${{ steps.release_info.outputs.should_build == 'true' }}
+      - name: Publish both staged releases to Shorebird
+        if: steps.release.outputs.publish == 'true'
         env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-        run: flutter build apk --release --split-per-abi
-
-      - name: Stop Gradle daemons
-        if: ${{ always() && steps.release_info.outputs.should_build == 'true' }}
+          SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
         run: |
-          & .\android\gradlew.bat --stop
-
-          if (Test-Path $env:GRADLE_USER_HOME) {
-            Get-ChildItem `
-              -Path $env:GRADLE_USER_HOME `
-              -Filter "*.lock" `
-              -Recurse `
-              -Force `
-              -ErrorAction SilentlyContinue |
-              Remove-Item -Force -ErrorAction SilentlyContinue
-          }
-
-      - name: Build Windows app
-        if: ${{ steps.release_info.outputs.should_build == 'true' }}
-        run: flutter build windows --release
-
-      - name: Prepare release artifacts
-        if: ${{ steps.release_info.outputs.should_build == 'true' }}
-        run: |
-          $version = "${{ steps.version.outputs.artifact_version }}"
-          $dist = "dist"
-          New-Item -ItemType Directory -Force -Path $dist | Out-Null
-
-          $androidOutput = "build\app\outputs\flutter-apk"
-          $apkMap = @{
-            "app-arm64-v8a-release.apk" = "shinga-$version-android-arm64-v8a.apk"
-            "app-armeabi-v7a-release.apk" = "shinga-$version-android-armeabi-v7a.apk"
-            "app-x86_64-release.apk" = "shinga-$version-android-x86_64.apk"
-          }
-
-          foreach ($item in $apkMap.GetEnumerator()) {
-            $source = Join-Path $androidOutput $item.Key
-            if (!(Test-Path $source)) {
-              throw "Expected Android artifact was not found: $source"
-            }
-
-            Copy-Item -Path $source -Destination (Join-Path $dist $item.Value)
-          }
-
-          $windowsOutput = "build\windows\x64\runner\Release"
-          if (!(Test-Path $windowsOutput)) {
-            throw "Expected Windows build output was not found: $windowsOutput"
-          }
-
-          Compress-Archive `
-            -Path "$windowsOutput\*" `
-            -DestinationPath (Join-Path $dist "shinga-$version-windows-x64.zip") `
-            -Force
-
-          Get-ChildItem $dist
+          $PSNativeCommandUseErrorActionPreference = $true
+          shorebird release --upload-from "$env:RUNNER_TEMP/android"
+          shorebird release --upload-from "$env:RUNNER_TEMP/windows"
 
       - name: Publish GitHub release
-        if: ${{ steps.release_info.outputs.should_build == 'true' }}
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.version.outputs.tag }}
-          name: ${{ steps.version.outputs.version }}
-          body_path: release_notes.md
-          files: |
-            dist/shinga-${{ steps.version.outputs.artifact_version }}-windows-x64.zip
-            dist/shinga-${{ steps.version.outputs.artifact_version }}-android-arm64-v8a.apk
-            dist/shinga-${{ steps.version.outputs.artifact_version }}-android-armeabi-v7a.apk
-            dist/shinga-${{ steps.version.outputs.artifact_version }}-android-x86_64.apk
+        if: steps.release.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          gh release create "v$env:APP_VERSION" --target $env:TESTED_SHA `
+            --title $env:APP_VERSION --notes-file release_notes.md `
+            dist/app-release.apk "dist/shinga-$env:APP_VERSION-windows-x64.zip"
