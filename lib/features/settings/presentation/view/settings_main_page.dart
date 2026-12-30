@@ -76,9 +76,9 @@ class SettingsCategories extends StatelessWidget {
 
     return SaNavigationScaffold(
       appBar: AppBar(
-        centerTitle: false,
+        centerTitle: true,
         automaticallyImplyLeading: false,
-        title: SaText(settingsT.sectionName, style: AppTextStyle.headlineSmall.emphasized),
+        title: SaText(settingsT.sectionName),
       ),
       body: SingleChildScrollView(
         primary: false,
