@@ -41,52 +41,52 @@ class _SortFilterFieldState extends State<SortFilterField> {
     final definition = widget.definitions.where((sort) => sort.id == _value?.id).firstOrNull;
     final direction = _value?.direction ?? CatalogSortDirection.ascending;
     final ascending = direction == CatalogSortDirection.ascending;
-    return Row(
-      spacing: AppSpacing.s8,
-      children: [
-        Expanded(
-          child: SaDropdown<String>(
-            labelText: t.search.filters.sort,
+    return SaListTile.standalone(
+      title: SaText(t.search.filters.sort),
+      subtitle: definition == null
+          ? null
+          : SaText(
+              '${definition.label.resolveLocale(t)} · ${ascending ? t.search.filters.ascending : t.search.filters.descending}',
+            ),
+      onTap: () async {
+        final labels = {
+          for (final sort in widget.definitions) sort.id: sort.label.resolveLocale(t),
+        };
+        final id = await showDialog<String>(
+          context: context,
+          builder: (_) => SaRadioDialog<String>(
+            title: t.search.filters.sort,
+            items: ['', ...labels.keys],
             value: definition?.id ?? '',
-            items: [
-              SaDropdownItem(value: '', label: SaText(t.search.filters.unset)),
-              for (final sort in widget.definitions)
-                SaDropdownItem(
-                  value: sort.id,
-                  label: SaText(sort.label.resolveLocale(t)),
-                ),
-            ],
-            onChanged: (id) {
-              final sort = widget.definitions.where((sort) => sort.id == id).firstOrNull;
-              _change(
-                sort == null
-                    ? null
-                    : CatalogSortSelection(
-                        sort.id,
-                        sort.directions.contains(direction) ? direction : sort.directions.first,
-                      ),
-              );
-            },
+            label: (id) => labels[id] ?? t.search.filters.unset,
+            cancelLabel: t.common.cancel,
           ),
-        ),
-        SaIconButton.standard(
-          tooltip: ascending ? t.search.filters.ascending : t.search.filters.descending,
-          onPressed: definition == null || definition.directions.length < 2
+        );
+        if (!mounted || id == null) return;
+        final sort = widget.definitions.where((sort) => sort.id == id).firstOrNull;
+        _change(
+          sort == null
               ? null
-              : () {
-                  final index = definition.directions.indexOf(_value!.direction);
-                  _change(
-                    CatalogSortSelection(
-                      definition.id,
-                      definition.directions[(index + 1) % definition.directions.length],
-                    ),
-                  );
-                },
-          icon: ascending
-              ? const SaIconSource.huge(HugeIconsStrokeRounded.chartUp)
-              : const SaIconSource.huge(HugeIconsStrokeRounded.chartDown),
-        ),
-      ],
+              : CatalogSortSelection(
+                  sort.id,
+                  sort.directions.contains(direction) ? direction : sort.directions.first,
+                ),
+        );
+      },
+      trailing: definition == null || definition.directions.length < 2
+          ? const SaIcon(icon: AppIcons.expand)
+          : SaIconButton.standard(
+              tooltip: ascending ? t.search.filters.descending : t.search.filters.ascending,
+              onPressed: () => _change(
+                CatalogSortSelection(
+                  definition.id,
+                  ascending ? CatalogSortDirection.descending : CatalogSortDirection.ascending,
+                ),
+              ),
+              icon: ascending
+                  ? const SaIconSource.huge(HugeIconsStrokeRounded.chartUp)
+                  : const SaIconSource.huge(HugeIconsStrokeRounded.chartDown),
+            ),
     );
   }
 }

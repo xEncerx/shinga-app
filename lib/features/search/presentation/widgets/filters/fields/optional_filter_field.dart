@@ -25,22 +25,21 @@ class OptionalFilterField extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      SaSwitchListTile(
-        title: SaText(label),
-        value: enabled,
-        onChanged: onChanged,
-      ),
-      SaAnimatedClipRect(
-        open: enabled,
-        alignment: Alignment.topCenter,
+  Widget build(BuildContext context) => SaSwitchListTile(
+    title: SaText(label),
+    value: enabled,
+    onChanged: onChanged,
+    subtitle: SaAnimatedClipRect(
+      duration: AppMotion.feedback(context),
+      open: enabled,
+      alignment: Alignment.topCenter,
+      child: ExcludeFocus(
+        excluding: !enabled,
         child: Padding(
           padding: const EdgeInsets.only(top: AppSpacing.s8),
           child: child,
         ),
       ),
-    ],
+    ),
   );
 }

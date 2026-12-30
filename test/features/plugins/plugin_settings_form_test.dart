@@ -9,6 +9,7 @@ import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:shinga/features/plugins/plugins.dart';
 import 'package:shinga/features/plugins/presentation/state/state.dart';
 import 'package:shinga/features/plugins/presentation/widgets/plugin_settings/plugin_settings_form.dart';
+import 'package:shinga/features/plugins/presentation/widgets/plugin_settings/setting_draft.dart';
 import 'package:shinga/i18n/extensions/app_failure_i18n.dart';
 import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
@@ -94,6 +95,42 @@ void main() {
     await directory.delete(recursive: true);
   });
 
+  test('equal overrides remain resettable after reopening, unlike inherited values', () async {
+    final definition = view.definitions.firstWhere((field) => field.id == 'flag');
+    final inherited = SettingDraft(definition, view);
+    addTearDown(inherited.dispose);
+    expect(inherited.canReset, isFalse);
+    inherited
+      ..change(false)
+      ..change(true);
+    final saved = await host.patchSettings(
+      installation,
+      manifest,
+      expectedRevision: view.revision,
+      changes: [inherited.capture()],
+    );
+    final reopened = SettingDraft(definition, await host.readSettings(installation, manifest));
+    addTearDown(reopened.dispose);
+    expect(reopened.value, true);
+    expect(reopened.canReset, isTrue);
+    reopened.reset();
+    expect(reopened.dirty, isTrue);
+    expect(reopened.value, true);
+    reopened.undo();
+    expect(reopened.dirty, isFalse);
+    expect(reopened.canReset, isTrue);
+    reopened.reset();
+    final reset = await host.patchSettings(
+      installation,
+      manifest,
+      expectedRevision: saved.revision,
+      changes: [reopened.capture()],
+    );
+    expect(reset.values['flag'], true);
+    expect(reset.overrideIds, isNot(contains('flag')));
+    expect(reset.secretsPresent, {'token'});
+  });
+
   testWidgets('six setting kinds publish false zero choices and explicit secret replacement', (
     tester,
   ) async {
@@ -108,12 +145,11 @@ void main() {
         child: MaterialApp(
           theme: AppTheme.lightTheme(),
           home: Scaffold(
-            body: SingleChildScrollView(
-              child: PluginSettingsForm(
-                view: view,
-                isLoading: false,
-                onSave: (changes) => captured = changes,
-              ),
+            body: PluginSettingsForm(
+              information: (_) => const SizedBox.shrink(),
+              view: view,
+              isLoading: false,
+              onSave: (changes) => captured = changes,
             ),
           ),
         ),
@@ -122,22 +158,24 @@ void main() {
     final t = LocaleSettings.currentLocale.translations;
     expect(find.text('stored-private-token'), findsNothing);
     expect(find.byType(SaNumericField), findsOneWidget);
-    expect(find.byType(SaDropdown<String>), findsOneWidget);
+    expect(find.text('Choice A'), findsOneWidget);
     await tester.enterText(find.byType(SaFormTextField).first, 'changed');
     await tester.tap(find.byType(SaSwitchListTile));
     await tester.enterText(
       find.descendant(of: find.byType(SaNumericField), matching: find.byType(SaFormTextField)),
       '0',
     );
-    await tester.tap(find.byType(SaDropdown<String>));
+    await tester.tap(find.text('Choice A'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Choice B').last);
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(SaListTile, t.plugins.settings.select));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(SaCheckboxListTile, 'Tag B'));
-    await tester.tap(find.text(t.common.apply));
+    await tester.tap(find.text(t.common.done));
     await tester.pumpAndSettle();
+    await tester.tap(find.text(t.plugins.settings.change));
+    await tester.pump();
     await tester.enterText(
       find.byWidgetPredicate((widget) => widget is SaFormTextField && widget.isPassword),
       'draft-private-token',
@@ -179,12 +217,11 @@ void main() {
         child: MaterialApp(
           theme: AppTheme.darkTheme(),
           home: Scaffold(
-            body: SingleChildScrollView(
-              child: PluginSettingsForm(
-                view: view,
-                isLoading: false,
-                onSave: (value) => changes = value,
-              ),
+            body: PluginSettingsForm(
+              information: (_) => const SizedBox.shrink(),
+              view: view,
+              isLoading: false,
+              onSave: (value) => changes = value,
             ),
           ),
         ),
@@ -195,6 +232,7 @@ void main() {
       find.descendant(of: find.byType(SaNumericField), matching: find.byType(SaFormTextField)),
       '1e-',
     );
+    await tester.pump();
     await tester.tap(find.text(t.common.save));
     await tester.pump();
     expect(changes, isNull);
@@ -202,7 +240,10 @@ void main() {
       find.descendant(of: find.byType(SaNumericField), matching: find.byType(SaFormTextField)),
       '0',
     );
-    await tester.tap(find.widgetWithText(SaButton, t.common.clear));
+    await tester.tap(find.byTooltip('${t.plugins.settings.more}: Token'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(t.common.clear));
+    await tester.pumpAndSettle();
     await tester.tap(find.text(t.common.save));
     await tester.pump();
     expect(changes!.whereType<RemovePluginSetting>().map((c) => c.id), contains('token'));

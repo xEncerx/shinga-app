@@ -38,11 +38,10 @@ class SaOptionalBooleanSelector extends StatelessWidget {
         (false, falseLabel),
         (true, trueLabel),
       ])
-        ChoiceChip(
-          label: SaText(option.$2, style: AppTextStyle.bodyMedium),
+        SaChip(
+          label: option.$2,
           selected: value == option.$1,
-          materialTapTargetSize: MaterialTapTargetSize.padded,
-          onSelected: onChanged == null ? null : (_) => onChanged!(option.$1),
+          onTap: onChanged == null ? null : () => onChanged!(option.$1),
         ),
     ],
   );

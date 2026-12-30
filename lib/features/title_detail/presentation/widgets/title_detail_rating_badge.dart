@@ -14,7 +14,6 @@ class TitleDetailRatingBadge extends StatelessWidget {
     return SaChip(
       label: rating.toStringAsFixed(2),
       leadingIcon: const SaIconSource.huge(HugeIconsStrokeRounded.star),
-      color: context.appColors.ratingColor,
     );
   }
 }

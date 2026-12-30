@@ -14,7 +14,6 @@ class TitleDetailScoredByBadge extends StatelessWidget {
     return SaChip(
       label: numberFormatter.format(scoredBy),
       leadingIcon: const SaIconSource.huge(HugeIconsStrokeRounded.userGroup),
-      color: context.colors.onSurfaceVariant,
     );
   }
 }

@@ -1,4 +1,3 @@
-import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
@@ -14,7 +13,7 @@ final class PluginSettingDescriptionDialog extends StatelessWidget {
   /// Resolved raw Markdown help.
   final String description;
 
-  void _close(BuildContext context) => context.router.pop();
+  void _close(BuildContext context) => Navigator.of(context).pop();
 
   @override
   Widget build(BuildContext context) => SaAppDialog(

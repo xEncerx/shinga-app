@@ -1,6 +1,6 @@
-import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
+import 'package:shinga/features/plugins/presentation/widgets/plugin_identity.dart';
 import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -21,23 +21,10 @@ final class PluginPermissionsDialog extends StatelessWidget {
       constraints: const BoxConstraints(maxWidth: 560),
       content: SizedBox(
         width: 480,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: AppSpacing.s8,
-          children: [
-            SaText(
-              hosts.isEmpty
-                  ? t.plugins.settings.permissions.empty
-                  : t.plugins.settings.permissions.description,
-              style: AppTextStyle.bodyMedium,
-            ),
-            for (final host in hosts)
-              SelectionArea(child: SaText('- $host', style: AppTextStyle.bodyMedium)),
-          ],
-        ),
+        child: PluginNetworkAccess(hosts: hosts),
       ),
       actions: [
-        SaButton.text(onPressed: () => context.router.pop(), label: SaText(t.common.close)),
+        SaButton.text(onPressed: () => Navigator.of(context).pop(), label: SaText(t.common.close)),
       ],
     );
   }

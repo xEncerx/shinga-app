@@ -13,16 +13,12 @@ enum SaSelectionIntent {
   exclude,
 }
 
-/// A checkbox tile mapping neutral, excluded and included filter intents.
-///
-/// False is neutral, null is excluded, and true is included. Without an
-/// exclusion label the underlying checkbox remains two-state.
+/// Direct include/exclude toggles, or a checkbox when exclusion is unavailable.
 class SaIntentSwitchListTile extends StatelessWidget {
   /// Creates a controlled intent tile with caller-provided state labels.
   const SaIntentSwitchListTile({
     required this.value,
     required this.title,
-    required this.neutralLabel,
     required this.includeLabel,
     required this.onChanged,
     this.excludeLabel,
@@ -38,9 +34,6 @@ class SaIntentSwitchListTile extends StatelessWidget {
   /// Accessible item name displayed beside the switch.
   final String title;
 
-  /// Label for the unconstrained state.
-  final String neutralLabel;
-
   /// Label for the included state.
   final String includeLabel;
 
@@ -52,27 +45,61 @@ class SaIntentSwitchListTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = switch (value) {
-      SaSelectionIntent.neutral => neutralLabel,
-      SaSelectionIntent.exclude => excludeLabel!,
-      SaSelectionIntent.include => includeLabel,
-    };
-    return SaCheckboxListTile(
-      value: switch (value) {
-        SaSelectionIntent.neutral => false,
-        SaSelectionIntent.exclude => null,
-        SaSelectionIntent.include => true,
-      },
-      tristate: excludeLabel != null,
-      title: SaText(title),
-      subtitle: SaText(label),
-      onChanged: onChanged == null
-          ? null
-          : (checked) => onChanged!(switch (checked) {
-              false => SaSelectionIntent.neutral,
-              null => SaSelectionIntent.exclude,
-              true => SaSelectionIntent.include,
-            }),
+    final change = onChanged;
+    final exclude = excludeLabel;
+    final included = value == SaSelectionIntent.include;
+    if (exclude == null) {
+      return SaCheckboxListTile(
+        title: SaText(title),
+        value: included,
+        enabled: change != null,
+        onChanged: change == null
+            ? null
+            : (checked) =>
+                  change(checked == true ? SaSelectionIntent.include : SaSelectionIntent.neutral),
+      );
+    }
+    VoidCallback? toggle(SaSelectionIntent intent) =>
+        change == null ? null : () => change(intent == value ? SaSelectionIntent.neutral : intent);
+    final excluded = value == SaSelectionIntent.exclude;
+    final includeButton = included ? SaIconButton.filled : SaIconButton.outlined;
+    final excludeButton = excluded ? SaIconButton.filled : SaIconButton.outlined;
+    return Row(
+      children: [
+        Expanded(
+          child: InkWell(
+            onTap: toggle(SaSelectionIntent.include),
+            excludeFromSemantics: true,
+            canRequestFocus: false,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                vertical: AppSpacing.s16,
+                horizontal: AppSpacing.s8,
+              ),
+              child: SaText(title, style: AppTextStyle.bodyLarge),
+            ),
+          ),
+        ),
+        SaButtonGroup.connected(
+          children: [
+            includeButton(
+              icon: AppIcons.add,
+              size: SaButtonSize.medium,
+              isSelected: included,
+              tooltip: '$includeLabel: $title',
+              onPressed: toggle(SaSelectionIntent.include),
+            ),
+            excludeButton(
+              icon: const SaIconSource.huge(HugeIconsStrokeRounded.minusSign),
+              size: SaButtonSize.medium,
+              isSelected: excluded,
+              tooltip: '$exclude: $title',
+              tone: excluded ? SaButtonTone.destructive : SaButtonTone.normal,
+              onPressed: toggle(SaSelectionIntent.exclude),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

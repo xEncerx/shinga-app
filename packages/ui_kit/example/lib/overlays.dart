@@ -20,6 +20,7 @@ class _DialogsState extends State<_Dialogs> {
   static const _original = 'Field notes';
   String _name = _original;
   List<String> _topicsSelected = const [];
+  String _topic = sampleTopics.first;
   Map<Object, SaSelectionIntent> _filters = const {};
   _Options _options = const (compact: false, images: true);
 
@@ -31,9 +32,12 @@ class _DialogsState extends State<_Dialogs> {
         itemIdBuilder: (item) => item,
         itemLabelBuilder: (item) => item,
         initialSelectedItems: _topicsSelected,
+        selectedLabel: 'Selected',
         title: 'Topics',
         searchHint: 'Search topics',
-        applyText: 'Apply',
+        allLabel: 'All',
+        emptyLabel: 'No matching options',
+        applyText: 'Done',
         resetText: 'Reset',
         closeLabel: 'Close',
       ),
@@ -53,10 +57,13 @@ class _DialogsState extends State<_Dialogs> {
         initialSelection: _filters,
         title: 'Filters',
         searchHint: 'Search topics',
-        applyText: 'Apply',
+        allLabel: 'All',
+        emptyLabel: 'No matching options',
+        applyText: 'Done',
         resetText: 'Reset',
         closeLabel: 'Close',
-        neutralLabel: 'Any',
+        includedLabel: 'Included',
+        excludedLabel: 'Excluded',
         includeLabel: 'Include',
         excludeLabel: 'Exclude',
       ),
@@ -127,9 +134,27 @@ class _DialogsState extends State<_Dialogs> {
       ], gap: AppSpacing.s12),
     ),
     SaSection(
-      title: const SaText('Searchable choices'),
+      title: const SaText('Choices'),
       child: SaListGroup(
         children: [
+          SaListTile(
+            title: const SaText('Primary topic'),
+            subtitle: SaText(_topic),
+            trailing: const SaIcon(icon: AppIcons.forward),
+            onTap: () async {
+              final result = await showDialog<String>(
+                context: context,
+                builder: (_) => SaRadioDialog<String>(
+                  title: 'Primary topic',
+                  items: sampleTopics,
+                  label: (topic) => topic,
+                  value: _topic,
+                  cancelLabel: 'Cancel',
+                ),
+              );
+              if (mounted && result != null) setState(() => _topic = result);
+            },
+          ),
           SaListTile(
             title: const SaText('Topics'),
             subtitle: SaText(_topicsSelected.isEmpty ? 'None' : _topicsSelected.join(', ')),

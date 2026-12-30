@@ -32,22 +32,43 @@ class _SingleChoiceFilterFieldState extends State<SingleChoiceFilterField> {
   late String? _selected = widget.initialValue?.optionId;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    spacing: AppSpacing.s8,
-    children: [
-      SaText(
-        widget.field.label.resolveLocale(Translations.of(context)),
-        style: AppTextStyle.bodyMedium.emphasized,
-      ),
-      ChoiceFilterChips(
-        options: widget.field.options,
-        selected: {?_selected},
-        onSelected: (id) {
-          setState(() => _selected = _selected == id ? null : id);
-          widget.onChanged(_selected == null ? null : CatalogSingleChoiceValue(_selected!));
-        },
-      ),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final t = Translations.of(context);
+    final options = widget.field.options;
+    final label = widget.field.label.resolveLocale(t);
+    if (options.length <= 8) {
+      return SaListTile(
+        title: SaText(label),
+        subtitle: ChoiceFilterChips(
+          options: options,
+          selected: {?_selected},
+          onSelected: (id) => _change(_selected == id ? null : id),
+        ),
+      );
+    }
+    final labels = {for (final option in options) option.id: option.label.resolveLocale(t)};
+    return SaListTile(
+      title: SaText(label),
+      subtitle: labels[_selected] == null ? null : SaText(labels[_selected]!),
+      trailing: const SaIcon(icon: AppIcons.forward),
+      onTap: () async {
+        final result = await showDialog<String>(
+          context: context,
+          builder: (_) => SaRadioDialog<String>(
+            title: label,
+            items: ['', ...labels.keys],
+            value: _selected ?? '',
+            label: (id) => labels[id] ?? t.search.filters.unset,
+            cancelLabel: t.common.cancel,
+          ),
+        );
+        if (mounted && result != null) _change(result.isEmpty ? null : result);
+      },
+    );
+  }
+
+  void _change(String? id) {
+    setState(() => _selected = id);
+    widget.onChanged(id == null ? null : CatalogSingleChoiceValue(id));
+  }
 }

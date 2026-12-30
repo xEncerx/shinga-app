@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:ui_kit/src/widgets/dialog/searchable_selection.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// A copied selection keyed by caller-supplied stable identities.
@@ -19,9 +20,12 @@ class SaSearchableIntentDialog<T> extends StatefulWidget {
     required this.applyText,
     required this.resetText,
     required this.closeLabel,
-    required this.neutralLabel,
+    required this.allLabel,
+    required this.emptyLabel,
+    required this.includedLabel,
+    required this.excludedLabel,
     required this.includeLabel,
-    this.excludeLabel,
+    required this.excludeLabel,
     this.header,
     super.key,
   });
@@ -53,16 +57,23 @@ class SaSearchableIntentDialog<T> extends StatefulWidget {
   /// Dismissal action text.
   final String closeLabel;
 
-  /// Neutral action for each item.
-  final String neutralLabel;
+  /// Search and selection filter captions.
+  final String allLabel;
+
+  /// Empty results message.
+  final String emptyLabel;
+
+  /// Positive filter caption.
+  final String includedLabel;
+
+  /// Negative filter caption.
+  final String excludedLabel;
 
   /// Inclusion action for each item.
   final String includeLabel;
 
-  /// Exclusion action; null disallows exclusion.
-  ///
-  /// Initial excluded entries are rejected when exclusion is unavailable.
-  final String? excludeLabel;
+  /// Exclusion action for each item.
+  final String excludeLabel;
 
   /// Optional controls shared by the selection, independent of item filtering.
   final Widget? header;
@@ -72,98 +83,53 @@ class SaSearchableIntentDialog<T> extends StatefulWidget {
 }
 
 class _SaSearchableIntentDialogState<T> extends State<SaSearchableIntentDialog<T>> {
-  final _search = TextEditingController();
   late final Map<Object, SaSelectionIntent> _draft;
 
   @override
   void initState() {
     super.initState();
-    if (widget.excludeLabel == null &&
-        widget.initialSelection.containsValue(SaSelectionIntent.exclude)) {
-      throw ArgumentError('Excluded entries require an exclusion label.');
-    }
     _draft = Map.of(widget.initialSelection)
       ..removeWhere((_, intent) => intent == SaSelectionIntent.neutral);
   }
 
   @override
-  void dispose() {
-    _search.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final items = widget.items
-        .where(
-          (item) =>
-              widget.itemLabelBuilder(item).toLowerCase().contains(_search.text.toLowerCase()),
-        )
-        .toList();
-    return SaAppDialog(
-      title: Row(
-        children: [
-          Expanded(child: SaText(widget.title, style: AppTextStyle.titleMedium)),
-          SaIconButton.standard(
-            tooltip: widget.closeLabel,
-            icon: AppIcons.close,
-            onPressed: () => Navigator.of(context).pop(),
-          ),
-        ],
-      ),
-      content: SizedBox(
-        width: double.maxFinite,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          spacing: AppSpacing.s8,
-          children: [
-            ?widget.header,
-            SaTextField(
-              controller: _search,
-              hintText: widget.searchHint,
-              onChanged: (_) => setState(() {}),
-            ),
-            Flexible(
-              child: ListView.builder(
-                shrinkWrap: true,
-                itemCount: items.length,
-                itemBuilder: (context, index) {
-                  final item = items[index];
-                  final id = widget.itemIdBuilder(item);
-                  return SaIntentSwitchListTile(
-                    key: ValueKey(id),
-                    title: widget.itemLabelBuilder(item),
-                    value: _draft[id] ?? SaSelectionIntent.neutral,
-                    neutralLabel: widget.neutralLabel,
-                    includeLabel: widget.includeLabel,
-                    excludeLabel: widget.excludeLabel,
-                    onChanged: (intent) => setState(() {
-                      if (intent == SaSelectionIntent.neutral) {
-                        _draft.remove(id);
-                      } else {
-                        _draft[id] = intent;
-                      }
-                    }),
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        SaButton.text(
-          onPressed: () => setState(() {
-            _draft.clear();
-            _search.clear();
+    final included = _draft.values.where((value) => value == SaSelectionIntent.include).length;
+    return $SearchableSelection<T>(
+      items: widget.items,
+      label: widget.itemLabelBuilder,
+      title: widget.title,
+      searchHint: widget.searchHint,
+      header: widget.header,
+      allLabel: widget.allLabel,
+      emptyLabel: widget.emptyLabel,
+      includedLabel: widget.includedLabel,
+      excludedLabel: widget.excludedLabel,
+      included: included,
+      excluded: _draft.length - included,
+      closeLabel: widget.closeLabel,
+      applyText: widget.applyText,
+      resetText: widget.resetText,
+      onReset: () => setState(_draft.clear),
+      onApply: () => Navigator.of(context).pop(Map<Object, SaSelectionIntent>.of(_draft)),
+      intent: (item) => _draft[widget.itemIdBuilder(item)] ?? SaSelectionIntent.neutral,
+      row: (item) {
+        final id = widget.itemIdBuilder(item);
+        return SaIntentSwitchListTile(
+          key: ValueKey(id),
+          title: widget.itemLabelBuilder(item),
+          value: _draft[id] ?? SaSelectionIntent.neutral,
+          includeLabel: widget.includeLabel,
+          excludeLabel: widget.excludeLabel,
+          onChanged: (intent) => setState(() {
+            if (intent == SaSelectionIntent.neutral) {
+              _draft.remove(id);
+            } else {
+              _draft[id] = intent;
+            }
           }),
-          label: SaText(widget.resetText),
-        ),
-        SaButton.filled(
-          onPressed: () => Navigator.of(context).pop(Map<Object, SaSelectionIntent>.of(_draft)),
-          label: SaText(widget.applyText),
-        ),
-      ],
+        );
+      },
     );
   }
 }

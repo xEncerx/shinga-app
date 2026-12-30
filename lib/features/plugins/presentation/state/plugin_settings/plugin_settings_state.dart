@@ -44,7 +44,13 @@ final class PluginSettings$Idle extends PluginSettingsOperation {
 /// An action is in flight.
 final class PluginSettings$Pending extends PluginSettingsOperation {
   /// Creates a pending phase.
-  const PluginSettings$Pending();
+  const PluginSettings$Pending({this.saving = false});
+
+  /// Only a patch owns the save button's progress indicator.
+  final bool saving;
+
+  @override
+  List<Object?> get props => [saving];
 }
 
 /// Settings were saved.

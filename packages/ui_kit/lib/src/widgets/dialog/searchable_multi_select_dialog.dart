@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:ui_kit/src/widgets/dialog/searchable_selection.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// A multi-select dialog with search functionality.
@@ -16,6 +17,9 @@ class SaSearchableMultiSelectDialog<T> extends StatefulWidget {
     required this.applyText,
     required this.resetText,
     required this.closeLabel,
+    required this.allLabel,
+    required this.selectedLabel,
+    required this.emptyLabel,
     this.searchFunction,
     this.header,
     this.initialSelectedItems = const [],
@@ -36,6 +40,15 @@ class SaSearchableMultiSelectDialog<T> extends StatefulWidget {
 
   /// Close action label.
   final String closeLabel;
+
+  /// Search and selection filter captions.
+  final String allLabel;
+
+  /// Selection filter caption.
+  final String selectedLabel;
+
+  /// Empty results message.
+  final String emptyLabel;
 
   /// An optional function that performs search on the items.
   ///
@@ -62,12 +75,11 @@ class SaSearchableMultiSelectDialog<T> extends StatefulWidget {
 }
 
 class _SaSearchableMultiSelectDialogState<T> extends State<SaSearchableMultiSelectDialog<T>> {
-  final TextEditingController _searchController = TextEditingController();
-  late List<T> _filteredItems;
   late final Map<Object, T> _selectedItems;
 
   @override
   void initState() {
+    super.initState();
     _selectedItems = {
       for (final item in widget.initialSelectedItems) widget.itemIdBuilder(item): item,
     };
@@ -75,8 +87,6 @@ class _SaSearchableMultiSelectDialogState<T> extends State<SaSearchableMultiSele
       final id = widget.itemIdBuilder(item);
       if (_selectedItems.containsKey(id)) _selectedItems[id] = item;
     }
-    _filteredItems = List.of(widget.items);
-    super.initState();
   }
 
   @override
@@ -86,111 +96,42 @@ class _SaSearchableMultiSelectDialogState<T> extends State<SaSearchableMultiSele
       final id = widget.itemIdBuilder(item);
       if (_selectedItems.containsKey(id)) _selectedItems[id] = item;
     }
-    _filter(_searchController.text);
-  }
-
-  void _onSearch(String query) {
-    setState(() {
-      _filter(query);
-    });
-  }
-
-  void _filter(String query) {
-    _filteredItems =
-        widget.searchFunction?.call(query).toList() ??
-        widget.items
-            .where(
-              (item) => widget.itemLabelBuilder(item).toLowerCase().contains(query.toLowerCase()),
-            )
-            .toList();
-  }
-
-  void _onReset() {
-    setState(() {
-      _searchController.clear();
-      _selectedItems.clear();
-      _filteredItems = List.of(widget.items);
-    });
-  }
-
-  void _onApply() => Navigator.of(context).pop(List<T>.of(_selectedItems.values));
-
-  @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    return SaAppDialog(
-      title: Row(
-        spacing: AppSpacing.s8,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Flexible(child: SaText(widget.title, style: AppTextStyle.titleMedium)),
-          SaIconButton.standard(
-            tooltip: widget.closeLabel,
-            icon: AppIcons.close,
-            onPressed: () => Navigator.of(context).pop(),
-          ),
-        ],
-      ),
-      content: SizedBox(
-        width: double.maxFinite,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          spacing: AppSpacing.s12,
-          children: [
-            ?widget.header,
-            SaTextField(
-              controller: _searchController,
-              hintText: widget.searchHint,
-              prefixIcon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.search01)),
-              onChanged: _onSearch,
-            ),
-            Flexible(
-              child: ListView.separated(
-                shrinkWrap: true,
-                itemCount: _filteredItems.length,
-                separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.s4),
-                itemBuilder: (context, index) {
-                  final item = _filteredItems[index];
-                  final id = widget.itemIdBuilder(item);
-                  final isSelected = _selectedItems.containsKey(id);
-                  return SaCheckboxListTile(
-                    key: ValueKey(id),
-                    value: isSelected,
-                    title: SaText(
-                      widget.itemLabelBuilder(item),
-                      style: AppTextStyle.bodyMedium,
-                    ),
-                    onChanged: (selected) {
-                      setState(() {
-                        if (selected == true) {
-                          _selectedItems[id] = item;
-                        } else {
-                          _selectedItems.remove(id);
-                        }
-                      });
-                    },
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        SaButton.text(
-          onPressed: _onReset,
-          label: SaText(widget.resetText),
-        ),
-        SaButton.filled(
-          onPressed: _onApply,
-          label: SaText(widget.applyText),
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => $SearchableSelection<T>(
+    items: widget.items,
+    label: widget.itemLabelBuilder,
+    searchFunction: widget.searchFunction,
+    title: widget.title,
+    searchHint: widget.searchHint,
+    header: widget.header,
+    allLabel: widget.allLabel,
+    emptyLabel: widget.emptyLabel,
+    includedLabel: widget.selectedLabel,
+    included: _selectedItems.length,
+    closeLabel: widget.closeLabel,
+    applyText: widget.applyText,
+    resetText: widget.resetText,
+    onReset: () => setState(_selectedItems.clear),
+    onApply: () => Navigator.of(context).pop(List<T>.of(_selectedItems.values)),
+    intent: (item) => _selectedItems.containsKey(widget.itemIdBuilder(item))
+        ? SaSelectionIntent.include
+        : SaSelectionIntent.neutral,
+    row: (item) {
+      final id = widget.itemIdBuilder(item);
+      return SaCheckboxListTile(
+        key: ValueKey(id),
+        value: _selectedItems.containsKey(id),
+        title: SaText(widget.itemLabelBuilder(item)),
+        onChanged: (selected) => setState(() {
+          if (selected == true) {
+            _selectedItems[id] = item;
+          } else {
+            _selectedItems.remove(id);
+          }
+        }),
+      );
+    },
+  );
 }

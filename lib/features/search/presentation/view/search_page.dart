@@ -187,6 +187,10 @@ class _SearchBodyState extends State<_SearchBody> {
     child: ScaffoldMessenger(
       child: Scaffold(
         appBar: SearchAppBar(
+          height: 48 + MediaQuery.textScalerOf(context).scale(24),
+          activeCount: context.select<SearchCubit, int>(
+            (owner) => owner.state.appliedValues.length,
+          ),
           controller: _query,
           onChanged: _owner.edit,
           onSubmit: () => _owner.observe(_owner.submit(_query.text)),

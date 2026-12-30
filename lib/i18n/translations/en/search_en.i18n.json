@@ -20,19 +20,17 @@
         "descending": "Descending",
         "unset": "Not set",
         "selection": {
-            "neutral": "Not selected",
-            "exclude": "Excluded",
-            "include": "Selected"
+            "include": "Include",
+            "exclude": "Exclude",
+            "included": "Included",
+            "excluded": "Excluded"
         },
-        "looseSearch": "Loose matching",
+        "active": "Active filters: $count",
         "matchModes": {
-            "title": "Matching modes",
-            "loose": "Loose — a title must match at least one of the selected values.",
-            "strict": "Strict — a title must match all selected values at the same time."
+            "any": "Any selected",
+            "all": "All selected"
         },
         "searchOptions": "Search options",
-        "selected": "Selected: $count",
-        "selectionSummary": "Included: $included · excluded: $excluded",
         "min": "From",
         "max": "To",
         "invalidNumber": "Enter a valid number.",

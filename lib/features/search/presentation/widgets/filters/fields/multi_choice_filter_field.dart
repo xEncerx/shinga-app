@@ -52,7 +52,7 @@ class _MultiChoiceFilterFieldState extends State<MultiChoiceFilterField> {
     final t = Translations.of(context);
     final field = widget.field;
     var mode = _mode;
-    Widget? header() => field.positiveModes.length > 1
+    final header = field.positiveModes.length > 1
         ? StatefulBuilder(
             builder: (_, setDialogState) => SearchMatchModeField(
               value: mode,
@@ -73,13 +73,16 @@ class _MultiChoiceFilterFieldState extends State<MultiChoiceFilterField> {
           },
           title: field.label.resolveLocale(t),
           searchHint: t.search.filters.searchOptions,
-          applyText: t.common.apply,
+          applyText: t.common.done,
+          allLabel: t.common.all,
+          emptyLabel: t.common.noOptions,
           resetText: t.common.reset,
           closeLabel: t.common.close,
-          neutralLabel: t.search.filters.selection.neutral,
+          includedLabel: t.search.filters.selection.included,
+          excludedLabel: t.search.filters.selection.excluded,
           includeLabel: t.search.filters.selection.include,
           excludeLabel: t.search.filters.selection.exclude,
-          header: header(),
+          header: header,
         ),
       );
       if (selected == null || !mounted) return;
@@ -101,16 +104,19 @@ class _MultiChoiceFilterFieldState extends State<MultiChoiceFilterField> {
           items: field.options,
           itemIdBuilder: (option) => option.id,
           itemLabelBuilder: (option) => option.label.resolveLocale(t),
+          selectedLabel: t.common.selected,
           initialSelectedItems: [
             for (final option in field.options)
               if (_value?.included.contains(option.id) ?? false) option,
           ],
           title: field.label.resolveLocale(t),
           searchHint: t.search.filters.searchOptions,
-          applyText: t.common.apply,
+          applyText: t.common.done,
+          allLabel: t.common.all,
+          emptyLabel: t.common.noOptions,
           resetText: t.common.reset,
           closeLabel: t.common.close,
-          header: header(),
+          header: header,
         ),
       );
       if (selected == null || !mounted) return;
@@ -124,38 +130,47 @@ class _MultiChoiceFilterFieldState extends State<MultiChoiceFilterField> {
     final t = Translations.of(context);
     final label = field.label.resolveLocale(t);
     if (!field.allowExclusion && field.options.length <= _inlineOptionLimit) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: AppSpacing.s8,
-        children: [
-          SaText(label, style: AppTextStyle.bodyMedium.emphasized),
-          if (field.positiveModes.length > 1)
-            SearchMatchModeField(
-              value: _mode,
-              onChanged: (mode) => _change(_value?.included ?? const [], const [], mode),
+      return SaListTile(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: AppSpacing.s8,
+          children: [
+            SaText(label, style: AppTextStyle.bodyMedium.emphasized),
+            if (field.positiveModes.length > 1)
+              SearchMatchModeField(
+                value: _mode,
+                onChanged: (mode) => _change(_value?.included ?? const [], const [], mode),
+              ),
+            ChoiceFilterChips(
+              options: field.options,
+              selected: {...?_value?.included},
+              onSelected: (id) {
+                final included = {...?_value?.included};
+                if (!included.remove(id)) included.add(id);
+                _change(included.toList(), const [], _mode);
+              },
             ),
-          ChoiceFilterChips(
-            options: field.options,
-            selected: {...?_value?.included},
-            onSelected: (id) {
-              final included = {...?_value?.included};
-              if (!included.remove(id)) included.add(id);
-              _change(included.toList(), const [], _mode);
-            },
-          ),
-        ],
+          ],
+        ),
       );
     }
-    final included = _value?.included.length ?? 0;
-    final excluded = _value?.excluded.length ?? 0;
+    String summary(List<String> ids) {
+      final names = ids
+          .take(2)
+          .map((id) => field.options.firstWhere((option) => option.id == id).label.resolveLocale(t))
+          .join(', ');
+      return ids.length <= 2 ? names : '$names +${ids.length - 2}';
+    }
+
+    final included = _value?.included ?? const <String>[];
+    final excluded = _value?.excluded ?? const <String>[];
+    final lines = [
+      if (included.isNotEmpty) summary(included),
+      if (excluded.isNotEmpty) '${t.search.filters.selection.excluded}: ${summary(excluded)}',
+    ];
     return SaListTile(
       title: SaText(label),
-      subtitle: SaText(
-        excluded == 0
-            ? t.search.filters.selected(count: included)
-            : t.search.filters.selectionSummary(included: included, excluded: excluded),
-        style: AppTextStyle.bodyMedium,
-      ),
+      subtitle: lines.isEmpty ? null : SaText(lines.join('\n')),
       trailing: const SaIcon(icon: AppIcons.forward),
       onTap: _choose,
     );

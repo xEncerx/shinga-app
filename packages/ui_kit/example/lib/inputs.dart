@@ -238,7 +238,9 @@ class _SelectionState extends State<_Selection> {
             for (final topic in sampleTopics)
               SaChip(
                 label: topic,
-                leadingIcon: _tags.contains(topic) ? AppIcons.check : AppIcons.add,
+                selected: _tags.contains(topic),
+                leadingIcon: topic == sampleTopics.first ? AppIcons.book : null,
+                negative: topic == sampleTopics.last,
                 onTap: () => setState(() {
                   if (!_tags.add(topic)) {
                     _tags.remove(topic);
@@ -247,7 +249,21 @@ class _SelectionState extends State<_Selection> {
               ),
           ],
         ),
-        SaText(_tags.isEmpty ? 'No tags' : _tags.join(' · ')),
+        Wrap(
+          spacing: AppSpacing.s8,
+          runSpacing: AppSpacing.s8,
+          children: [
+            const SaChip(label: 'Indexing', leadingIcon: AppIcons.info),
+            const SaChip(label: 'Unavailable', selected: false),
+            const SaChip(label: 'Disabled', selected: true),
+            for (final tag in _tags)
+              SaChip(
+                label: tag,
+                onRemove: () => setState(() => _tags.remove(tag)),
+                removeLabel: 'Remove $tag',
+              ),
+          ],
+        ),
       ], gap: AppSpacing.s12),
     ),
     Sample(
@@ -255,7 +271,6 @@ class _SelectionState extends State<_Selection> {
       SampleStack([
         SaIntentSwitchListTile(
           title: 'Favorites',
-          neutralLabel: 'Any',
           includeLabel: 'Required',
           value: _include,
           onChanged: (value) => setState(() => _include = value),
@@ -263,7 +278,6 @@ class _SelectionState extends State<_Selection> {
         const SaDivider(),
         SaIntentSwitchListTile(
           title: 'Archived',
-          neutralLabel: 'Any',
           includeLabel: 'Required',
           excludeLabel: 'Excluded',
           value: _filter,

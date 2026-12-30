@@ -32,7 +32,7 @@ class ChoiceFilterChips extends StatelessWidget {
         for (final option in options)
           SaChip(
             label: option.label.resolveLocale(Translations.of(context)),
-            leadingIcon: selected.contains(option.id) ? AppIcons.check : null,
+            selected: selected.contains(option.id),
             onTap: () => onSelected(option.id),
           ),
       ],

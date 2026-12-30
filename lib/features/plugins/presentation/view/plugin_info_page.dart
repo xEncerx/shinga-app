@@ -42,7 +42,6 @@ final class _PluginInfoBodyState extends State<_PluginInfoBody> {
   late Stream<List<InstalledPlugin>> _installed;
   bool _noticeShowing = false;
   final Set<int> _acknowledgedRevisions = {};
-  int _formEpoch = 0;
 
   @override
   void didChangeDependencies() {
@@ -64,7 +63,12 @@ final class _PluginInfoBodyState extends State<_PluginInfoBody> {
       listenWhen: (previous, current) => previous.operation != current.operation,
       listener: (context, state) {
         if (state.operation case PluginSettings$LifecycleFailure(:final failure)) {
-          unawaited(_showFailure(failure));
+          final message = failure.toMessage(t);
+          ScaffoldMessengerHelper.showError(
+            context: context,
+            title: message.title,
+            subtitle: message.description,
+          );
         } else if (state.operation is PluginSettings$Uninstalled) {
           final route = ModalRoute.of(context);
           if (route != null && route.isActive) Navigator.of(context).removeRoute(route);
@@ -89,27 +93,30 @@ final class _PluginInfoBodyState extends State<_PluginInfoBody> {
               if (state.operation is PluginSettings$Idle && state.view != null) {
                 unawaited(_notice(state.view!));
               }
-              if (state.saved) setState(() => _formEpoch++);
             },
             builder: (context, state) {
               final busy = state.isLoading;
               final switchEnable =
                   !busy && (plugin.enabled || plugin.readiness != PluginReadiness.incompatible);
 
+              final view = state.view;
+              final failure = state.failure?.toMessage(t).description;
+              final owner = context.read<PluginSettingsCubit>();
+              Widget information(bool wide) => PluginInformation(
+                plugin: plugin,
+                wide: wide,
+                onEnabled: switchEnable
+                    ? (value) => unawaited(owner.setEnabled(enabled: value))
+                    : null,
+              );
               return Scaffold(
                 appBar: AppBar(
                   automaticallyImplyLeading: false,
-                  leading: const SaBackButton(),
-                  title: SaText(s.title),
+                  centerTitle: false,
+                  titleSpacing: AppSpacing.s4,
+                  leading: SaBackButton(onPressed: () => Navigator.of(context).maybePop()),
+                  title: SaText(s.title, style: AppTextStyle.titleMedium.emphasized),
                   actions: [
-                    Switch(
-                      value: plugin.enabled,
-                      onChanged: switchEnable
-                          ? (value) => unawaited(
-                              context.read<PluginSettingsCubit>().setEnabled(enabled: value),
-                            )
-                          : null,
-                    ),
                     SaIconButton.standard(
                       tooltip: t.plugins.logs.title,
                       icon: const SaIconSource.huge(HugeIconsStrokeRounded.fileView),
@@ -134,51 +141,31 @@ final class _PluginInfoBodyState extends State<_PluginInfoBody> {
                     ),
                   ],
                 ),
-                body: PluginSettingsLayout(
-                  information: PluginInformation(plugin: plugin),
-                  settings: SaCard(
-                    child: SaSection(
-                      title: SaText(s.parameters),
-                      icon: const SaIcon(
-                        icon: AppIcons.settings,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (state.failure case final failure?) ...[
-                            SaText(
-                              failure.toMessage(t).description,
-                              style: AppTextStyle.bodyMedium.copyWith(color: context.colors.error),
-                            ),
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              child: SaButton.text(
-                                onPressed: busy
-                                    ? null
-                                    : () {
-                                        setState(() => _formEpoch++);
-                                        unawaited(context.read<PluginSettingsCubit>().reload());
-                                      },
-                                label: SaText(t.common.reload),
+                body: view == null
+                    ? PluginSettingsLayout(
+                        information: information,
+                        settings: failure == null
+                            ? const Center(child: SaLoadingIndicator())
+                            : SaStateMessage.error(
+                                title: failure,
+                                buttonText: t.common.reload,
+                                onPressed: owner.reload,
                               ),
-                            ),
-                          ],
-                          if (state.view case final view?)
-                            PluginSettingsForm(
-                              key: ValueKey((_formEpoch, view.revision)),
-                              view: view,
-                              isLoading: busy,
-                              saved: state.saved,
-                              onSave: (changes) =>
-                                  unawaited(context.read<PluginSettingsCubit>().save(changes)),
-                            ),
-                          if (state.isLoading && state.view == null)
-                            const Center(child: SaLoadingIndicator()),
-                        ],
+                      )
+                    : PluginSettingsForm(
+                        key: ObjectKey(view),
+                        view: view,
+                        information: information,
+                        isLoading: busy,
+                        saving: switch (state.operation) {
+                          PluginSettings$Pending(:final saving) => saving,
+                          _ => false,
+                        },
+                        saved: state.saved,
+                        failure: failure,
+                        onReload: owner.reload,
+                        onSave: state.failure is PluginSettingsRevisionConflict ? null : owner.save,
                       ),
-                    ),
-                  ),
-                ),
               );
             },
           );
@@ -221,12 +208,6 @@ final class _PluginInfoBodyState extends State<_PluginInfoBody> {
         }
       }
     }
-  }
-
-  Future<void> _showFailure(Object error) async {
-    final failure = error is AppFailure ? error : const PluginOperationFailed();
-    final message = failure.toMessage(Translations.of(context));
-    await showInfoDialog(context, message.title, message.description);
   }
 
   Future<void> _confirmUninstall() async {

@@ -266,6 +266,7 @@ void main() {
         ]);
         final id = host.newInstallationId();
         final initial = await host.readSettings(id, manifest);
+        expect(initial.overrideIds, isEmpty);
         expect(initial.values, {
           'name': 'fallback',
           'flag': false,
@@ -284,10 +285,14 @@ void main() {
             ReplacePluginSecret('token', ''),
             SetPluginSetting('name', ''),
             SetPluginSetting('count', 1.5),
+            SetPluginSetting('flag', false),
             SetPluginSetting('mode', 'blue'),
             SetPluginSetting('tags', ['blue', 'red']),
           ],
         );
+        expect(saved.overrideIds, {'name', 'flag', 'count', 'mode', 'tags'});
+        expect(saved.overrideIds.clear, throwsUnsupportedError);
+        expect((await host.readSettings(id, manifest)).overrideIds, saved.overrideIds);
         // Empty text/secret are present, not absent; finite fractional numbers
         // and ordered distinct selections are legal settings values.
         expect((await host.prepare(artifact, null))!.snapshot.settings['token']!.value, '');
@@ -363,11 +368,14 @@ void main() {
           manifest,
           expectedRevision: saved.revision,
           changes: const [
+            RemovePluginSetting('flag'),
             RemovePluginSetting('name'),
             RemovePluginSetting('mode'),
             RemovePluginSetting('tags'),
           ],
         );
+        expect(defaulted.overrideIds, {'count'});
+        expect(defaulted.values['flag'], false);
         expect(defaulted.values['name'], 'fallback');
         expect(defaulted.values['mode'], 'red');
         expect(defaulted.values['tags'], <String>[]);
@@ -411,6 +419,8 @@ void main() {
         final readsBeforeRetype = keys.reads;
         final reconciled = await host.readSettings(id, retyped);
         expect(reconciled.revision, configured.revision + 1);
+        expect(reconciled.overrideIds, {'token'});
+        expect((await host.readSettings(id, retyped)).overrideIds, {'token'});
         expect(reconciled.migratedIds, {
           'count',
           'name',

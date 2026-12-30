@@ -103,6 +103,9 @@ final class PluginLogsController extends Cubit<PluginLogsState> {
     emit(state.copyWith(levels: Set.unmodifiable(levels)));
   }
 
+  /// Clears only the severity constraint, preserving the search query.
+  void showAllLevels() => emit(state.copyWith(levels: const {}));
+
   /// Reverses admission order.
   void reverse() => emit(state.copyWith(newestFirst: !state.newestFirst));
 

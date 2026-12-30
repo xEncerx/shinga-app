@@ -18,6 +18,7 @@ final class PluginSettingsView {
   PluginSettingsView._owned(
     this.definitions,
     this.values,
+    this.overrideIds,
     this.secretsPresent,
     this.revision,
     this.migratedIds,
@@ -37,6 +38,9 @@ final class PluginSettingsView {
 
   /// Ordinary saved or default values.
   final Map<String, Object?> values;
+
+  /// Ordinary values backed by a reconciled row, even when equal to a default.
+  final Set<String> overrideIds;
 
   /// IDs of configured secrets; never secret contents.
   final Set<String> secretsPresent;
@@ -80,6 +84,7 @@ final class PluginSettingsEngine {
   PluginSettingsView _withNotices(String id, PluginSettingsView view) => PluginSettingsView._owned(
     view.definitions,
     view.values,
+    view.overrideIds,
     view.secretsPresent,
     view.revision,
     Set.unmodifiable(_migrationNotices[id]?.keys ?? const <String>[]),
@@ -379,6 +384,10 @@ final class _ReconciliationPlan {
       schema.definitions,
       UnmodifiableMapView<String, Object?>({
         for (final entry in ordinary.entries) entry.key: entry.value.value,
+      }),
+      UnmodifiableSetView({
+        for (final id in ordinary.keys)
+          if (stored.containsKey(id) || migrated.contains(id)) id,
       }),
       UnmodifiableSetView(state.secrets.difference(migrated)),
       state.revision + (migrated.isEmpty ? 0 : 1),

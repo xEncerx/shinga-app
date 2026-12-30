@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/core/core.dart';
 import 'package:shinga/features/plugins/domain/domain.dart';
+import 'package:shinga/features/plugins/presentation/infrastructure/plugin_log_text.dart';
 import 'package:shinga/features/plugins/presentation/presentation.dart';
 import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
@@ -29,6 +30,7 @@ final class _PluginLogsPageState extends State<PluginLogsPage> with WidgetsBindi
   PluginLogsController? _controller;
   bool _foreground = true;
   final _listInteractions = PluginLogInteractions();
+  final _query = TextEditingController();
 
   @override
   void initState() {
@@ -59,6 +61,8 @@ final class _PluginLogsPageState extends State<PluginLogsPage> with WidgetsBindi
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _listInteractions.dispose();
+    _query.dispose();
     final controller = _controller;
     if (controller != null) unawaited(_closeController(controller));
     super.dispose();
@@ -88,68 +92,108 @@ final class _PluginLogsPageState extends State<PluginLogsPage> with WidgetsBindi
     final action = await showSaAdaptiveSurface<_LogAction>(
       context: context,
       barrierLabel: t.common.close,
-      builder: (surfaceContext) => SaAdaptiveSurface(
-        title: t.plugins.logs.actions,
-        closeLabel: t.common.close,
-        content: Column(
-          children: [
-            SaListTile(
-              leading: const SaIcon(
-                icon: SaIconSource.huge(HugeIconsStrokeRounded.arrowDataTransferVertical),
-              ),
-              title: SaText(t.plugins.logs.reverse),
-              onTap: () => context.router.pop(_LogAction.reverse),
+      builder: (surfaceContext) => BlocBuilder<PluginLogsController, PluginLogsState>(
+        bloc: _controller,
+        builder: (_, state) {
+          final logs = t.plugins.logs;
+          final count = state.view?.entries.length ?? 0;
+          final available = !state.failed && count > 0;
+          final filtered = state.filtered.length;
+          return SaAdaptiveSurface(
+            title: logs.actions,
+            closeLabel: t.common.close,
+            content: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: AppSpacing.s20,
+              children: [
+                SaSection(
+                  title: SaText(logs.display),
+                  child: SaListGroup(
+                    children: [
+                      _ActionRow(
+                        label: state.newestFirst ? logs.oldest : logs.newest,
+                        icon: const SaIconSource.huge(
+                          HugeIconsStrokeRounded.arrowDataTransferVertical,
+                        ),
+                        action: _LogAction.reverse,
+                        enabled: available && count > 1,
+                      ),
+                      _ActionRow(
+                        label: logs.collapseAll,
+                        icon: AppIcons.collapse,
+                        action: _LogAction.collapse,
+                        enabled: available && _listInteractions.canCollapse,
+                      ),
+                    ],
+                  ),
+                ),
+                SaSection(
+                  title: SaText(logs.data),
+                  child: SaListGroup(
+                    children: [
+                      _ActionRow(
+                        label: logs.copyAll,
+                        icon: AppIcons.copy,
+                        action: _LogAction.copyAll,
+                        enabled: available,
+                      ),
+                      if (filtered < count)
+                        _ActionRow(
+                          label: logs.copyFiltered,
+                          icon: AppIcons.copy,
+                          action: _LogAction.copyFiltered,
+                          enabled: available && filtered > 0,
+                        ),
+                      SaListTile(
+                        leading: const SaIcon(icon: AppIcons.share),
+                        title: SaText(logs.export),
+                        enabled: available && state.export is! PluginLogExport$Pending,
+                        onTap: () {
+                          unawaited(_controller!.export(savePluginLogReport));
+                          Navigator.of(surfaceContext).pop(_LogAction.export);
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+                SaListTile.standalone(
+                  enabled: available,
+                  leading: SaIcon(
+                    icon: AppIcons.delete,
+                    color: available ? context.colors.error : null,
+                  ),
+                  title: SaText(
+                    logs.clear,
+                    style: available
+                        ? AppTextStyle.titleSmall.copyWith(color: context.colors.error)
+                        : null,
+                  ),
+                  onTap: () => Navigator.of(surfaceContext).pop(_LogAction.clear),
+                ),
+              ],
             ),
-            SaListTile(
-              leading: const SaIcon(icon: AppIcons.copy),
-              title: SaText(t.plugins.logs.copyAll),
-              onTap: () => context.router.pop(_LogAction.copyAll),
-            ),
-            SaListTile(
-              leading: const SaIcon(icon: AppIcons.copy),
-              title: SaText(t.plugins.logs.copyFiltered),
-              onTap: () => context.router.pop(_LogAction.copyFiltered),
-            ),
-            SaListTile(
-              leading: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.view)),
-              title: SaText(t.plugins.logs.collapseAll),
-              onTap: () => context.router.pop(_LogAction.collapse),
-            ),
-            SaListTile(
-              leading: const SaIcon(icon: AppIcons.delete),
-              title: SaText(t.plugins.logs.clear),
-              onTap: () => context.router.pop(_LogAction.clear),
-            ),
-            BlocBuilder<PluginLogsController, PluginLogsState>(
-              bloc: _controller,
-              buildWhen: (previous, current) => previous.export != current.export,
-              builder: (context, state) => SaListTile(
-                leading: const SaIcon(icon: AppIcons.share),
-                title: SaText(t.plugins.logs.export),
-                enabled: state.export is! PluginLogExport$Pending,
-                onTap: state.export is PluginLogExport$Pending
-                    ? null
-                    : () {
-                        unawaited(_controller!.export(savePluginLogReport));
-                        surfaceContext.router.pop(_LogAction.export);
-                      },
-              ),
-            ),
-          ],
-        ),
+          );
+        },
       ),
     );
-    if (!mounted || action == null) return;
-    if (action == _LogAction.export) return;
+    if (!mounted || action == null || action == _LogAction.export) return;
     final controller = _controller!..refresh();
     if (controller.state.failed) return;
     switch (action) {
       case _LogAction.reverse:
         controller.reverse();
       case _LogAction.copyAll:
-        await _listInteractions.copy(controller.state.ordered);
       case _LogAction.copyFiltered:
-        await _listInteractions.copy(controller.state.filtered);
+        final entries = action == _LogAction.copyAll
+            ? controller.state.ordered
+            : controller.state.filtered;
+        if (entries.isEmpty) return;
+        await SaClipboard.copy(
+          context: context,
+          getTextToCopy: () => entries.map((entry) => entry.copyText).join('\n\n'),
+          copiedMessage: t.plugins.settings.copied,
+          copyFailedMessage: t.plugins.settings.copyFailed,
+        );
       case _LogAction.collapse:
         _listInteractions.collapse();
       case _LogAction.clear:
@@ -191,34 +235,47 @@ final class _PluginLogsPageState extends State<PluginLogsPage> with WidgetsBindi
                       spacing: AppSpacing.s8,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        SaTextField(
+                          controller: _query,
+                          hintText: t.search,
+                          suffixIcon: state.query.isEmpty
+                              ? null
+                              : SaIconButton.standard(
+                                  tooltip: Translations.of(context).common.clear,
+                                  icon: AppIcons.close,
+                                  onPressed: () {
+                                    _query.clear();
+                                    _controller!.search('');
+                                  },
+                                ),
+                          prefixIcon: const SaIcon(icon: AppIcons.search),
+                          onChanged: _controller!.search,
+                        ),
                         SingleChildScrollView(
                           scrollDirection: Axis.horizontal,
                           child: Row(
                             spacing: AppSpacing.s8,
                             children: [
+                              SaChip(
+                                label: Translations.of(context).common.all,
+                                selected: state.levels.isEmpty,
+                                onTap: _controller!.showAllLevels,
+                              ),
                               for (final level in ['debug', 'info', 'warn', 'error'])
                                 SaChip(
-                                  label: level,
-                                  leadingIcon: state.levels.contains(level) ? AppIcons.check : null,
+                                  label: '${level[0].toUpperCase()}${level.substring(1)}',
+                                  selected: state.levels.contains(level),
                                   onTap: () => _controller!.toggleLevel(level),
                                 ),
                             ],
                           ),
                         ),
-                        SaTextField(
-                          labelText: t.search,
-                          prefixIcon: const SaIcon(
-                            icon: AppIcons.search,
-                          ),
-                          onChanged: _controller!.search,
-                        ),
-                        const SizedBox(),
                         Expanded(
                           child: PluginLogList(
+                            key: ValueKey((state.query, state.levels, state.newestFirst)),
                             interactions: _listInteractions,
-                            entries: state.ordered,
+                            entries: state.view?.entries ?? const [],
                             visible: state.filtered,
-                            onFailure: _failure,
                           ),
                         ),
                       ],
@@ -229,4 +286,26 @@ final class _PluginLogsPageState extends State<PluginLogsPage> with WidgetsBindi
       ),
     );
   }
+}
+
+class _ActionRow extends StatelessWidget {
+  const _ActionRow({
+    required this.label,
+    required this.icon,
+    required this.action,
+    required this.enabled,
+  });
+
+  final String label;
+  final SaIconSource icon;
+  final _LogAction action;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) => SaListTile(
+    title: SaText(label),
+    leading: SaIcon(icon: icon),
+    enabled: enabled,
+    onTap: () => Navigator.of(context).pop(action),
+  );
 }

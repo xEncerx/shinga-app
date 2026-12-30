@@ -9,6 +9,8 @@ final class SelectSettingField extends StatelessWidget {
   /// Creates a single-choice editor.
   const SelectSettingField({
     required this.options,
+    required this.title,
+    required this.trailing,
     required this.value,
     required this.label,
     required this.enabled,
@@ -18,6 +20,12 @@ final class SelectSettingField extends StatelessWidget {
 
   /// Available options in manifest order.
   final List<PluginSettingOption> options;
+
+  /// Name and help.
+  final Widget title;
+
+  /// Contextual actions and disclosure.
+  final Widget trailing;
 
   /// Current stable option value.
   final String? value;
@@ -32,19 +40,29 @@ final class SelectSettingField extends StatelessWidget {
   final ValueChanged<String> onChanged;
 
   @override
-  Widget build(BuildContext context) => SaDropdown<String>(
-    value: value,
-    enabled: enabled,
-    hintText: Translations.of(context).plugins.settings.select,
-    items: [
-      for (final option in options)
-        SaDropdownItem(
-          value: option.value,
-          label: SaText(option.label.resolveLocale(Translations.of(context))),
-        ),
-    ],
-    onChanged: (selected) {
-      if (selected != null) onChanged(selected);
-    },
-  );
+  Widget build(BuildContext context) {
+    final t = Translations.of(context);
+    final labels = {for (final option in options) option.value: option.label.resolveLocale(t)};
+    return SaListTile(
+      title: title,
+      enabled: enabled,
+      subtitle: SaText(labels[value] ?? t.plugins.settings.select),
+      trailing: trailing,
+      onTap: enabled
+          ? () async {
+              final selected = await showDialog<String>(
+                context: context,
+                builder: (_) => SaRadioDialog<String>(
+                  title: label,
+                  items: labels.keys.toList(),
+                  label: (id) => labels[id]!,
+                  value: value,
+                  cancelLabel: t.common.cancel,
+                ),
+              );
+              if (context.mounted && selected != null) onChanged(selected);
+            }
+          : null,
+    );
+  }
 }

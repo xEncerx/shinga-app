@@ -1,9 +1,9 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:plugin_runtime/plugin_runtime.dart';
 import 'package:shinga/core/router/app_router.dart';
 import 'package:shinga/features/plugins/domain/domain.dart';
 import 'package:shinga/features/plugins/presentation/widgets/plugin_icon.dart';
+import 'package:shinga/features/plugins/presentation/widgets/plugin_identity.dart';
 import 'package:shinga/i18n/i18n.dart';
 import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
@@ -29,10 +29,10 @@ class PluginCard extends StatelessWidget {
           SourceHomeRoute(source: plugin.reference),
         ),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          mainAxisSize: MainAxisSize.min,
           children: [
             Padding(
-              padding: const EdgeInsets.all(AppSpacing.s12),
+              padding: const EdgeInsets.all(AppSpacing.s16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -52,13 +52,13 @@ class PluginCard extends StatelessWidget {
                               plugin.manifest.name,
                               maxLines: 3,
                               overflow: TextOverflow.ellipsis,
-                              style: AppTextStyle.titleMedium,
+                              style: AppTextStyle.titleMedium.emphasized,
                             ),
                             SaText(
                               'v${plugin.manifest.version}',
                               maxLines: 1,
                               style: AppTextStyle.bodyMedium.copyWith(
-                                color: context.colors.outline,
+                                color: context.colors.onSurfaceVariant,
                               ),
                             ),
                           ],
@@ -81,9 +81,21 @@ class PluginCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                     icon: SaIcon(
-                      icon: _signerIcon(plugin.signer),
+                      icon: plugin.signer.publisherIcon,
                     ),
                   ),
+                  if (plugin.readiness != PluginReadiness.ready) ...[
+                    const SizedBox(height: AppSpacing.s8),
+                    SaText.icon(
+                      plugin.readiness.i18n,
+                      icon: plugin.readiness == PluginReadiness.disabled
+                          ? AppIcons.info
+                          : AppIcons.warning,
+                      style: AppTextStyle.labelMedium.copyWith(
+                        color: context.colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -97,24 +109,6 @@ class PluginCard extends StatelessWidget {
       ),
     );
   }
-
-  SaIconSource _signerIcon(PluginSignerStatus status) => switch (status) {
-    PluginSignerStatus.shingaDeveloper => const SaIconSource.huge(
-      HugeIconsStrokeRounded.checkmarkBadge02,
-    ),
-    PluginSignerStatus.trustedPublisher => const SaIconSource.huge(
-      HugeIconsStrokeRounded.securityCheck,
-    ),
-    PluginSignerStatus.unknownSigned => const SaIconSource.huge(
-      HugeIconsStrokeRounded.shieldQuestionMark,
-    ),
-    PluginSignerStatus.unsigned => const SaIconSource.huge(
-      HugeIconsStrokeRounded.shieldMinus,
-    ),
-    PluginSignerStatus.invalid => const SaIconSource.huge(
-      HugeIconsStrokeRounded.securityBlock,
-    ),
-  };
 
   Color _highlightColor(BuildContext context) {
     if (!plugin.enabled) {

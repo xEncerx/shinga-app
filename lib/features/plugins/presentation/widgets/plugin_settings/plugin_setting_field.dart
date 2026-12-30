@@ -2,140 +2,167 @@ import 'package:material_ui/material_ui.dart';
 import 'package:plugin_protocol/plugin_protocol.dart';
 import 'package:shinga/features/plugins/presentation/widgets/plugin_settings/fields/fields.dart';
 import 'package:shinga/features/plugins/presentation/widgets/plugin_settings/plugin_setting_header.dart';
+import 'package:shinga/features/plugins/presentation/widgets/plugin_settings/setting_draft.dart';
 import 'package:shinga/i18n/i18n.dart';
 import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// Selects a typed editor without owning another copy of the form draft.
+/// One independently rebuilding editor inside a connected group.
 final class PluginSettingField extends StatelessWidget {
-  /// Creates one field bound to its enclosing form's draft.
-  const PluginSettingField({
-    required this.definition,
-    required this.value,
-    required this.controller,
-    required this.enabled,
-    required this.secretPresent,
-    required this.dirty,
-    required this.removed,
-    required this.missingRequired,
-    required this.hasDefault,
-    required this.onChanged,
-    required this.onNumberChanged,
-    required this.onReset,
-    required this.onUndo,
-    super.key,
-  });
+  /// Borrows an editor bound to the current revision.
+  const PluginSettingField({required this.draft, required this.enabled, super.key});
 
-  /// Manifest declaration selecting the editor.
-  final PluginSettingDefinition definition;
+  /// Owner of the field's baseline and edits.
+  final SettingDraft draft;
 
-  /// Current effective ordinary value.
-  final Object? value;
-
-  /// Private text draft, present only for text, number and secret fields.
-  final TextEditingController? controller;
-
-  /// Whether editing is allowed.
+  /// Blocks editing during a host operation.
   final bool enabled;
 
-  /// Whether an encrypted value exists on the host.
-  final bool secretPresent;
-
-  /// Whether a change is pending.
-  final bool dirty;
-
-  /// Whether removal of an override is pending.
-  final bool removed;
-
-  /// Whether the current draft lacks a required effective value.
-  final bool missingRequired;
-
-  /// Whether resetting restores an effective default.
-  final bool hasDefault;
-
-  /// Publishes a typed ordinary value or replacement secret text.
-  final ValueChanged<Object> onChanged;
-
-  /// Preserves incomplete numeric drafts for validation.
-  final ValueChanged<SaNumericDraft> onNumberChanged;
-
-  /// Removes the override or stages secret deletion.
-  final VoidCallback onReset;
-
-  /// Restores the original masked view.
-  final VoidCallback onUndo;
-
   @override
-  Widget build(BuildContext context) {
-    final t = Translations.of(context);
-    final s = t.plugins.settings;
-    final label = definition.label.resolveLocale(t);
-    final editor = switch (definition) {
-      TextPluginSettingDefinition() => TextSettingField(
-        controller: controller!,
-        label: label,
-        enabled: enabled,
-        onChanged: onChanged,
-      ),
-      SecretPluginSettingDefinition() => SecretSettingField(
-        controller: controller!,
-        label: label,
-        enabled: enabled,
-        present: secretPresent,
-        dirty: dirty,
-        removed: removed,
-        canRemove: !definition.required,
-        onChanged: onChanged,
-        onRemove: onReset,
-        onUndo: onUndo,
-      ),
-      BooleanPluginSettingDefinition() => BooleanSettingField(
-        value: value == true,
-        label: label,
-        enabled: enabled,
-        onChanged: onChanged,
-      ),
-      NumberPluginSettingDefinition() => NumberSettingField(
-        controller: controller!,
-        label: label,
-        enabled: enabled,
-        onChanged: onNumberChanged,
-      ),
-      SelectPluginSettingDefinition(:final options) => SelectSettingField(
-        options: options,
-        value: value as String?,
-        label: label,
-        enabled: enabled,
-        onChanged: onChanged,
-      ),
-      MultiSelectPluginSettingDefinition(:final options) => MultiSelectSettingField(
-        options: options,
-        value: (value as List<String>?) ?? const [],
-        label: label,
-        enabled: enabled,
-        onChanged: onChanged,
-      ),
-    };
-    return FormField<void>(
-      validator: (_) => missingRequired ? s.requiredValue : null,
-      builder: (field) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: AppSpacing.s8,
-        children: [
-          PluginSettingHeader(definition: definition),
-          Semantics(label: label, child: editor),
-          if (field.errorText case final error?)
-            SaText(error, style: AppTextStyle.bodyMedium.copyWith(color: context.colors.error)),
-          if (definition.kind != PluginSettingKind.secret && (hasDefault || !definition.required))
-            Align(
-              alignment: Alignment.centerLeft,
-              child: SaButton.text(
-                onPressed: enabled ? onReset : null,
-                label: SaText(hasDefault ? s.reset : t.common.clear),
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: draft,
+    builder: (context, _) {
+      final definition = draft.definition;
+      final t = Translations.of(context);
+      final s = t.plugins.settings;
+      final label = definition.label.resolveLocale(t);
+      final title = PluginSettingHeader(draft: draft);
+      final menu = PluginSettingMenu(draft: draft, enabled: enabled);
+      final input = draft.controller;
+      final error = draft.missing
+          ? s.requiredValue
+          : draft.invalidNumber
+          ? s.invalidValue
+          : null;
+      final message = error == null
+          ? null
+          : Semantics(
+              liveRegion: true,
+              child: SaText(
+                error,
+                style: AppTextStyle.bodyMedium.copyWith(color: context.colors.error),
               ),
+            );
+      if (input != null) {
+        if (draft.masked) {
+          return SaListTile(
+            title: title,
+            trailing: menu,
+            subtitle: Wrap(
+              spacing: AppSpacing.s12,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                SaText.icon(
+                  draft.removed ? s.secretRemoved : s.secretSaved,
+                  icon: const SaIconSource.huge(HugeIconsStrokeRounded.lock),
+                ),
+                if (!draft.removed)
+                  SaButton.tonal(
+                    onPressed: enabled ? draft.replace : null,
+                    label: SaText(s.change),
+                  ),
+              ],
             ),
+          );
+        }
+        final secret = definition.kind == PluginSettingKind.secret;
+        return SaListTile(
+          title: title,
+          trailing: menu,
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: AppSpacing.s4,
+            children: [
+              const SizedBox(height: AppSpacing.s4),
+              Semantics(
+                label: definition.required ? '$label, ${s.required}' : label,
+                child: definition.kind == PluginSettingKind.number
+                    ? SaNumericField(
+                        controller: input,
+                        focusNode: draft.focus,
+                        label: '',
+                        enabled: enabled,
+                        invalidText: s.invalidValue,
+                        onChanged: draft.number,
+                      )
+                    : SaFormTextField(
+                        controller: input,
+                        focusNode: draft.focus,
+                        enabled: enabled,
+                        isPassword: secret,
+                        passwordVisible: secret ? draft.revealed : null,
+                        onPasswordVisibilityChanged: secret ? draft.reveal : null,
+                        autofocus: secret && draft.canUndo,
+                        hintText: secret ? s.secretHint : null,
+                        passwordToggleLabel: secret
+                            ? (visible) =>
+                                  visible ? t.common.fields.hideLabel : t.common.fields.showLabel
+                            : null,
+                        suffixIcon: !secret && input.text.isNotEmpty
+                            ? SaIconButton.standard(
+                                tooltip: t.common.clear,
+                                icon: AppIcons.close,
+                                onPressed: enabled
+                                    ? () {
+                                        input.clear();
+                                        draft.change('');
+                                      }
+                                    : null,
+                              )
+                            : null,
+                        onChanged: draft.change,
+                      ),
+              ),
+              ?message,
+            ],
+          ),
+        );
+      }
+      final choiceActions = Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: AppSpacing.s4,
+        children: [
+          menu,
+          const SaIcon(icon: AppIcons.expand),
         ],
-      ),
-    );
-  }
+      );
+      return Focus(
+        focusNode: draft.focus,
+        skipTraversal: true,
+        child: switch (definition) {
+          BooleanPluginSettingDefinition() => SaSwitchListTile(
+            title: Row(
+              children: [
+                Expanded(child: title),
+                menu,
+              ],
+            ),
+            subtitle: message,
+            enabled: enabled,
+            value: draft.value == true,
+            onChanged: draft.change,
+          ),
+          SelectPluginSettingDefinition(:final options) => SelectSettingField(
+            title: title,
+            trailing: choiceActions,
+            options: options,
+            value: draft.value as String?,
+            label: label,
+            enabled: enabled,
+            onChanged: draft.change,
+          ),
+          MultiSelectPluginSettingDefinition(:final options) => MultiSelectSettingField(
+            title: title,
+            trailing: choiceActions,
+            options: options,
+            value: draft.value as List<String>? ?? const [],
+            label: label,
+            enabled: enabled,
+            onChanged: draft.change,
+          ),
+          _ => throw StateError('A text editor needs a controller'),
+        },
+      );
+    },
+  );
 }

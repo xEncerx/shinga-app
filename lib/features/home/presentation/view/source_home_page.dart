@@ -48,7 +48,9 @@ class _SourceHomeBody extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: SaText(name),
+        centerTitle: false,
+        title: SaText(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+        actionsPadding: const EdgeInsetsDirectional.only(end: AppSpacing.s12),
         automaticallyImplyLeading: false,
         leading: const SaBackButton(),
         actions: [
@@ -118,8 +120,12 @@ class _SourceHomeBody extends StatelessWidget {
                   child: CustomScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     slivers: [
-                      SliverPadding(
-                        padding: const EdgeInsets.all(AppSpacing.s12),
+                      SliverSafeArea(
+                        top: false,
+                        minimum: EdgeInsets.symmetric(
+                          horizontal: context.isPhone ? AppSpacing.s16 : AppSpacing.s24,
+                          vertical: AppSpacing.s16,
+                        ),
                         sliver: SliverMainAxisGroup(
                           slivers: [
                             if (items.isEmpty)
@@ -127,9 +133,12 @@ class _SourceHomeBody extends StatelessWidget {
                             else
                               for (final section in sections) ...[
                                 SliverToBoxAdapter(
-                                  child: SaText(
-                                    section.title.resolveLocale(t),
-                                    style: AppTextStyle.titleMedium,
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(bottom: AppSpacing.s12),
+                                    child: SaText(
+                                      section.title.resolveLocale(t),
+                                      style: AppTextStyle.titleMedium.emphasized,
+                                    ),
                                   ),
                                 ),
                                 if (section.items.isEmpty)
@@ -167,6 +176,7 @@ class _SourceHomeBody extends StatelessWidget {
                                       ),
                                     ),
                                   ),
+                                const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.s24)),
                               ],
                           ],
                         ),

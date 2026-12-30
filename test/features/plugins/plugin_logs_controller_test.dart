@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plugin_host_persistence/src/plugin_log_store.dart';
 import 'package:plugin_runtime/plugin_runtime.dart';
 import 'package:shinga/features/plugins/domain/domain.dart';
+import 'package:shinga/features/plugins/presentation/infrastructure/plugin_log_text.dart';
 import 'package:shinga/features/plugins/presentation/state/plugin_logs/plugin_logs_controller.dart';
 
 const reference = SourceReference(pluginId: 'test.plugin', installationId: 'one');
@@ -86,10 +87,18 @@ void main() {
       ..toggleLevel('warn')
       ..reverse();
     expect(controller.state.filtered.map((e) => e.message), ['first', 'second needle']);
+    final copied = controller.state.filtered.map((entry) => entry.copyText).join('\n\n');
+    expect(copied, contains('first\n{\n  "nested": [\n    "Needle"\n  ]\n}'));
+    expect(copied, endsWith('[warn] second needle'));
+    expect(copied, isNot(contains('third')));
     controller
       ..toggleLevel('info')
       ..toggleLevel('warn');
     expect(controller.state.filtered.length, 2);
+    controller
+      ..toggleLevel('error')
+      ..showAllLevels();
+    expect(controller.state.filtered.map((e) => e.message), ['first', 'second needle']);
     await controller.close();
     manager.store.dispose();
   });

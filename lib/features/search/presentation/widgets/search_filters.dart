@@ -1,4 +1,3 @@
-import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/features/plugins/plugins.dart';
 import 'package:shinga/features/search/presentation/widgets/filters/fields/fields.dart';
@@ -59,47 +58,24 @@ class _SearchFiltersState extends State<SearchFilters> {
 
   void _apply(BuildContext formContext) {
     final form = Form.of(formContext);
-    if (!form.validate()) return;
+    final invalid = form.validateGranularly();
+    if (invalid.isNotEmpty) {
+      final target = invalid.first.context;
+      ExpansibleController.maybeOf(target)?.expand();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (target.mounted) {
+          Scrollable.ensureVisible(
+            target,
+            alignment: .3,
+            duration: AppMotion.feedback(target),
+            curve: AppMotion.curve,
+          );
+        }
+      });
+      return;
+    }
     form.save();
-    context.router.pop(CatalogSearchInput(values: _values, sort: _sort));
-  }
-
-  Widget _field(CatalogSearchField field) {
-    final value = _initial[field.id];
-    void change(CatalogSearchValue? value) => _set(field.id, value);
-    final key = ValueKey(field.id);
-    return switch (field.kind) {
-      CatalogSearchFieldKind.text => TextFilterField(
-        key: key,
-        field: field,
-        initialValue: value as CatalogTextValue?,
-        onSaved: change,
-      ),
-      CatalogSearchFieldKind.number || CatalogSearchFieldKind.range => NumericFilterField(
-        key: key,
-        field: field,
-        initialValue: value,
-        onSaved: change,
-      ),
-      CatalogSearchFieldKind.boolean => BooleanFilterField(
-        key: key,
-        field: field,
-        initialValue: value as CatalogBooleanValue?,
-        onChanged: change,
-      ),
-      CatalogSearchFieldKind.singleChoice => SingleChoiceFilterField(
-        key: key,
-        field: field,
-        initialValue: value as CatalogSingleChoiceValue?,
-        onChanged: change,
-      ),
-      CatalogSearchFieldKind.multiChoice => MultiChoiceFilterField(
-        key: key,
-        field: field,
-        initialValue: value as CatalogMultiChoiceValue?,
-        onChanged: change,
-      ),
-    };
+    Navigator.of(context).pop(CatalogSearchInput(values: _values, sort: _sort));
   }
 
   @override
@@ -115,36 +91,8 @@ class _SearchFiltersState extends State<SearchFilters> {
           spacing: AppSpacing.s12,
           children: [
             for (final section in widget.schema.sections)
-              if (section.advanced)
-                ExpansionTile(
-                  title: SaText(
-                    section.label.resolveLocale(t),
-                    style: AppTextStyle.titleMedium,
-                  ),
-                  maintainState: true,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.all(AppSpacing.s8),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: AppSpacing.s12,
-                        children: section.fields.map(_field).toList(),
-                      ),
-                    ),
-                  ],
-                )
-              else
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: AppSpacing.s8,
-                  children: [
-                    SaText(
-                      section.label.resolveLocale(t),
-                      style: AppTextStyle.titleMedium,
-                    ),
-                    ...section.fields.map(_field),
-                  ],
-                ),
+              if (section.fields.isNotEmpty)
+                _FilterSection(section: section, initial: _initial, onChanged: _set),
             if (widget.schema.sorts.isNotEmpty)
               SortFilterField(
                 definitions: widget.schema.sorts,
@@ -165,4 +113,74 @@ class _SearchFiltersState extends State<SearchFilters> {
       ),
     );
   }
+}
+
+class _FilterSection extends StatelessWidget {
+  const _FilterSection({required this.section, required this.initial, required this.onChanged});
+
+  final CatalogSearchSection section;
+  final Map<String, CatalogSearchValue> initial;
+  final void Function(String, CatalogSearchValue?) onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final title = SaText(section.label.resolveLocale(Translations.of(context)));
+    final group = SaListGroup(
+      children: [
+        for (final field in section.fields)
+          _FilterRow(
+            key: ValueKey(field.id),
+            field: field,
+            value: initial[field.id],
+            change: (value) => onChanged(field.id, value),
+          ),
+      ],
+    );
+    if (!section.advanced) return SaSection(title: title, child: group);
+    return SaExpansionTile(
+      title: title,
+      maintainState: true,
+      initiallyExpanded: section.fields.any((field) => initial.containsKey(field.id)),
+      children: [group],
+    );
+  }
+}
+
+class _FilterRow extends StatelessWidget {
+  const _FilterRow({required this.field, required this.value, required this.change, super.key});
+
+  final CatalogSearchField field;
+  final CatalogSearchValue? value;
+  final ValueChanged<CatalogSearchValue?> change;
+
+  @override
+  Widget build(BuildContext context) => switch (field.kind) {
+    CatalogSearchFieldKind.text => TextFilterField(
+      field: field,
+      initialValue: value as CatalogTextValue?,
+      onSaved: change,
+    ),
+    CatalogSearchFieldKind.number || CatalogSearchFieldKind.range => NumericFilterField(
+      field: field,
+      initialValue: value,
+      onSaved: change,
+    ),
+    CatalogSearchFieldKind.boolean => SaListTile(
+      title: BooleanFilterField(
+        field: field,
+        initialValue: value as CatalogBooleanValue?,
+        onChanged: change,
+      ),
+    ),
+    CatalogSearchFieldKind.singleChoice => SingleChoiceFilterField(
+      field: field,
+      initialValue: value as CatalogSingleChoiceValue?,
+      onChanged: change,
+    ),
+    CatalogSearchFieldKind.multiChoice => MultiChoiceFilterField(
+      field: field,
+      initialValue: value as CatalogMultiChoiceValue?,
+      onChanged: change,
+    ),
+  };
 }

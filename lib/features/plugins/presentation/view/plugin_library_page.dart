@@ -52,8 +52,11 @@ final class _PluginLibraryView extends StatelessWidget {
           }
           return LayoutBuilder(
             builder: (_, constraints) {
-              const spacing = AppSpacing.s8;
-              final availableWidth = constraints.maxWidth - spacing * 2;
+              const spacing = AppSpacing.s12;
+              final edge = constraints.maxWidth >= AppBreakpoints.desktop
+                  ? AppSpacing.s24
+                  : AppSpacing.s16;
+              final availableWidth = constraints.maxWidth - edge * 2;
               final columnCount = math.max(
                 1,
                 ((availableWidth + spacing) / (280 + spacing)).floor(),
@@ -62,10 +65,10 @@ final class _PluginLibraryView extends StatelessWidget {
 
               return ListView.builder(
                 padding: EdgeInsets.fromLTRB(
+                  edge,
                   spacing,
-                  spacing,
-                  spacing,
-                  spacing + MediaQuery.paddingOf(context).bottom,
+                  edge,
+                  80 + MediaQuery.paddingOf(context).bottom,
                 ),
                 itemCount: rowCount,
                 itemBuilder: (_, rowIndex) {
@@ -77,21 +80,17 @@ final class _PluginLibraryView extends StatelessWidget {
                     padding: EdgeInsets.only(
                       bottom: rowIndex == rowCount - 1 ? 0 : spacing,
                     ),
-                    child: IntrinsicHeight(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: spacing,
-                        children: [
-                          for (var i = 0; i < columnCount; i++)
-                            Expanded(
-                              child: i < itemCount
-                                  ? PluginCard(
-                                      plugin: plugins[startIndex + i],
-                                    )
-                                  : const SizedBox.shrink(),
-                            ),
-                        ],
-                      ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: spacing,
+                      children: [
+                        for (var i = 0; i < columnCount; i++)
+                          Expanded(
+                            child: i < itemCount
+                                ? PluginCard(plugin: plugins[startIndex + i])
+                                : const SizedBox.shrink(),
+                          ),
+                      ],
                     ),
                   );
                 },

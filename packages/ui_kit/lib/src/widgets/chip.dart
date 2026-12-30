@@ -1,115 +1,128 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// A custom chip widget for displaying selectable items.
+/// A passive badge, action or controlled selection with independent removal.
 class SaChip extends StatelessWidget {
-  /// Creates a [SaChip] widget.
+  /// Omit [selected] for badges and non-toggle actions.
   const SaChip({
     required this.label,
-    super.key,
-    this.onTap,
-    this.color,
-    this.elevation = 0,
-    this.textStyle,
-    this.textColor,
-    this.icon,
+    this.selected,
+    this.negative = false,
+    this.enabled = true,
     this.leadingIcon,
-    this.iconColor,
-  });
+    this.onTap,
+    this.onRemove,
+    this.removeLabel,
+    super.key,
+  }) : assert((onRemove == null) == (removeLabel == null), 'Removal requires an accessible label.');
 
-  /// The text to display inside the chip.
+  /// Visible name.
   final String label;
 
-  /// Called when the chip is tapped.
-  final VoidCallback? onTap;
+  /// Controlled selection; a selection without an action is disabled.
+  final bool? selected;
 
-  /// Optional custom color for the chip.
-  /// If not provided, will use the theme's primary color.
-  final Color? color;
+  /// Marks a selection as an exclusion.
+  final bool negative;
 
-  /// The elevation of the chip, which controls the shadow depth.
-  final double elevation;
+  /// Disables both actions.
+  final bool enabled;
 
-  /// Optional custom text style for the chip label.
-  final TextStyle? textStyle;
-
-  /// Optional custom text color for the chip label.
-  final Color? textColor;
-
-  /// Optional trailing icon to display in the chip.
-  final SaIconSource? icon;
-
-  /// Optional leading icon to display in the chip.
+  /// Optional category glyph.
   final SaIconSource? leadingIcon;
 
-  /// Optional custom color for the chip's icon.
-  final Color? iconColor;
+  /// Primary action.
+  final VoidCallback? onTap;
+
+  /// Optional independent delete action.
+  final VoidCallback? onRemove;
+
+  /// Localized, item-specific removal tooltip.
+  final String? removeLabel;
 
   @override
   Widget build(BuildContext context) {
-    final chipTheme = ChipTheme.of(context);
-
-    final chipColor = color ?? context.colors.surfaceContainerHigh;
-    final chipBorderColor = context.colors.outlineVariant;
-    final foregroundColor = color?.foreground(context) ?? context.colors.onSurface;
-
-    return Semantics(
-      button: onTap != null,
-      child: Material(
-        clipBehavior: Clip.antiAlias,
-        shape: chipTheme.shape?.copyWith(
-          side: BorderSide(color: chipBorderColor, width: 0.7),
-        ),
-        elevation: elevation,
-        child: Ink(
-          color: chipColor,
-          child: InkWell(
-            onTap: onTap,
-            focusColor: chipColor.focusColor(),
-            highlightColor: chipColor.highlightColor(),
-            hoverColor: chipColor.hoverColor(),
-            mouseCursor: onTap != null ? SystemMouseCursors.click : SystemMouseCursors.basic,
-            child: Padding(
-              padding:
-                  chipTheme.padding ??
-                  const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.s12,
-                    vertical: AppSpacing.s8,
-                  ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (leadingIcon != null) ...[
-                    SaIcon(
-                      icon: leadingIcon!,
-                      size: 16,
-                      color: iconColor ?? foregroundColor,
+    final colors = context.colors;
+    final active = selected == true;
+    final interactive = onTap != null || selected != null;
+    final available = enabled && (!interactive || onTap != null || onRemove != null);
+    final foreground = !available
+        ? colors.onSurface.withValues(alpha: .38)
+        : !active
+        ? colors.onSurface
+        : negative
+        ? colors.onErrorContainer
+        : colors.onPrimaryContainer;
+    final background = !available
+        ? colors.onSurface.withValues(alpha: .12)
+        : !active
+        ? Colors.transparent
+        : negative
+        ? colors.errorContainer
+        : colors.primaryContainer;
+    return Material(
+      color: background,
+      animationDuration: AppMotion.feedback(context),
+      shape: StadiumBorder(
+        side: BorderSide(color: active ? Colors.transparent : colors.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Semantics(
+              container: true,
+              button: interactive,
+              selected: selected,
+              enabled: interactive ? enabled && onTap != null : null,
+              child: InkWell(
+                onTap: enabled ? onTap : null,
+                focusColor: colors.primary.withValues(alpha: .24),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: interactive ? 40 : 32),
+                  child: Padding(
+                    padding: EdgeInsetsDirectional.fromSTEB(
+                      AppSpacing.s12,
+                      AppSpacing.s4,
+                      onRemove == null ? AppSpacing.s12 : AppSpacing.s2,
+                      AppSpacing.s4,
                     ),
-                    const SizedBox(width: AppSpacing.s4),
-                  ],
-                  Flexible(
-                    child: SaText(
-                      label,
-                      style:
-                          textStyle ??
-                          AppTextStyle.labelMedium.copyWith(
-                            color: textColor ?? foregroundColor,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: AppSpacing.s6,
+                      children: [
+                        if (active)
+                          SaIcon(
+                            icon: negative
+                                ? const SaIconSource.huge(HugeIconsStrokeRounded.minusSign)
+                                : AppIcons.check,
+                            size: 16,
+                            color: foreground,
                           ),
+                        if (leadingIcon case final icon?)
+                          SaIcon(icon: icon, size: 16, color: foreground),
+                        Flexible(
+                          child: SaText(
+                            label,
+                            style: AppTextStyle.labelMedium.copyWith(color: foreground),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  if (icon != null) ...[
-                    const SizedBox(width: AppSpacing.s4),
-                    SaIcon(
-                      icon: icon!,
-                      size: 16,
-                      color: iconColor ?? foregroundColor,
-                    ),
-                  ],
-                ],
+                ),
               ),
             ),
           ),
-        ),
+          if (onRemove != null)
+            SaIconButton.standard(
+              tooltip: removeLabel,
+              icon: AppIcons.close,
+              size: SaButtonSize.medium,
+              onPressed: enabled ? onRemove : null,
+            ),
+        ],
       ),
     );
   }
@@ -127,7 +140,6 @@ class SaChipGroup extends StatefulWidget {
     this.runSpacing = AppSpacing.s8,
     this.animationDuration = const Duration(milliseconds: 300),
     this.maxVisibleChips,
-    this.actionButtonStyle,
   });
 
   /// The list of chip widgets to display.
@@ -152,9 +164,6 @@ class SaChipGroup extends StatefulWidget {
 
   /// Text label for the collapse button (e.g., "Hide").
   final String collapseButtonLabel;
-
-  /// Action button text style.
-  final TextStyle? actionButtonStyle;
 
   @override
   State<SaChipGroup> createState() => _SaChipGroupState();
@@ -187,7 +196,6 @@ class _SaChipGroupState extends State<SaChipGroup> {
               ? widget.collapseButtonLabel
               : '${widget.expandButtonLabel} $moreCount',
           leadingIcon: _isExpanded ? AppIcons.collapse : AppIcons.more,
-          textStyle: widget.actionButtonStyle,
           onTap: _toggleExpanded,
         ),
       );

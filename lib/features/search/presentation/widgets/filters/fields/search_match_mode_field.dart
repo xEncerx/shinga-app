@@ -3,52 +3,40 @@ import 'package:shinga/features/plugins/plugins.dart';
 import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// Exposes ANY/ALL as an explicit loose-match checkbox with anchored help.
+/// Positive choices alone participate in this matching policy.
 class SearchMatchModeField extends StatelessWidget {
-  /// Creates a mode editor for fields supporting both matching modes.
+  /// Only shown when both modes are offered by the source.
   const SearchMatchModeField({required this.value, required this.onChanged, super.key});
 
-  /// Applied only to positive choices, never exclusion semantics.
+  /// Current positive policy.
   final CatalogPositiveMode value;
 
-  /// Updates the selection dialog's private draft.
+  /// Publishes to the active editor only.
   final ValueChanged<CatalogPositiveMode> onChanged;
-
   @override
   Widget build(BuildContext context) {
-    final t = Translations.of(context).search.filters;
-    return SaCheckboxListTile(
-      value: value == CatalogPositiveMode.any,
-      checkedColor: Colors.transparent,
-      uncheckedColor: Colors.transparent,
-      contentPadding: EdgeInsets.zero,
-      title: SaText(t.looseSearch),
-      onChanged: (loose) => onChanged(
-        loose == true ? CatalogPositiveMode.any : CatalogPositiveMode.all,
-      ),
-      trailing: MenuAnchor(
-        semanticLabel: t.matchModes.title,
-        style: const MenuStyle(alignment: Alignment.bottomRight),
-        builder: (context, controller, _) => SaIconButton.standard(
-          tooltip: t.matchModes.title,
-          icon: AppIcons.info,
-          onPressed: () => controller.isOpen ? controller.close() : controller.open(),
+    final modes = Translations.of(context).search.filters.matchModes;
+    return LayoutBuilder(
+      builder: (context, constraints) => SegmentedButton<CatalogPositiveMode>(
+        direction: constraints.maxWidth < MediaQuery.textScalerOf(context).scale(14) * 22
+            ? Axis.vertical
+            : Axis.horizontal,
+        showSelectedIcon: false,
+        selected: {value},
+        onSelectionChanged: (selected) => onChanged(selected.single),
+        style: SegmentedButton.styleFrom(
+          selectedBackgroundColor: context.colors.primary,
+          selectedForegroundColor: context.colors.onPrimary,
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s8, vertical: AppSpacing.s12),
         ),
-        menuChildren: [
-          SizedBox(
-            width: 288,
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.s12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: AppSpacing.s8,
-                children: [
-                  SaText(t.matchModes.title, style: AppTextStyle.bodyMedium.emphasized),
-                  SaText(t.matchModes.loose, style: AppTextStyle.bodyMedium),
-                  SaText(t.matchModes.strict, style: AppTextStyle.bodyMedium),
-                ],
-              ),
-            ),
+        segments: [
+          ButtonSegment(
+            value: CatalogPositiveMode.any,
+            label: SaText(modes.any, textAlign: TextAlign.center),
+          ),
+          ButtonSegment(
+            value: CatalogPositiveMode.all,
+            label: SaText(modes.all, textAlign: TextAlign.center),
           ),
         ],
       ),

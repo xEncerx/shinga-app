@@ -1,143 +1,145 @@
-import 'dart:convert';
-
-import 'package:flutter/services.dart';
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:plugin_host_persistence/plugin_host_persistence.dart';
 import 'package:shinga/features/plugins/presentation/widgets/plugin_logs/plugin_log_tile.dart';
 import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// Commands for the list's local expansion and clipboard interaction.
-final class PluginLogInteractions {
-  Future<void> Function(List<PluginLogEntry>)? _copy;
-  VoidCallback? _collapse;
+/// Expansion is tied to retained entry identity, not to filter or display order.
+final class PluginLogInteractions extends ChangeNotifier {
+  final _expanded = Set<PluginLogEntry>.identity();
 
-  /// Copies entries in the supplied display order.
-  Future<void> copy(List<PluginLogEntry> entries) async {
-    final copy = _copy;
-    if (copy != null) await copy(entries);
+  /// Enables the collapse action only for live disclosures.
+  bool get canCollapse => _expanded.isNotEmpty;
+
+  /// Collapses even entries currently hidden by a filter.
+  void collapse() {
+    _expanded.clear();
+    notifyListeners();
   }
 
-  /// Collapses all retained entries.
-  void collapse() => _collapse?.call();
+  void _toggle(PluginLogEntry entry) {
+    if (!_expanded.add(entry)) _expanded.remove(entry);
+    notifyListeners();
+  }
 }
 
-/// Renders a bounded projection and retains expansion above lazy rows.
+/// A bounded lazy journal that retains reading position across ring updates.
 final class PluginLogList extends StatefulWidget {
-  /// Creates a list for the current screen state.
+  /// The parent changes the key for a new filter or ordering.
   const PluginLogList({
     required this.entries,
     required this.visible,
     required this.interactions,
-    required this.onFailure,
     super.key,
   });
 
-  /// All retained entries in display order.
+  /// All retained entries.
   final List<PluginLogEntry> entries;
 
-  /// Filtered entries in the same order.
+  /// Matching entries in display order.
   final List<PluginLogEntry> visible;
 
-  /// The screen's narrow list-interaction endpoint.
+  /// Page-owned expansion state.
   final PluginLogInteractions interactions;
-
-  /// Reports clipboard errors.
-  final VoidCallback onFailure;
 
   @override
   State<PluginLogList> createState() => _PluginLogListState();
 }
 
-final class _PluginLogListState extends State<PluginLogList> {
-  final _expanded = Set<PluginLogEntry>.identity();
-
-  @override
-  void initState() {
-    super.initState();
-    _attach();
-  }
-
-  void _attach() {
-    widget.interactions._copy = _copyEntries;
-    widget.interactions._collapse = _collapseAll;
-  }
-
-  void _detach(PluginLogInteractions interactions) {
-    interactions
-      .._copy = null
-      .._collapse = null;
-  }
-
+class _PluginLogListState extends State<PluginLogList> {
   @override
   void didUpdateWidget(PluginLogList oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.interactions, widget.interactions)) {
-      _detach(oldWidget.interactions);
-      _attach();
-    }
-    final retained = Set<PluginLogEntry>.identity()..addAll(widget.entries);
-    _expanded.removeWhere((entry) => !retained.contains(entry));
+    final expanded = widget.interactions._expanded;
+    if (expanded.isNotEmpty) expanded.retainAll(widget.entries);
   }
-
-  @override
-  void dispose() {
-    _detach(widget.interactions);
-    super.dispose();
-  }
-
-  String _format(PluginLogEntry entry) {
-    final header = '${entry.time.toLocal().toIso8601String()} [${entry.level}] ${entry.message}';
-    if (!_expanded.contains(entry) || entry.details == null) return header;
-    return '$header\n${const JsonEncoder.withIndent('  ').convert(entry.details)}';
-  }
-
-  Future<void> _copyEntries(List<PluginLogEntry> entries) async {
-    try {
-      await Clipboard.setData(ClipboardData(text: entries.map(_format).join('\n\n')));
-    } on Object catch (error, stack) {
-      FlutterError.reportError(
-        FlutterErrorDetails(exception: error, stack: stack, library: 'plugin logs'),
-      );
-      if (mounted) widget.onFailure();
-    }
-  }
-
-  void _collapseAll() => setState(_expanded.clear);
 
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context).plugins.logs;
-    if (widget.visible.isEmpty) {
+    final visible = widget.visible;
+    if (visible.isEmpty) {
       return Center(
         child: SaStateMessage.empty(title: widget.entries.isEmpty ? t.empty : t.noMatches),
       );
     }
-    return CustomScrollView(
-      slivers: [
-        SliverList(
-          delegate: SliverChildBuilderDelegate(
-            (context, index) {
-              final entry = widget.visible[index];
-              return Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.s4),
-                child: PluginLogTile(
-                  key: ObjectKey(entry),
-                  entry: entry,
-                  expanded: _expanded.contains(entry),
-                  onTap: entry.details == null
-                      ? null
-                      : () => setState(() {
-                          if (!_expanded.add(entry)) _expanded.remove(entry);
-                        }),
-                  onCopy: () => _copyEntries([entry]),
-                ),
-              );
-            },
-            childCount: widget.visible.length,
-          ),
-        ),
-      ],
+    return ListenableBuilder(
+      listenable: widget.interactions,
+      builder: (context, _) {
+        final rows = SliverChildBuilderDelegate(
+          (context, index) {
+            final entry = visible[index];
+            return Padding(
+              key: ObjectKey(entry),
+              padding: const EdgeInsets.only(bottom: AppSpacing.s4),
+              child: PluginLogTile(
+                entry: entry,
+                expanded: widget.interactions._expanded.contains(entry),
+                onTap: entry.details == null ? null : () => widget.interactions._toggle(entry),
+              ),
+            );
+          },
+          childCount: visible.length,
+          findChildIndexCallback: (key) {
+            final index = visible.indexOf((key as ObjectKey).value! as PluginLogEntry);
+            return index < 0 ? null : index;
+          },
+        );
+        return CustomScrollView(
+          slivers: [_JournalRows(entries: visible, delegate: rows)],
+        );
+      },
     );
+  }
+}
+
+// A keyed SliverList preserves elements but not the offset of a moved row.
+// Use the actual variable-height layout (including open JSON), not a guessed
+// row extent or a post-frame jump that would briefly show the wrong entry.
+class _JournalRows extends SliverList {
+  const _JournalRows({required this.entries, required super.delegate});
+
+  final List<PluginLogEntry> entries;
+
+  @override
+  _JournalLayout createRenderObject(BuildContext context) =>
+      _JournalLayout(context as SliverMultiBoxAdaptorElement, entries);
+
+  @override
+  void updateRenderObject(BuildContext context, _JournalLayout renderObject) {
+    renderObject.entries = entries;
+  }
+}
+
+class _JournalLayout extends RenderSliverList {
+  _JournalLayout(RenderSliverBoxChildManager manager, this.entries) : super(childManager: manager);
+
+  List<PluginLogEntry> entries;
+  PluginLogEntry? _anchor;
+  double _start = 0;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    if (geometry!.scrollOffsetCorrection != null) return;
+    final previous = _anchor;
+    final previousStart = _start;
+    _anchor = null;
+    if (constraints.scrollOffset <= 0) return;
+    for (var row = firstChild; row != null; row = childAfter(row)) {
+      final start = childScrollOffset(row)!;
+      final entry = entries[indexOf(row)];
+      if (identical(entry, previous) && start != previousStart) {
+        _anchor = entry;
+        _start = start;
+        geometry = SliverGeometry(scrollOffsetCorrection: start - previousStart);
+        return;
+      }
+      if (_anchor == null && start + row.size.height > constraints.scrollOffset) {
+        _anchor = entry;
+        _start = start;
+      }
+    }
   }
 }

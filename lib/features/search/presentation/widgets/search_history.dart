@@ -29,10 +29,7 @@ class SearchHistory extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Translations.of(context);
     if (entries.isEmpty) {
-      return SaStateMessage.info(
-        title: t.search.history.empty,
-        description: t.search.history.invitation,
-      );
+      return SaStateMessage(title: t.search.history.empty, icon: AppIcons.search);
     }
     return ListView.builder(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s12),

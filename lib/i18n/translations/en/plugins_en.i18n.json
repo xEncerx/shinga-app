@@ -12,18 +12,12 @@
         "importZip": "Import ZIP"
     },
     "installationDialog": {
-        "title": "Plugin Installation",
-        "version": "Version",
+        "title": "Install plugin",
         "versionChanged": "$oldVersion → $newVersion",
         "downgradeWarning": "You are installing an older version. Saved data may not work correctly.",
         "samePrecedenceWarning": "The plugin's contents changed without a version increase. The current package will be replaced.",
         "cleanReplacementWarning": "The plugin's origin has changed. Settings and private data will be deleted. Library titles will be kept.",
-        "signer": "Signer",
-        "networkPermission": {
-            "title": "Network Permissions",
-            "description": "The plugin will have access to the following network hosts:"
-        },
-        "approveMessage": "I trust this plugin and approve its installation.",
+        "approveMessage": "I trust this plugin",
         "approve": "Install"
     },
     "passwordDialog": {
@@ -38,7 +32,10 @@
         "copy": "Copy",
         "copyAll": "Copy all",
         "copyFiltered": "Copy filtered logs",
-        "reverse": "Reverse logs",
+        "newest": "Newest first",
+        "oldest": "Oldest first",
+        "display": "Display",
+        "data": "Data",
         "collapseAll": "Collapse all details",
         "search": "Search logs",
         "noMatches": "No matching logs.",
@@ -52,15 +49,17 @@
     "settings": {
         "title": "Plugin settings",
         "missing": "This source is not installed.",
-        "information": "About the plugin",
-        "parameters": "Settings",
-        "version": "Version",
-        "enabled": "Enabled",
-        "enable": "Enable plugin",
-        "disable": "Disable plugin",
+        "parameters": "Parameters",
+        "enabled": "Use plugin",
+        "publisher": "Publisher",
+        "copyFailed": "Could not copy",
+        "changes": "Unsaved changes",
+        "discardTitle": "Discard changes?",
+        "discard": "Discard",
+        "change": "Change",
+        "help": "About $label",
         "more": "More actions",
         "copied": "Copied",
-        "noSettings": "No settings available.",
         "required": "Required",
         "invalidValue": "Enter a valid value.",
         "requiredValue": "Set a value.",
@@ -70,9 +69,7 @@
         "select": "Select",
         "selected": "Selected: $count",
         "search": "Search options",
-        "secretSaved": "Saved",
-        "secretMissing": "Not set",
-        "secretReplacement": "New value",
+        "secretSaved": "Set",
         "secretRemoved": "Will be removed",
         "secretHint": "Enter a new value",
         "migration": "Settings updated",
@@ -88,8 +85,10 @@
         },
         "permissions": {
             "title": "Permissions",
-            "description": "The plugin requests network access to these domains:",
-            "empty": "No network access requested."
+            "network": "Network access",
+            "added": "New: $host",
+            "count": "Domains: $count",
+            "empty": "No network access"
         },
         "uninstall": {
             "title": "Uninstall plugin?",
@@ -100,7 +99,7 @@
     "signer": {
         "developer": "Shinga developer",
         "trusted": "Trusted publisher",
-        "unknown": "Unknown signed publisher",
+        "unknown": "Unknown publisher",
         "unsigned": "Unsigned local project",
         "invalid": "Invalid signature"
     }

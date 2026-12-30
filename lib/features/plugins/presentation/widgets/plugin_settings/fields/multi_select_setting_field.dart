@@ -9,6 +9,8 @@ final class MultiSelectSettingField extends StatelessWidget {
   /// Creates a compact multi-choice editor.
   const MultiSelectSettingField({
     required this.options,
+    required this.title,
+    required this.trailing,
     required this.value,
     required this.label,
     required this.enabled,
@@ -18,6 +20,12 @@ final class MultiSelectSettingField extends StatelessWidget {
 
   /// Available manifest options.
   final List<PluginSettingOption> options;
+
+  /// Name and help.
+  final Widget title;
+
+  /// Contextual actions and disclosure.
+  final Widget trailing;
 
   /// Stable selected values in selection order.
   final List<String> value;
@@ -43,7 +51,10 @@ final class MultiSelectSettingField extends StatelessWidget {
         itemLabelBuilder: (option) => option.label.resolveLocale(Translations.of(context)),
         title: label,
         searchHint: t.plugins.settings.search,
-        applyText: t.common.apply,
+        applyText: t.common.done,
+        selectedLabel: t.common.selected,
+        allLabel: t.common.all,
+        emptyLabel: t.common.noOptions,
         resetText: t.common.reset,
         closeLabel: t.common.close,
       ),
@@ -56,18 +67,23 @@ final class MultiSelectSettingField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context).plugins.settings;
-    final selected = options.where((option) => value.contains(option.value)).toList();
-    final summary = selected.length <= 2
-        ? selected.map((option) => option.label.resolveLocale(Translations.of(context))).join(', ')
-        : t.selected(count: selected.length);
+    final summary = value.length <= 2
+        ? value
+              .map(
+                (id) => options
+                    .firstWhere((option) => option.value == id)
+                    .label
+                    .resolveLocale(Translations.of(context)),
+              )
+              .join(', ')
+        : t.selected(count: value.length);
 
     return SaListTile(
       enabled: enabled,
       onTap: enabled ? () => _choose(context) : null,
-      tileColor: context.colors.surfaceContainerHigh,
-      contentPadding: const EdgeInsets.all(AppSpacing.s12),
-      title: SaText(summary.isEmpty ? t.select : summary),
-      trailing: const SaIcon(icon: AppIcons.expand),
+      title: title,
+      subtitle: SaText(summary.isEmpty ? t.select : summary),
+      trailing: trailing,
     );
   }
 }
