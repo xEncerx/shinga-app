@@ -7,24 +7,24 @@
     "language": {
         "title": "Language",
         "values": {
-            "ru": "Russian",
+            "ru": "Русский",
             "en": "English",
-            "system": "System"
+            "system": "System default"
         }
     },
     "plugins": {
-        "title": "Plugins",
-        "headersTitle": "Default HTTP headers",
+        "headersTitle": "Plugin HTTP headers",
+        "shortTitle": "HTTP headers",
+        "restore": "Restore defaults",
+        "confirmRestore": "Replace all plugin headers with the built-in defaults?",
+        "edit": "Edit header",
         "name": "Header name",
         "value": "Value",
-        "add": "Header",
-        "delete": "Delete header",
-        "save": "Save",
+        "add": "Add header",
         "invalidName": "Use a valid, non-reserved HTTP header name",
         "duplicate": "This header is already listed",
         "invalidValue": "Shorten the value or remove unsupported characters",
         "tooLarge": "Headers too large. Shorten or remove entries",
-        "loadFailed": "Could not load headers",
         "failed": "Could not save headers"
     },
     "network": {
@@ -35,23 +35,27 @@
         "custom": "Custom",
         "url": "HTTP proxy URL",
         "invalid": "Enter a valid HTTP proxy URL",
-        "test": "Check connection",
+        "test": "Test",
+        "active": "In use",
+        "previous": "Previous address in use",
+        "pending": "Testing connection",
+        "connected": "Connection successful",
+        "disconnected": "Connection failed",
         "apply": "Apply",
         "saveFailure": "Could not apply settings. Previous network settings remain active."
     },
     "appearance": {
-        "title": "Appearance",
+        "title": "Interface",
         "themeTitle": "Theme",
         "themeMode": {
-            "title": "Theme mode",
             "values": {
                 "light": "Light",
                 "dark": "Dark",
-                "system": "Auto"
+                "system": "System"
             }
         },
         "colorScheme": {
-            "title": "Color Scheme",
+            "title": "Color palette",
             "blue": "Blue",
             "green": "Green",
             "neutral": "Neutral",
@@ -62,33 +66,37 @@
             "yellow": "Yellow"
         },
         "titleButtonStyle": {
-            "title": "Title Button Style",
+            "title": "Title layout",
             "list": "List",
             "grid": "Grid"
         }
     },
     "reader": {
-        "title": "Reader",
+        "title": "Reading",
         "readMode": {
-            "title": "Read Mode",
+            "title": "Open chapters",
             "values": {
-                "webView": "Built-in Browser",
-                "externalBrowser": "External Browser"
+                "webView": "In the app",
+                "externalBrowser": "In external browser",
+                "browser": "In browser"
             }
         },
         "adBlocker": {
-            "title": "Ad Blocker",
-            "enable": "Enable",
-            "disable": "Disable",
+            "title": "Ad blocking",
             "filters": "Filters",
-            "rules": "Rules",
-            "filterSubscriptions": "Filter Subscriptions:",
-            "saveFilters": {
-                "title": "Save Filters",
-                "success": "Filters saved successfully."
-            },
+            "rules": "Active rules: $count",
+            "empty": "No active rules",
+            "failed": "Could not load all filters",
+            "add": "Add filter",
+            "edit": "Edit filter",
+            "url": "Filter URL",
+            "invalid": "Enter a valid HTTP or HTTPS URL",
+            "duplicate": "This filter is already listed",
+            "paste": "Paste",
+            "pasteFailed": "Could not paste text",
             "clearCache": {
                 "title": "Clear Cache",
+                "failed": "Could not clear the filter cache",
                 "description": "This action will delete all downloaded ad blocker rules. Are you sure you want to continue?",
                 "success": "Ad blocker cache cleared successfully."
             }

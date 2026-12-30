@@ -34,14 +34,30 @@ class SaListGroup extends StatelessWidget {
         ],
       );
     }
-    return ListView.separated(
-      padding: EdgeInsets.zero,
-      itemCount: _count!,
-      separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.s2),
-      itemBuilder: (context, index) =>
-          _GroupRow(index: index, count: _count, child: _builder!(context, index)),
+    return CustomScrollView(
+      slivers: [SaSliverListGroup(itemCount: _count!, itemBuilder: _builder!)],
     );
   }
+}
+
+/// Lazy connected rows in a page that already owns its scroll view.
+class SaSliverListGroup extends StatelessWidget {
+  /// Builds only visible rows and the viewport cache.
+  const SaSliverListGroup({required this.itemCount, required this.itemBuilder, super.key});
+
+  /// Number of connected rows.
+  final int itemCount;
+
+  /// Supplies a tile, with joins assigned by the group.
+  final IndexedWidgetBuilder itemBuilder;
+
+  @override
+  Widget build(BuildContext context) => SliverList.separated(
+    itemCount: itemCount,
+    separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.s2),
+    itemBuilder: (context, index) =>
+        _GroupRow(index: index, count: itemCount, child: itemBuilder(context, index)),
+  );
 }
 
 class _GroupRow extends InheritedWidget {

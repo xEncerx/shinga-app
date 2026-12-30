@@ -40,7 +40,36 @@ final class _QueuedSettings implements AppSettingsRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+final class _RecoveringSettings implements AppSettingsRepository {
+  int attempts = 0;
+  final updates = StreamController<AppSettings>();
+
+  @override
+  Stream<AppSettings> watchSettings() =>
+      ++attempts == 1 ? Stream.error(const StorageReadFailure()) : updates.stream;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
+  test('initial read retry resubscribes once and continues observing durable changes', () async {
+    final repository = _RecoveringSettings();
+    final owner = AppSettingsCubit(repository);
+    addTearDown(repository.updates.close);
+    addTearDown(owner.close);
+    final failure = await owner.stream.firstWhere((state) => state.failure != null);
+    expect(failure.hasLoaded, isFalse);
+    await Future.wait([owner.retryLoading(), owner.retryLoading()]);
+    expect(owner.state.hasLoaded, isFalse);
+    expect(owner.state.failure, isNull);
+    repository.updates.add(AppSettings.defaults.copyWith(language: AppLanguage.ru));
+    expect((await owner.stream.first).settings.language, AppLanguage.ru);
+    repository.updates.add(AppSettings.defaults.copyWith(language: AppLanguage.en));
+    expect((await owner.stream.first).settings.language, AppLanguage.en);
+    expect(repository.attempts, 2);
+  });
+
   test('adblock failure belongs only to its own queued write', () async {
     final repository = _QueuedSettings();
     final controller = AppSettingsCubit(repository);

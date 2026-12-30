@@ -16,6 +16,10 @@ enum _AdBlockerWriteKind { toggle, filters }
 class AppSettingsCubit extends Cubit<AppSettingsState> {
   /// Creates an [AppSettingsCubit] instance.
   AppSettingsCubit(this._appSettingsRepository) : super(const AppSettingsState()) {
+    _observe();
+  }
+
+  void _observe() {
     _settingsSubscription = _appSettingsRepository.watchSettings().listen(
       (settings) {
         if (!_closing) {
@@ -33,10 +37,23 @@ class AppSettingsCubit extends Cubit<AppSettingsState> {
 
   /// The repository used to access application settings.
   final AppSettingsRepository _appSettingsRepository;
-  late final StreamSubscription<AppSettings> _settingsSubscription;
+  late StreamSubscription<AppSettings> _settingsSubscription;
   bool _closing = false;
   Future<void> _writes = Future<void>.value();
   int _pendingWrites = 0;
+
+  /// Reopens the persisted stream after a failed initial observation.
+  Future<void> retryLoading() async {
+    if (_closing || state.hasLoaded || state.failure == null) return;
+    emit(state.copyWith(clearFailure: true));
+    try {
+      await _settingsSubscription.cancel();
+      if (!_closing) _observe();
+    } on Exception catch (error, stack) {
+      addError(StateError('Settings retry failed (${error.runtimeType})'), stack);
+      if (!_closing) emit(state.copyWith(failure: const StorageReadFailure()));
+    }
+  }
 
   /// Changes the reading mode setting.
   Future<void> changeReadMode(TitleReadMode readMode) =>
@@ -104,7 +121,8 @@ class AppSettingsCubit extends Cubit<AppSettingsState> {
                   context: ErrorDescription('while saving settings during shutdown'),
                 ),
               );
-            } else {
+            } else if (kind != _AdBlockerWriteKind.filters) {
+              // Filter writes report their own failure inside the active editor.
               emit(state.copyWith(failure: failure));
             }
           },
@@ -133,7 +151,9 @@ class AppSettingsCubit extends Cubit<AppSettingsState> {
         }
         if (!_closing) {
           addError(error, stack);
-          emit(state.copyWith(failure: const StorageWriteFailure()));
+          if (kind != _AdBlockerWriteKind.filters) {
+            emit(state.copyWith(failure: const StorageWriteFailure()));
+          }
         } else {
           FlutterError.reportError(
             FlutterErrorDetails(

@@ -1,4 +1,5 @@
 import 'package:auto_route/auto_route.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/core/router/app_router.dart';
 import 'package:shinga/features/reader/utils/utils.dart';
@@ -124,10 +125,11 @@ class _WebViewNavigationBarState extends State<WebViewNavigationBar> {
               value: 'home',
               child: Center(child: SaText(t.reader.webview.openHomeBrowser)),
             ),
-            PopupMenuItem(
-              value: 'adblock',
-              child: Center(child: SaText(t.reader.webview.adBlockerSettings)),
-            ),
+            if (AdblockService.supportedPlatforms.contains(defaultTargetPlatform))
+              PopupMenuItem(
+                value: 'adblock',
+                child: Center(child: SaText(t.reader.webview.adBlockerSettings)),
+              ),
           ],
         ),
       ],

@@ -182,6 +182,7 @@ class _Selection extends StatefulWidget {
 
 class _SelectionState extends State<_Selection> {
   bool? _available;
+  bool _grid = true;
   String _topic = sampleTopics.first;
   SaSelectionIntent _include = SaSelectionIntent.neutral;
   SaSelectionIntent _filter = SaSelectionIntent.neutral;
@@ -192,6 +193,18 @@ class _SelectionState extends State<_Selection> {
     Sample(
       'Single choice',
       SampleStack([
+        SaChoiceCards<bool>(
+          value: _grid,
+          onChanged: (value) => setState(() => _grid = value),
+          choices: const [
+            (value: false, label: 'List', preview: SaIcon(icon: AppIcons.book)),
+            (
+              value: true,
+              label: 'Grid',
+              preview: SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.gridView)),
+            ),
+          ],
+        ),
         SampleChoice(
           'Topic',
           {for (final topic in sampleTopics) topic: topic},

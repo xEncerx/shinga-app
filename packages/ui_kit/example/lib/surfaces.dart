@@ -73,6 +73,28 @@ class _ListsState extends State<_Lists> {
       ),
     ),
     SaSection(
+      title: const SaText('Scrolling connected rows'),
+      child: SizedBox(
+        height: 184,
+        child: CustomScrollView(
+          primary: false,
+          slivers: [
+            SaSliverListGroup(
+              itemCount: _Frequency.values.length,
+              itemBuilder: (context, index) {
+                final item = _Frequency.values[index];
+                return SaListTile(
+                  title: SaText(item.label),
+                  trailing: item == _frequency ? const SaIcon(icon: AppIcons.check) : null,
+                  onTap: () => setState(() => _frequency = item),
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    ),
+    SaSection(
       title: const SaText('Standalone'),
       child: SaExpansionTile(
         title: const SaText('Digest preview'),

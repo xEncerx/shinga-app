@@ -4,6 +4,7 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/core/core.dart';
+import 'package:shinga/features/settings/presentation/widgets/settings_content.dart';
 import 'package:shinga/features/sync/presentation/state/sync_controller.dart';
 import 'package:shinga/features/sync/presentation/widgets/review_badge.dart';
 import 'package:shinga/features/sync/presentation/widgets/sync_controls.dart';
@@ -29,34 +30,38 @@ class SyncPage extends StatelessWidget {
         state.conflicts > 0 || state.issueCount > 0,
       );
     });
-    return SaNavigationScaffold(
-      appBar: AppBar(
-        leading: const SaBackButton(),
-        title: SaText(context.t.sync.title),
-        actions: [if (active && !blocked) const _Actions()],
-      ),
-      body: SyncBody(
-        center: !active,
-        width: active ? null : 400,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          spacing: AppSpacing.s24,
-          children: [
-            if (alert) const SyncAlert(),
-            if (opening)
-              const SaLoadingIndicator()
-            else if (active)
-              const SyncColumns(
-                first: _Status(),
-                second: _Links(),
-                alignment: WrapCrossAlignment.center,
-              )
-            else
-              _Start(key: const ValueKey('start'), blocked: blocked, joining: joining),
-            if (!active && local) const _Links(),
-          ],
-        ),
-      ),
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      spacing: AppSpacing.s24,
+      children: [
+        if (alert) const SyncAlert(),
+        if (opening)
+          const SaLoadingIndicator()
+        else if (active)
+          const SyncColumns(
+            first: _Status(),
+            second: _Links(),
+            alignment: WrapCrossAlignment.center,
+          )
+        else
+          _Start(key: const ValueKey('start'), blocked: blocked, joining: joining),
+        if (!active && local) const _Links(),
+      ],
+    );
+    return SettingsContent(
+      title: context.t.sync.title,
+      actions: [if (active && !blocked) const _Actions()],
+      sliver: active
+          ? SliverToBoxAdapter(child: content)
+          : SliverFillRemaining(
+              hasScrollBody: false,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 400),
+                  child: SizedBox(width: double.infinity, child: content),
+                ),
+              ),
+            ),
     );
   }
 }

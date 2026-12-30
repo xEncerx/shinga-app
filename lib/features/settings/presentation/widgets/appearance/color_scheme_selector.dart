@@ -1,75 +1,80 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/features/settings/settings.dart';
+import 'package:shinga/i18n/i18n.dart';
 import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// A widget that displays a selectable list of color schemes.
+/// Selectable accent samples with a ring and check for the current palette.
 class ColorSchemeSelector extends StatelessWidget {
-  /// Creates a [ColorSchemeSelector] widget.
-  const ColorSchemeSelector({
-    required this.currentScheme,
-    super.key,
-  });
+  /// Creates the palette options.
+  const ColorSchemeSelector({required this.currentScheme, super.key});
 
-  /// The currently selected color scheme.
+  /// Current application palette.
   final AppColorScheme currentScheme;
 
   @override
   Widget build(BuildContext context) {
-    return BlocSelector<AppSettingsCubit, AppSettingsState, AppThemeMode>(
-      selector: (state) => state.settings.themeMode,
-      builder: (_, themeMode) => Wrap(
-        runSpacing: AppSpacing.s4,
-        spacing: AppSpacing.s4,
-        children: AppColorScheme.values.map((scheme) {
-          final isSelected = scheme == currentScheme;
-          final primaryColor = Theme.of(context).effectivePrimaryColor(scheme.toColorScheme());
-          final labels = Translations.of(context).settings.appearance.colorScheme;
-          final label = switch (scheme) {
-            AppColorScheme.shadBlue => labels.blue,
-            AppColorScheme.shadGreen => labels.green,
-            AppColorScheme.shadNeutral => labels.neutral,
-            AppColorScheme.shadOrange => labels.orange,
-            AppColorScheme.shadRed => labels.red,
-            AppColorScheme.shadRose => labels.rose,
-            AppColorScheme.shadViolet => labels.violet,
-            AppColorScheme.shadYellow => labels.yellow,
-          };
-
-          return Semantics(
-            label: label,
-            selected: isSelected,
-            button: true,
+    final t = context.t;
+    final theme = Theme.of(context);
+    final duration = AppMotion.feedback(context);
+    
+    return Wrap(
+      spacing: AppSpacing.s4,
+      runSpacing: AppSpacing.s4,
+      children: AppColorScheme.values.map((scheme) {
+        final selected = scheme == currentScheme;
+        final color = theme.effectivePrimaryColor(scheme.toColorScheme());
+        final label = scheme.i18n(t);
+        return Semantics(
+          label: label,
+          selected: selected,
+          button: true,
+          inMutuallyExclusiveGroup: true,
+          child: Tooltip(
+            message: label,
+            excludeFromSemantics: true,
             child: InkWell(
-              mouseCursor: SystemMouseCursors.click,
-              borderRadius: BorderRadius.circular(20),
+              customBorder: const CircleBorder(),
               onTap: () => context.read<AppSettingsCubit>().changeColorScheme(scheme),
-              child: SizedBox(
-                width: 40,
-                height: 40,
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  padding: const EdgeInsets.all(AppSpacing.s6),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: isSelected ? primaryColor : Colors.transparent,
-                      width: isSelected ? 2 : 0,
-                    ),
-                  ),
-                  child: DecoratedBox(
+              child: SizedBox.square(
+                dimension: 48,
+                child: Center(
+                  child: AnimatedContainer(
+                    duration: duration,
+                    curve: AppMotion.curve,
                     decoration: BoxDecoration(
-                      color: primaryColor,
                       shape: BoxShape.circle,
+                      border: Border.all(
+                        width: selected ? 2 : 0,
+                        color: selected ? color : color.withValues(alpha: 0),
+                      ),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSpacing.s4),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+                        child: SizedBox.square(
+                          dimension: 32,
+                          child: selected
+                              ? Center(
+                                  child: SaIcon(
+                                    icon: AppIcons.check,
+                                    color: context.colors.onPrimary,
+                                    size: 20,
+                                  ),
+                                )
+                              : null,
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          );
-        }).toList(),
-      ),
+          ),
+        );
+      }).toList(),
     );
   }
 }

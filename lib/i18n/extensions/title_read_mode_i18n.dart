@@ -1,11 +1,14 @@
 import 'package:shinga/features/settings/domain/domain.dart';
 import 'package:shinga/i18n/translations.g.dart';
 
-/// Extension on [TitleReadModeI18n] to resolve its localized string representation.
-extension TitleReadModeI18n on TitleReadMode {
-  /// Returns the localized string corresponding to this [TitleReadModeI18n] value.
-  String get i18n => switch (this) {
-    TitleReadMode.webView => t.settings.reader.readMode.values.webView,
-    TitleReadMode.externalBrowser => t.settings.reader.readMode.values.externalBrowser,
-  };
+/// Chapter opening choices.
+extension TitleReadModeX on TitleReadMode {
+  /// Returns a concise option on compact cards.
+  String i18n(Translations t, {bool compact = false}) {
+    final valuesT = t.settings.reader.readMode.values;
+    return switch (this) {
+      TitleReadMode.webView => valuesT.webView,
+      TitleReadMode.externalBrowser => compact ? valuesT.browser : valuesT.externalBrowser,
+    };
+  }
 }

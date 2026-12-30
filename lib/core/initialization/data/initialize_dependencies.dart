@@ -198,6 +198,7 @@ final Map<String, FutureOr<void> Function($MutableDependencies deps)> _initializ
     final adBlocker = await adBlockerService.initialize();
     deps
       ..webViewObserver = observer
+      ..filters = adBlockerService
       ..adBlocker = adBlocker;
   },
 

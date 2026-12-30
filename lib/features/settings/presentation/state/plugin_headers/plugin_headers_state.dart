@@ -32,16 +32,13 @@ enum HeaderProblem {
 /// Header validation rejected the draft.
 final class PluginHeaders$Invalid extends PluginHeadersState {
   /// Creates a validation rejection.
-  const PluginHeaders$Invalid(this.index, this.problem);
-
-  /// Position in the submitted draft, invalidated on any edit.
-  final int index;
+  const PluginHeaders$Invalid(this.problem);
 
   /// Correction to show beside the affected field.
   final HeaderProblem problem;
 
   @override
-  List<Object?> get props => [index, problem];
+  List<Object?> get props => [problem];
 }
 
 /// The atomic settings write is in progress.

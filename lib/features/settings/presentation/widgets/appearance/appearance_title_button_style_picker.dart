@@ -1,150 +1,85 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/features/settings/settings.dart';
+import 'package:shinga/i18n/i18n.dart';
 import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// A widget that allows selecting the title display style.
+/// Selects how results and library titles are rendered.
 class AppearanceTitleButtonStylePicker extends StatelessWidget {
-  /// Creates an [AppearanceTitleButtonStylePicker] widget.
+  /// Creates the layout previews.
   const AppearanceTitleButtonStylePicker({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final t = Translations.of(context);
+    final t = context.t;
+    final current = context.select<AppSettingsCubit, TitleButtonStyle>(
+      (owner) => owner.state.settings.titleButtonStyle,
+    );
 
-    return SaCard(
-      child: SaSection(
-        title: SaText(t.settings.appearance.titleButtonStyle.title),
-        icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.gridView)),
-        child: BlocSelector<AppSettingsCubit, AppSettingsState, TitleButtonStyle>(
-          selector: (state) => state.settings.titleButtonStyle,
-          builder: (context, titleButtonStyle) {
-            return Row(
-              spacing: AppSpacing.s16,
-              children: [
-                _TitleButtonStyleOption(
-                  label: t.settings.appearance.titleButtonStyle.list,
-                  isSelected: titleButtonStyle == TitleButtonStyle.tile,
-                  onTap: () => context.read<AppSettingsCubit>().changeTitleButtonStyle(
-                    TitleButtonStyle.tile,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: AppSpacing.s12,
+      children: [
+        SettingsHeading(t.settings.appearance.titleButtonStyle.title),
+        SaChoiceCards(
+          value: current,
+          onChanged: context.read<AppSettingsCubit>().changeTitleButtonStyle,
+          choices: [
+            for (final layout in [TitleButtonStyle.tile, TitleButtonStyle.card])
+              (
+                value: layout,
+                label: layout.i18n(t),
+                preview: CustomPaint(
+                  size: const Size(128, 68),
+                  painter: _TitlePreview(
+                    layout,
+                    layout == current ? context.colors.primary : context.colors.onSurfaceVariant,
                   ),
-                  child: const _ListPreview(),
                 ),
-                _TitleButtonStyleOption(
-                  label: t.settings.appearance.titleButtonStyle.grid,
-                  isSelected: titleButtonStyle == TitleButtonStyle.card,
-                  onTap: () => context.read<AppSettingsCubit>().changeTitleButtonStyle(
-                    TitleButtonStyle.card,
-                  ),
-                  child: const _GridPreview(),
-                ),
-              ],
-            );
-          },
+              ),
+          ],
         ),
-      ),
+      ],
     );
   }
 }
 
-class _TitleButtonStyleOption extends StatelessWidget {
-  const _TitleButtonStyleOption({
-    required this.label,
-    required this.isSelected,
-    required this.onTap,
-    required this.child,
-  });
+class _TitlePreview extends CustomPainter {
+  const _TitlePreview(this.layout, this.color);
 
-  final String label;
-  final bool isSelected;
-  final VoidCallback onTap;
-  final Widget child;
+  final TitleButtonStyle layout;
+  final Color color;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Semantics(
-      label: label,
-      selected: isSelected,
-      button: true,
-      child: InkWell(
-        onTap: onTap,
-        mouseCursor: SystemMouseCursors.click,
-        borderRadius: BorderRadius.circular(AppRadius.r16),
-        child: Container(
-          width: 80,
-          height: 110,
-          padding: const EdgeInsets.all(AppSpacing.s4),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppRadius.r16),
-            border: Border.all(
-              color: isSelected ? colors.primary : colors.outline,
-              width: 2.5,
-            ),
-            color: isSelected ? colors.secondaryContainer : colors.surfaceContainerHighest,
-          ),
-          child: Stack(
-            children: [
-              child,
-              if (isSelected)
-                Align(
-                  alignment: Alignment.bottomRight,
-                  child: SaIcon(
-                    icon: AppIcons.success,
-                    size: 18,
-                    color: colors.primary,
-                  ),
-                ),
-            ],
-          ),
-        ),
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint();
+    canvas
+      ..save()
+      ..scale(size.width / 128, size.height / 68);
+    void block(double x, double y, double width, double height, double opacity) => canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(x, y, width, height),
+        const Radius.circular(AppRadius.r4),
       ),
+      paint..color = color.withValues(alpha: opacity),
     );
+    for (var i = 0; i < 3; i++) {
+      switch (layout) {
+        case TitleButtonStyle.card:
+          final x = i * 45.0;
+          block(x, 4, 38, 51, .3 + .15 * i);
+          block(x, 60, 30, 5, .75);
+        case TitleButtonStyle.tile:
+          final y = i * 24.0;
+          block(0, y, 17, 20, .4);
+          block(24, y + 3, i == 1 ? 70 : 94, 5, .75);
+          block(24, y + 12, 50, 4, .35);
+      }
+    }
+    canvas.restore();
   }
-}
-
-class _ListPreview extends StatelessWidget {
-  const _ListPreview();
 
   @override
-  Widget build(BuildContext context) {
-    return ListView.separated(
-      itemCount: 4,
-      separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.s8),
-      padding: const EdgeInsets.all(AppSpacing.s4),
-      itemBuilder: (_, _) => DecoratedBox(
-        decoration: BoxDecoration(
-          color: context.colors.onSurfaceVariant.withValues(alpha: 0.4),
-          borderRadius: BorderRadius.circular(AppRadius.full),
-        ),
-        child: const SizedBox(height: 8),
-      ),
-    );
-  }
-}
-
-class _GridPreview extends StatelessWidget {
-  const _GridPreview();
-
-  @override
-  Widget build(BuildContext context) {
-    return GridView.count(
-      crossAxisCount: 2,
-      physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: AppSpacing.s8,
-      crossAxisSpacing: AppSpacing.s8,
-      padding: const EdgeInsets.all(AppSpacing.s8).copyWith(top: AppSpacing.s4),
-      childAspectRatio: 3 / 4,
-      children: List.generate(
-        4,
-        (_) => DecoratedBox(
-          decoration: BoxDecoration(
-            color: context.colors.onSurfaceVariant.withValues(alpha: 0.4),
-            borderRadius: BorderRadius.circular(AppRadius.r4),
-          ),
-        ),
-      ),
-    );
-  }
+  bool shouldRepaint(_TitlePreview old) => old.layout != layout || old.color != color;
 }

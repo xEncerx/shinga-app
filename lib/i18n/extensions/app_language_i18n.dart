@@ -1,12 +1,15 @@
 import 'package:shinga/features/settings/domain/domain.dart';
 import 'package:shinga/i18n/translations.g.dart';
 
-/// Extension on [AppLanguage] to resolve its localized string representation.
-extension AppLanguageI18n on AppLanguage {
-  /// Returns the localized string corresponding to this [AppLanguage].
-  String get i18n => switch (this) {
-    AppLanguage.ru => t.settings.language.values.ru,
-    AppLanguage.en => t.settings.language.values.en,
-    AppLanguage.system => t.settings.language.values.system,
-  };
+/// Language picker labels.
+extension AppLanguageX on AppLanguage {
+  /// Names explicit languages in their own language.
+  String i18n(Translations t) {
+    final valuesT = t.settings.language.values;
+    return switch (this) {
+      AppLanguage.system => valuesT.system,
+      AppLanguage.en => valuesT.en,
+      AppLanguage.ru => valuesT.ru,
+    };
+  }
 }

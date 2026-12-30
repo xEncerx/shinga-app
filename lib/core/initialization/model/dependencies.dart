@@ -7,6 +7,7 @@ import 'package:shinga/core/core.dart';
 import 'package:shinga/features/library/library.dart';
 import 'package:shinga/features/plugins/plugins.dart';
 import 'package:shinga/features/search/domain/search_history_repository.dart';
+import 'package:shinga/features/settings/application/ad_blocker_control.dart';
 import 'package:shinga/features/settings/domain/network_settings.dart';
 import 'package:shinga/features/settings/domain/repositories/app_settings_repository.dart';
 import 'package:shinga/features/sync/presentation/state/sync_controller.dart';
@@ -58,6 +59,9 @@ abstract interface class Dependencies {
   /// AdBlocker service
   abstract final AdblockService adBlocker;
 
+  /// Application-owned filter engine status and recovery actions.
+  abstract final AdBlockerControl filters;
+
   /// WebView observer
   abstract final StreamWebViewObserver webViewObserver;
 
@@ -108,6 +112,8 @@ final class $MutableDependencies implements Dependencies {
   @override
   late AdblockService adBlocker;
   @override
+  late AdBlockerControl filters;
+  @override
   late StreamWebViewObserver webViewObserver;
   @override
   late AppRouter appRouter;
@@ -129,6 +135,7 @@ final class $MutableDependencies implements Dependencies {
     networkSettings: networkSettings,
     validatePluginHeaders: validatePluginHeaders,
     adBlocker: adBlocker,
+    filters: filters,
     webViewObserver: webViewObserver,
     appRouter: appRouter,
     disposer: _disposer,
@@ -149,6 +156,7 @@ final class _$ImmutableDependencies implements Dependencies {
     required this.networkSettings,
     required this.validatePluginHeaders,
     required this.adBlocker,
+    required this.filters,
     required this.webViewObserver,
     required this.appRouter,
     required this._disposer,
@@ -182,6 +190,8 @@ final class _$ImmutableDependencies implements Dependencies {
   final Map<String, String> Function(Iterable<MapEntry<String, String>>) validatePluginHeaders;
   @override
   final AdblockService adBlocker;
+  @override
+  final AdBlockerControl filters;
   @override
   final StreamWebViewObserver webViewObserver;
   @override
