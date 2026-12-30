@@ -253,6 +253,7 @@ class _SyncInvitePageState extends State<SyncInvitePage> with _PairingVisibility
       ),
     );
     final request = context.selectSync((state) => state.requests.firstOrNull);
+    final local = context.selectSync((state) => state.online);
     final deadline = _deadline;
     final code = _code;
     final live =
@@ -313,7 +314,11 @@ class _SyncInvitePageState extends State<SyncInvitePage> with _PairingVisibility
                         SaText(name, style: AppTextStyle.titleLarge, textAlign: TextAlign.center),
                       _Remaining(deadline),
                       SaText(
-                        discoveryFailed ? pairT.discovery : pairT.visible,
+                        !local
+                            ? pairT.remote
+                            : discoveryFailed
+                            ? pairT.discovery
+                            : pairT.visible,
                         textAlign: TextAlign.center,
                       ),
                       if (discoveryFailed)
@@ -597,7 +602,9 @@ class _SyncJoinPageState extends State<SyncJoinPage> with _PairingVisibility {
           !_sync.state.blocked &&
           !_sync.state.joining &&
           _sync.state.member == null) {
-        await _report(_sync.join(widget.name, text: text, candidate: candidate));
+        await _report(
+          _sync.join(widget.name, text: text, candidate: candidate, pasted: input == _Input.paste),
+        );
       }
     } on Exception catch (error) {
       if (mounted && _visible && _visit == visit) {

@@ -53,11 +53,19 @@ dependencies:
   qr_flutter: ^4.1.0
   share_plus: ^13.3.1
   shinga_cloud:
-    path: ../shinga-cloud
+    git:
+      url: https://github.com/xEncerx/shinga-cloud.git
+      ref: 358fff0b3fea763addbeb48b6305629120391acd
   shinga_library:
-    path: ../shinga-cloud/packages/shinga_library
+    git:
+      url: https://github.com/xEncerx/shinga-cloud.git
+      ref: 358fff0b3fea763addbeb48b6305629120391acd
+      path: packages/shinga_library
   shinga_pki:
-    path: ../shinga-cloud/packages/shinga_pki
+    git:
+      url: https://github.com/xEncerx/shinga-cloud.git
+      ref: 358fff0b3fea763addbeb48b6305629120391acd
+      path: packages/shinga_pki
   shinga_plugin_sdk:
     path: packages/shinga_plugin_sdk
   slang: ^4.19.2

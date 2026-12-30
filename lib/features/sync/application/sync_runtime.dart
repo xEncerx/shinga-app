@@ -180,9 +180,21 @@ final class SyncRuntime {
   }
 
   /// Begins the exact selected invitation only after the caller confirmed merge.
-  Future<void> join(String name, {String? text, NearbyDevice? candidate}) async {
-    final invite = candidate == null ? GroupInvitation.scan(text!) : await lan.select(candidate);
-    if (!lan.allows(invite.direct.address)) throw TrustFailure.disconnected;
+  Future<void> join(
+    String name, {
+    String? text,
+    NearbyDevice? candidate,
+    bool pasted = false,
+  }) async {
+    final invite = candidate != null
+        ? await lan.select(candidate)
+        : pasted
+        ? GroupInvitation.verified(text!)
+        : GroupInvitation.scan(text!);
+    if (!lan.foreground ||
+        !invite.recovery && invite.relay == null && !lan.allows(invite.direct!.address)) {
+      throw TrustFailure.disconnected;
+    }
     _nextPoll = null;
     _schedule(await session.submit(invite, name, localDevice));
   }

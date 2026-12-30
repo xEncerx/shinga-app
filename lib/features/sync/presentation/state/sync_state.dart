@@ -20,6 +20,9 @@ enum SyncStatus {
   /// Current exchanges with all connected devices are confirmed.
   synchronized,
 
+  /// At least one working connection alongside independent issues.
+  partial,
+
   /// A storage or protocol failure needs attention.
   blocked,
 }
@@ -158,15 +161,14 @@ final class SyncState extends Equatable {
       return SyncStatus.blocked;
     }
     if (!enabled) return SyncStatus.off;
-    if (problem != null && problem != SyncProblem.offline ||
-        issueCount > 0 ||
-        failedPeers.isNotEmpty) {
-      return SyncStatus.blocked;
-    }
     if (remoteCount == 0) return SyncStatus.waiting;
-    if (!online) return SyncStatus.offline;
-    if (onlineCount == 0) return SyncStatus.absent;
+    final attention = problem != null && problem != SyncProblem.offline || failedPeers.isNotEmpty;
+    if (onlineCount == 0) {
+      if (attention) return SyncStatus.blocked;
+      return online ? SyncStatus.absent : SyncStatus.offline;
+    }
     if (progress || operation == SyncOperation.retrying) return SyncStatus.exchanging;
+    if (attention || issueCount > 0 || onlineCount < remoteCount) return SyncStatus.partial;
     return SyncStatus.synchronized;
   }
 

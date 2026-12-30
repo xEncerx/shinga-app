@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:shinga/features/sync/application/server_enrollment.dart';
 import 'package:shinga/features/sync/application/sync_outcome.dart';
 import 'package:shinga/features/sync/application/sync_runtime.dart';
 import 'package:shinga_cloud/shinga_cloud.dart';
@@ -197,12 +198,19 @@ final class SyncCubit extends Cubit<SyncState> {
   Future<({int titles, bool deletions})> impact() => _store.mergeImpact();
 
   /// Submit a verified link or an explicitly selected nearby result.
-  Future<SyncProblem?> join(String name, {String? text, NearbyDevice? candidate}) =>
-      _command(() => _runtime.join(name, text: text, candidate: candidate));
+  Future<SyncProblem?> join(
+    String name, {
+    String? text,
+    NearbyDevice? candidate,
+    bool pasted = false,
+  }) => _command(() => _runtime.join(name, text: text, candidate: candidate, pasted: pasted));
 
   /// Reconcile cancellation or explicitly abandon an uncertain request.
   Future<SyncProblem?> cancel({bool abandon = false}) =>
       _command(() => _runtime.session.cancel(abandon: abandon));
+
+  /// Scope server approval to the membership visible when the surface opened.
+  ServerEnrollment serverEnrollment() => ServerEnrollment(_runtime);
 
   /// Issue a five-minute invitation.
   Future<SyncProblem?> invite() => _command(_runtime.lan.invite, operation: SyncOperation.inviting);

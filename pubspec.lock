@@ -1392,30 +1392,38 @@ packages:
   shinga_cloud:
     dependency: "direct main"
     description:
-      path: "../shinga-cloud"
-      relative: true
-    source: path
+      path: "."
+      ref: "358fff0b3fea763addbeb48b6305629120391acd"
+      resolved-ref: "358fff0b3fea763addbeb48b6305629120391acd"
+      url: "https://github.com/xEncerx/shinga-cloud.git"
+    source: git
     version: "0.1.0"
   shinga_library:
     dependency: "direct main"
     description:
-      path: "../shinga-cloud/packages/shinga_library"
-      relative: true
-    source: path
+      path: "packages/shinga_library"
+      ref: "358fff0b3fea763addbeb48b6305629120391acd"
+      resolved-ref: "358fff0b3fea763addbeb48b6305629120391acd"
+      url: "https://github.com/xEncerx/shinga-cloud.git"
+    source: git
     version: "0.1.0"
   shinga_msgpack:
     dependency: transitive
     description:
-      path: "../shinga-cloud/packages/shinga_msgpack"
-      relative: true
-    source: path
+      path: "packages/shinga_msgpack"
+      ref: "358fff0b3fea763addbeb48b6305629120391acd"
+      resolved-ref: "358fff0b3fea763addbeb48b6305629120391acd"
+      url: "https://github.com/xEncerx/shinga-cloud.git"
+    source: git
     version: "0.1.0"
   shinga_pki:
     dependency: "direct main"
     description:
-      path: "../shinga-cloud/packages/shinga_pki"
-      relative: true
-    source: path
+      path: "packages/shinga_pki"
+      ref: "358fff0b3fea763addbeb48b6305629120391acd"
+      resolved-ref: "358fff0b3fea763addbeb48b6305629120391acd"
+      url: "https://github.com/xEncerx/shinga-cloud.git"
+    source: git
     version: "0.1.0"
   sky_engine:
     dependency: transitive

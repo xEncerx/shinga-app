@@ -14,6 +14,7 @@ extension SyncStatusX on SyncStatus {
       SyncStatus.exchanging => statusT.exchanging,
       SyncStatus.absent => statusT.absent,
       SyncStatus.synchronized => statusT.synchronized,
+      SyncStatus.partial => statusT.partial,
       SyncStatus.blocked => statusT.blocked,
     };
   }
@@ -21,6 +22,19 @@ extension SyncStatusX on SyncStatus {
 
 /// Actionable errors without raw platform or enrollment details.
 extension SyncProblemX on SyncProblem {
+  /// Describes a setup failure without referring to a device invitation.
+  String serverMessage(Translations t, {required bool recovering, required bool pasting}) {
+    final serverT = t.sync.server;
+    return switch (this) {
+      SyncProblem.trust || SyncProblem.lost => serverT.trust,
+      SyncProblem.expired => recovering ? serverT.retryExpired : serverT.expired,
+      SyncProblem.invalid when pasting && !recovering => serverT.invalid,
+      SyncProblem.rejected => serverT.rejected,
+      SyncProblem.invalid || SyncProblem.offline || SyncProblem.uncertain => serverT.failed,
+      _ => i18n(t),
+    };
+  }
+
   /// Returns a localized recovery action.
   String i18n(Translations t) {
     final problemT = t.sync.problem;

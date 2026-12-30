@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shinga/core/core.dart';
 import 'package:shinga/features/sync/application/sync_outcome.dart';
 import 'package:shinga/features/sync/presentation/state/sync_controller.dart';
+import 'package:shinga/features/sync/presentation/view/server_surface.dart';
 import 'package:shinga/features/sync/presentation/widgets/sync_controls.dart';
 import 'package:shinga/i18n/i18n.dart';
 import 'package:shinga/i18n/translations.g.dart';
@@ -42,13 +43,52 @@ class SyncDevicesPage extends StatelessWidget {
       ),
     );
     // Keyboard insets can temporarily hide the island without changing layout.
-    final floating = SaNavigationInset.leadingOf(context) == 0;
-    void invite() => context.router.push(const SyncInviteRoute());
+    final inset = SaNavigationInset.maybeOf(context);
+    final floating = inset == null
+        ? MediaQuery.sizeOf(context).shortestSide < AppBreakpoints.tablet
+        : inset.leading == 0;
+    final choices = <SaFloatingActionItem<_Add>>[
+      (
+        value: _Add.invite,
+        icon: const SaIconSource.huge(HugeIconsStrokeRounded.qrCodeScan),
+        label: syncT.inviteDevice,
+      ),
+      (value: _Add.server, icon: deviceIcon('server'), label: syncT.server.add),
+    ];
+    Future<void> select(_Add choice) async {
+      final sync = context.read<SyncCubit>();
+      final state = sync.state;
+      if (member == null ||
+          state.member != member ||
+          state.blocked ||
+          state.busy ||
+          ModalRoute.isCurrentOf(context) != true) {
+        return;
+      }
+      switch (choice) {
+        case _Add.invite:
+          await context.router.push(const SyncInviteRoute());
+        case _Add.server:
+          final enrollment = sync.serverEnrollment();
+          try {
+            await showDialog<void>(
+              context: context,
+              builder: (_) => ServerSurface(enrollment),
+            );
+          } finally {
+            enrollment.close();
+          }
+      }
+    }
+
+    final commonT = t.common;
     final fab = floating && member != null
-        ? SaFloatingActionButton(
-            tooltip: syncT.invite,
-            onPressed: enabled ? invite : null,
-            child: const SaIcon(icon: AppIcons.add),
+        ? SaFloatingActionMenu<_Add>(
+            key: ValueKey(member),
+            tooltip: commonT.add,
+            closeTooltip: commonT.close,
+            items: choices,
+            onSelected: enabled ? select : null,
           )
         : null;
     return SaNavigationScaffold(
@@ -67,7 +107,7 @@ class SyncDevicesPage extends StatelessWidget {
                   title: SaText(deviceT.others),
                   action: other.any((row) => row.problem != null) && !problem
                       ? SaIconButton.standard(
-                          tooltip: t.common.retry,
+                          tooltip: commonT.retry,
                           icon: const SaIconSource.huge(HugeIconsStrokeRounded.refresh04),
                           onPressed: enabled
                               ? () => reportSync(context, context.read<SyncCubit>().retry())
@@ -91,29 +131,122 @@ class SyncDevicesPage extends StatelessWidget {
                                 duplicate: duplicates.contains(row.name),
                               ),
                             if (!floating)
-                              SaListTile(
-                                enabled: enabled,
-                                onTap: enabled ? invite : null,
-                                tileColor: context.colors.secondaryContainer,
-                                title: Center(
-                                  child: SaIconText(
-                                    icon: const SaIcon(icon: AppIcons.add),
-                                    label: SaText(syncT.invite),
-                                  ),
-                                ),
+                              _AddRow(
+                                key: ValueKey(member),
+                                choices: choices,
+                                onSelected: enabled ? select : null,
                               ),
                           ],
                         ),
                 ),
               ),
               // The scroll content already accounts for the navigation island.
-              if (fab != null) SizedBox(height: fab.size + kFloatingActionButtonMargin),
+              if (fab != null)
+                const SizedBox(height: SaFloatingActionMenu.size + kFloatingActionButtonMargin),
             ],
           ],
         ),
       ),
     );
   }
+}
+
+enum _Add { invite, server }
+
+class _AddRow extends StatefulWidget {
+  const _AddRow({required this.choices, required this.onSelected, super.key});
+
+  final List<SaFloatingActionItem<_Add>> choices;
+  final ValueChanged<_Add>? onSelected;
+
+  @override
+  State<_AddRow> createState() => _AddRowState();
+}
+
+class _AddRowState extends State<_AddRow> {
+  VoidCallback? _dismiss;
+
+  @override
+  void didUpdateWidget(_AddRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.onSelected == null) _dismiss?.call();
+  }
+
+  @override
+  void dispose() {
+    _dismiss?.call();
+    super.dispose();
+  }
+
+  Future<void> _open() async {
+    if (_dismiss != null || widget.onSelected == null || ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
+    final box = context.findRenderObject()! as RenderBox;
+    final overlay =
+        Navigator.of(context, rootNavigator: true).overlay!.context.findRenderObject()!
+            as RenderBox;
+    RelativeRect anchor() {
+      final origin = box.localToGlobal(box.size.bottomLeft(Offset.zero), ancestor: overlay);
+      return RelativeRect.fromRect(origin & box.size, Offset.zero & overlay.size);
+    }
+
+    var position = anchor();
+    ModalRoute<_Add>? popup;
+    void dismiss() {
+      if (_dismiss == dismiss) _dismiss = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (popup case final route? when route.isActive) route.navigator!.removeRoute(route);
+      });
+    }
+
+    _dismiss = dismiss;
+    final choice = await showMenu<_Add>(
+      context: context,
+      useRootNavigator: true,
+      positionBuilder: (menuContext, _) {
+        // showMenu owns the route. Retain its identity, never pop an unrelated
+        // dialog if the trigger disappears during a layout change.
+        popup ??= ModalRoute.of<_Add>(menuContext);
+        if (_dismiss != dismiss) {
+          dismiss();
+        } else if (box.attached && overlay.attached) {
+          position = anchor();
+        }
+        return position;
+      },
+      requestFocus: true,
+      popUpAnimationStyle: MediaQuery.disableAnimationsOf(context)
+          ? AnimationStyle.noAnimation
+          : null,
+      items: [
+        for (final item in widget.choices)
+          PopupMenuItem(
+            value: item.value,
+            child: SaIconText(
+              icon: SaIcon(icon: item.icon),
+              label: SaText(item.label),
+            ),
+          ),
+      ],
+    );
+    if (!mounted || _dismiss != dismiss) return;
+    _dismiss = null;
+    if (choice != null) widget.onSelected?.call(choice);
+  }
+
+  @override
+  Widget build(BuildContext context) => SaListTile(
+    enabled: widget.onSelected != null,
+    onTap: widget.onSelected == null ? null : _open,
+    tileColor: context.colors.secondaryContainer,
+    title: Center(
+      child: SaIconText(
+        icon: const SaIcon(icon: AppIcons.add),
+        label: SaText(context.t.common.add),
+      ),
+    ),
+  );
 }
 
 class _Device extends StatelessWidget {

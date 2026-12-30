@@ -16,7 +16,8 @@ final class SyncLan {
   final SyncSession _session;
   LocalLink? _link;
   SyncDiscovery? _discovery;
-  ({GroupInvitation invitation, String locator})? _offer;
+  ({GroupInvitation invitation, String? locator})? _offer;
+  bool _suspended = false;
   (int?, String?)? _advertising;
   DateTime? _refreshAt;
   final _seen = <(String, int, String?)>{};
@@ -33,11 +34,21 @@ final class SyncLan {
   /// invitation discovery or changing the saved sync preference.
   Future<void> restore() async {
     final host = _session.host;
-    if (host?.member != null) _completion = await host!.completionListener();
+    if (host != null && host.member != null) {
+      _completion = await host.completionListener();
+      if (_foreground) await host.restorePairing();
+    }
   }
 
-  /// Whether this host has an eligible interface, not proof of connectivity.
-  bool get available => _link != null;
+  /// Whether this interface can serve the current local invitation or discovery.
+  bool get available => _link != null && (_offer == null || _locator != null);
+
+  String? get _locator {
+    final direct = _offer?.invitation.direct;
+    return direct != null && direct.address == _link?.address && direct.port == _session.host?.port
+        ? _offer?.locator
+        : null;
+  }
 
   /// Discovery may fail while direct connections remain available.
   bool get failed => _failed;
@@ -114,6 +125,13 @@ final class SyncLan {
       // before expiry. Only the journal can extend the retrieval deadline.
       _completion = host.member == null ? null : await host.completionListener();
     }
+    if (!_foreground) {
+      if (!_suspended) await _suspend(host);
+      return;
+    }
+    await host.activate();
+    if (_suspended && host.member != null) await host.restorePairing();
+    _suspended = false;
     final needed =
         _foreground &&
         (host.enabled || _joining || _offer != null || host.joining || _completion != null);
@@ -121,31 +139,47 @@ final class SyncLan {
     try {
       next = needed ? await LocalLink.current() : null;
     } on SocketException {
-      await _suspend(host);
-      rethrow;
+      await _unavailable(host);
+      if (!host.hasServer) rethrow;
+      return;
     }
-    if (next == null || !_foreground) {
-      if (_link != null || host.port != null || host.enabled) await _suspend(host);
+    if (!_foreground) {
+      await _suspend(host);
+      return;
+    }
+    if (next == null) {
+      await _unavailable(host);
       return;
     }
     if (next.address != _link?.address) {
-      await _suspend(host);
+      await _detach(host);
       _link = next;
     }
-    await host.activate();
-    if (host.enabled || _offer != null || _completion != null) {
-      final port =
-          host.port ??
-          await host.listen(
-            next.address,
-            _completion?.port ?? _offer?.invitation.direct.port ?? 43819,
-            fallback: true,
-          );
+    if (host.enabled || _offer?.invitation.direct != null || _completion != null) {
+      final int port;
+      try {
+        port =
+            host.port ??
+            await host.listen(
+              next.address,
+              _completion?.port ?? _offer?.invitation.direct?.port ?? 43819,
+              fallback: true,
+            );
+      } on TrustFailure catch (reason) {
+        if (reason != TrustFailure.disconnected || !host.hasServer) rethrow;
+        await _unavailable(host);
+        return;
+      }
       final old = _offer?.invitation.direct;
-      if (old != null && (old.address != next.address || old.port != port)) await _withdraw(host);
+      if (old != null &&
+          (old.address != next.address || old.port != port) &&
+          _offer?.invitation.relay == null) {
+        await _withdraw(host);
+      }
     }
     _discovery?.expire();
-    final mode = (host.enabled || _offer != null ? host.port : null, _offer?.locator);
+    final locator = _locator;
+    final mode = (host.enabled || locator != null ? host.port : null, locator);
     if (!_joining && mode.$1 == null) {
       await _stopDiscovery();
       return;
@@ -196,7 +230,7 @@ final class SyncLan {
   Future<void> admit(Future<void> cancelled) async {
     await reconcile(refresh: true);
     final host = _session.host!;
-    if (!available || !_foreground) throw TrustFailure.disconnected;
+    if ((!available && !host.hasServer) || !_foreground) throw TrustFailure.disconnected;
     final generation = _discovery;
     if (generation == null || failed || host.connected.length >= host.members.length - 1) return;
     final arrived = Completer<void>();
@@ -239,14 +273,24 @@ final class SyncLan {
     return await _session.host!.nearby(candidate);
   }
 
-  /// Start one public invitation on a concrete LAN interface.
+  /// Open one invitation over the available verified routes.
   Future<void> invite() async {
     final host = _session.host!;
     if (_offer != null) await _withdraw(host);
-    final address = _link ??= await LocalLink.current();
-    if (address == null || !_foreground) throw TrustFailure.disconnected;
-    final port = host.port ?? await host.listen(address.address, 43819, fallback: true);
-    _offer = await host.inviteNearby(LanAddress(address.address, port));
+    if (!_foreground) throw TrustFailure.disconnected;
+    LanAddress? direct;
+    try {
+      final address = _link ??= await LocalLink.current();
+      if (address != null) {
+        final port = host.port ?? await host.listen(address.address, 43819, fallback: true);
+        direct = LanAddress(address.address, port);
+      }
+    } on SocketException {
+      if (!host.hasServer) rethrow;
+    } on TrustFailure catch (reason) {
+      if (reason != TrustFailure.disconnected || !host.hasServer) rethrow;
+    }
+    _offer = await host.pairing(direct);
     await reconcile();
   }
 
@@ -303,9 +347,21 @@ final class SyncLan {
     }
   }
 
+  Future<void> _unavailable(SyncHost host) async {
+    if (_offer != null && _offer!.invitation.relay == null) await _withdraw(host);
+    if (_link != null || host.port != null) await _detach(host);
+  }
+
+  Future<void> _detach(SyncHost host) async {
+    _link = null;
+    await Future.wait([_stopDiscovery(), host.detachLan()]);
+    await Future.wait(_dials.toList());
+  }
+
   Future<void> _suspend(SyncHost host) async {
     _link = null;
     await Future.wait([_stopDiscovery(), host.suspend()]);
+    _suspended = true;
     await Future.wait(_dials.toList());
   }
 

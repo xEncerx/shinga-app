@@ -4,6 +4,7 @@
   "create": "Create group",
   "join": "Join",
   "invite": "Add device",
+  "inviteDevice": "Invite device",
   "devices": "Devices",
   "onlineCount": "Other devices online: $online of $total",
   "conflicts": "Conflicts",
@@ -54,6 +55,7 @@
     "seen": "Last seen: $time",
     "remove": "Remove device",
     "removeBody": "Remove $name from the group? Its local library will remain.",
+    "server": "Server",
     "generic": "Device"
   },
   "status": {
@@ -65,6 +67,7 @@
     "absent": "No devices online",
     "exchanging": "Syncing…",
     "synchronized": "Synced",
+    "partial": "Partially synced",
     "blocked": "Needs attention",
     "last": "Last exchange: $time"
   },
@@ -92,7 +95,33 @@
     "newInvite": "New invitation",
     "qr": "One-time invitation QR",
     "required": "Enter a device name",
-    "network": "Connect both devices to the same local network."
+    "network": "Connect to a local network to find nearby devices.",
+    "remote": "Share this invitation privately"
+  },
+  "server": {
+    "add": "Add server",
+    "address": "Server address",
+    "hint": "IP:port or domain",
+    "badAddress": "Enter an IP address with a port or a domain",
+    "connect": "Connect",
+    "checking": "Checking…",
+    "confirm": "Confirm request",
+    "request": "Find the request in the server logs",
+    "copy": "Copy request ID",
+    "copied": "Request ID copied",
+    "copyFailed": "Couldn’t copy the request ID",
+    "paste": "Paste code",
+    "pasteFailed": "Couldn’t read the clipboard",
+    "interrupted": "Connection interrupted",
+    "saved": "Check the connection to the server. Your request was saved.",
+    "trust": "Couldn’t verify the server. Check the address and certificate.",
+    "expired": "Code expired. Connect again.",
+    "retryExpired": "Request expired. Forget it to connect again.",
+    "rejected": "The server declined this request.",
+    "edit": "Edit address",
+    "failed": "Check the address and connection, then try again.",
+    "invalid": "Use the code for this request.",
+    "forget": "Forget this request? This won’t remove a server already added to the group."
   },
   "damage": {
     "cover": "Covers",
@@ -113,7 +142,7 @@
     "expired": "Invitation expired. Ask for a new one.",
     "rejected": "Request declined",
     "uncertain": "No confirmation yet. Check the original request before joining again.",
-    "offline": "Can’t connect. Check the local network.",
+    "offline": "Can’t connect. Check your network connection.",
     "incompatible": "Update Shinga on both devices.",
     "full": "Not enough space. Free space to continue receiving changes.",
     "storage": "Couldn’t save changes. Check storage and retry.",

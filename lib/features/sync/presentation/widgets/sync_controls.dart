@@ -204,6 +204,7 @@ class SyncAlert extends StatelessWidget {
 String deviceLabel(Translations t, String? type) => switch (type) {
   'android' => 'Android',
   'desktop' => 'Windows',
+  'server' => t.sync.device.server,
   _ => t.sync.device.generic,
 };
 
@@ -211,6 +212,7 @@ String deviceLabel(Translations t, String? type) => switch (type) {
 SaIconSource deviceIcon(String? type) => switch (type) {
   'android' => const SaIconSource.huge(HugeIconsStrokeRounded.smartPhone01),
   'desktop' => const SaIconSource.huge(HugeIconsStrokeRounded.computer),
+  'server' => const SaIconSource.huge(HugeIconsStrokeRounded.serverStack01),
   _ => const SaIconSource.huge(HugeIconsStrokeRounded.computerPhoneSync),
 };
 

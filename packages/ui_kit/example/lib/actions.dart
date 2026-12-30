@@ -232,6 +232,15 @@ class _GroupDemoState extends State<_GroupDemo> {
             onPressed: add,
             child: const SaIcon(icon: AppIcons.add),
           ),
+          SaFloatingActionMenu<bool>(
+            tooltip: 'Page actions',
+            closeTooltip: 'Close page actions',
+            items: [
+              (value: true, icon: AppIcons.add, label: 'New page'),
+              (value: false, icon: AppIcons.book, label: saved ? 'Unsave page' : 'Save page'),
+            ],
+            onSelected: (create) => create ? add() : toggle(),
+          ),
           SaFloatingActionButton.extended(
             icon: AppIcons.book,
             label: SaText(saved ? 'Unsave' : 'Save page'),
