@@ -38,8 +38,6 @@ class TitleDetailPersonalRating extends StatelessWidget {
     selector: (state) => state.displayedRating,
     builder: (context, rating) => context.isTabletOrLarger
         ? TitleDetailRatingButton(rating: rating)
-        : rating == null
-        ? const SizedBox.shrink()
         : TitleDetailUserRatingDisplay(rating: rating),
   );
 }
@@ -67,39 +65,37 @@ class TitleDetailNoteSection extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      BlocSelector<TitleDetailCubit, TitleDetailState, (String?, String)>(
-        selector: (state) => (state.data?.entry?.id, state.data?.entry?.userState.note ?? ''),
-        builder: (context, value) {
-          if (value.$1 == null) return const SizedBox.shrink();
-          final t = Translations.of(context);
-          if (value.$2.isEmpty) {
-            return SaButton.text(
-              onPressed: () => _edit(context),
-              label: SaText(t.titleDetail.note.add),
-              icon: AppIcons.edit,
-            );
-          }
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: AppSpacing.s8,
+  Widget build(BuildContext context) => BlocSelector<TitleDetailCubit, TitleDetailState, String>(
+    selector: (state) => state.data?.entry?.userState.note ?? '',
+    builder: (context, note) {
+      final t = Translations.of(context);
+      if (note.isEmpty) {
+        return SaButton.text(
+          onPressed: () => _edit(context),
+          label: SaText(t.titleDetail.note.add),
+          icon: AppIcons.edit,
+        );
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpacing.s8,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: SaText(t.titleDetail.note.title, style: AppTextStyle.titleMedium),
-                  ),
-                  SaIconButton.standard(
-                    icon: AppIcons.edit,
-                    tooltip: t.titleDetail.noteDialog.title,
-                    onPressed: () => _edit(context),
-                  ),
-                ],
+              Expanded(
+                child: SaText(t.titleDetail.note.title, style: AppTextStyle.titleMedium),
               ),
-              SaMarkdown(text: value.$2),
+              SaIconButton.standard(
+                icon: AppIcons.edit,
+                tooltip: t.titleDetail.noteDialog.title,
+                onPressed: () => _edit(context),
+              ),
             ],
-          );
-        },
+          ),
+          SaMarkdown(text: note),
+        ],
       );
+    },
+  );
 }

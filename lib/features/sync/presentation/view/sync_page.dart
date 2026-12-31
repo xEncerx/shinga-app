@@ -48,20 +48,20 @@ class SyncPage extends StatelessWidget {
         if (!active && local) const _Links(),
       ],
     );
+    final title = context.t.sync.title;
+    if (!active) {
+      return SettingsContent.centered(
+        title: title,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 400),
+          child: SizedBox(width: double.infinity, child: content),
+        ),
+      );
+    }
     return SettingsContent(
-      title: context.t.sync.title,
-      actions: [if (active && !blocked) const _Actions()],
-      sliver: active
-          ? SliverToBoxAdapter(child: content)
-          : SliverFillRemaining(
-              hasScrollBody: false,
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 400),
-                  child: SizedBox(width: double.infinity, child: content),
-                ),
-              ),
-            ),
+      title: title,
+      actions: [if (!blocked) const _Actions()],
+      sliver: SliverToBoxAdapter(child: content),
     );
   }
 }

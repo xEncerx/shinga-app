@@ -83,10 +83,11 @@ class _TitleDetailBody extends StatelessWidget {
         listener: (context, state) => _showError(context, state.ratingError),
       ),
     ],
-    child: BlocSelector<TitleDetailCubit, TitleDetailState, TitleDetailData?>(
-      selector: (state) => state.data,
-      builder: (context, data) {
-        if (data == null) {
+    child: BlocSelector<TitleDetailCubit, TitleDetailState, (TitleDetailMetadata?, EntryTarget?)>(
+      selector: (state) => (state.data?.metadata, state.data?.entry?.target),
+      builder: (context, selection) {
+        final (metadata, target) = selection;
+        if (metadata == null) {
           return BlocBuilder<TitleDetailCubit, TitleDetailState>(
             buildWhen: (a, b) =>
                 a.error != b.error || a.status != b.status || a.blocked != b.blocked,
@@ -133,13 +134,18 @@ class _TitleDetailBody extends StatelessWidget {
             },
           );
         }
-        final entry = data.entry;
+        final showRating =
+            target != null &&
+            (context.isTabletOrLarger ||
+                context.select<TitleDetailCubit, bool>(
+                  (cubit) => cubit.state.displayedRating != null,
+                ));
         final t = Translations.of(context);
-        final title = data.metadata.value(
+        final title = metadata.value(
           MetadataField.title,
           LocaleTag.tryParse(t.$meta.locale.languageTag)!,
         )!;
-        final headerAction = entry == null
+        final headerAction = target == null
             ? null
             : Row(
                 mainAxisSize: MainAxisSize.min,
@@ -158,7 +164,7 @@ class _TitleDetailBody extends StatelessWidget {
                   SaIconButton.standard(
                     tooltip: t.titleDetail.transfer.change,
                     onPressed: () => context.router.push(
-                      SourceTransferRoute(origin: entry.target, query: title),
+                      SourceTransferRoute(origin: target, query: title),
                     ),
                     icon: const SaIconSource.huge(HugeIconsStrokeRounded.arrowDataTransferVertical),
                   ),
@@ -166,7 +172,7 @@ class _TitleDetailBody extends StatelessWidget {
               );
 
         return TitleDetailLayout(
-          data: data.metadata,
+          data: metadata,
           refreshAction: BlocSelector<TitleDetailCubit, TitleDetailState, bool>(
             selector: (state) => state.status == TitleDetailStatus.loading,
             builder: (context, loading) => SaIconButton.standard(
@@ -177,14 +183,15 @@ class _TitleDetailBody extends StatelessWidget {
           ),
           bookmark: TitleDetailBookmarkButton(onPressed: () => _bookmark(context)),
           onMenuPressed: () => _menu(context),
-          onEdit: entry == null
+          onEdit: target == null
               ? null
-              : () => context.router.push(MetadataEditorRoute(id: entry.id, opened: entry.target)),
+              : () =>
+                    context.router.push(MetadataEditorRoute(id: metadata.entryId!, opened: target)),
           headerAction: headerAction,
           onRefresh: () => _retry(context),
-          personalRating: entry == null ? null : const TitleDetailPersonalRating(),
+          personalRating: showRating ? const TitleDetailPersonalRating() : null,
           reading: TitleDetailReadingSection(title: title),
-          note: const TitleDetailNoteSection(),
+          note: target == null ? null : const TitleDetailNoteSection(),
         );
       },
     ),

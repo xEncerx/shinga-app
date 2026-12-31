@@ -12,17 +12,28 @@ class SettingsContent extends StatelessWidget {
   /// Nested destinations always retain Back, even in a split layout.
   const SettingsContent({
     required this.title,
-    required this.sliver,
+    required Widget sliver,
     this.actions,
     this.nested = false,
     super.key,
-  });
+  }) : _content = sliver,
+       _centered = false;
+
+  /// Centers a box in the safe viewport and scrolls only when it overflows.
+  const SettingsContent.centered({
+    required this.title,
+    required Widget child,
+    this.actions,
+    this.nested = false,
+    super.key,
+  }) : _content = child,
+       _centered = true;
 
   /// Localized destination title.
   final String title;
 
-  /// Page controls, participating in the page's single viewport.
-  final Widget sliver;
+  final Widget _content;
+  final bool _centered;
 
   /// Destination actions.
   final List<Widget>? actions;
@@ -33,6 +44,7 @@ class SettingsContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final split = SettingsLayout.splitOf(context);
+    final padding = EdgeInsets.all(split ? AppSpacing.s24 : AppSpacing.s16);
     return Align(
       alignment: AlignmentDirectional.topStart,
       child: ConstrainedBox(
@@ -49,12 +61,17 @@ class SettingsContent extends StatelessWidget {
           body: CustomScrollView(
             primary: false,
             slivers: [
-              SliverSafeArea(
-                sliver: SliverPadding(
-                  padding: EdgeInsets.all(split ? AppSpacing.s24 : AppSpacing.s16),
-                  sliver: sliver,
+              if (_centered)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: SafeArea(
+                    child: Padding(padding: padding, child: Center(child: _content)),
+                  ),
+                )
+              else
+                SliverSafeArea(
+                  sliver: SliverPadding(padding: padding, sliver: _content),
                 ),
-              ),
             ],
           ),
         ),
