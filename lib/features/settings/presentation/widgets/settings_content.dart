@@ -65,7 +65,10 @@ class SettingsContent extends StatelessWidget {
                 SliverFillRemaining(
                   hasScrollBody: false,
                   child: SafeArea(
-                    child: Padding(padding: padding, child: Center(child: _content)),
+                    child: Padding(
+                      padding: padding,
+                      child: Center(child: _content),
+                    ),
                   ),
                 )
               else
