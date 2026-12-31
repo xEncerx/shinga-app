@@ -6,6 +6,7 @@ import 'package:shinga/features/library/domain/library_models.dart';
 import 'package:shinga/features/settings/settings.dart';
 import 'package:shinga/features/title_detail/presentation/state/title_detail_controller.dart';
 import 'package:shinga/features/title_detail/presentation/widgets/title_detail_edit_dialog.dart';
+import 'package:shinga/i18n/i18n.dart';
 import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -62,16 +63,16 @@ class _TitleDetailReadingScopeState extends State<TitleDetailReadingScope> {
       }
       final entry = opened.entry;
       if (entry == null || !owner.isCurrentReader(opened)) return;
+      final baseline = owner.state.data!.entry!.userState.progress;
       await showDialog<void>(
         context: context,
         barrierDismissible: false,
         builder: (_) => BlocProvider.value(
           value: owner,
-          child: TitleDetailEditDialog(
-            kind: TitleDetailEditKind.returnedUrl,
-            value: newUrl,
+          child: TitleDetailEditDialog.progress(
             target: entry.target,
-            openedProgress: entry.userState.progress,
+            baseline: baseline,
+            reader: (url: newUrl, opened: entry.userState.progress),
           ),
         ),
       );
@@ -93,118 +94,60 @@ class _TitleDetailReadingScopeState extends State<TitleDetailReadingScope> {
 }
 
 /// Opens the configured reader and edits saved reading checkpoints.
-class TitleDetailReadButton extends StatefulWidget {
-  /// Creates reading controls with optional saved-membership editing.
-  const TitleDetailReadButton({
-    required this.title,
-    super.key,
-    this.savedUrl,
-    this.target,
-    this.chapter = '',
-    this.volume = '',
-  });
+class TitleDetailReadButton extends StatelessWidget {
+  /// Omit [saved] for source-only titles.
+  const TitleDetailReadButton({required this.title, required this.saved, super.key});
 
   /// Resolved search title.
   final String title;
 
-  /// Saved reading URL, when available.
-  final String? savedUrl;
+  /// Saved binding and displayed checkpoint.
+  final (EntryTarget, Progress)? saved;
 
-  /// Membership captured for personal edits, or null for an unsaved title.
-  final EntryTarget? target;
+  Future<void> _edit(BuildContext context, EntryTarget target, Progress progress) {
+    final owner = context.read<TitleDetailCubit>();
+    return showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => BlocProvider.value(
+        value: owner,
+        child: TitleDetailEditDialog.progress(target: target, baseline: progress),
+      ),
+    );
+  }
 
-  /// Verbatim manual chapter checkpoint.
-  final String chapter;
-
-  /// Verbatim manual volume checkpoint.
-  final String volume;
-
-  @override
-  State<TitleDetailReadButton> createState() => _TitleDetailReadButtonState();
-}
-
-class _TitleDetailReadButtonState extends State<TitleDetailReadButton> {
   @override
   Widget build(BuildContext context) {
-    final t = Translations.of(context);
+    final t = context.t;
+    final progress = saved?.$2;
     return Column(
       spacing: AppSpacing.s4,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          spacing: AppSpacing.s4,
+        SaButtonGroup.connected(
           children: [
-            Expanded(
+            SizedBox(
+              width: double.infinity,
               child: SaButton.filled(
                 label: SaText(t.titleDetail.readButton.readTitle),
-                icon: AppIcons.book,
-                onPressed: () => TitleDetailReadingScope.open(context, widget.title),
-                onLongPress: widget.target == null ? null : _openEditLinkDialog,
+                onPressed: () => TitleDetailReadingScope.open(context, title),
               ),
             ),
-            if (widget.target != null)
-              SaIconButton.standard(
-                icon: const SaIconSource.huge(HugeIconsStrokeRounded.fileEdit),
+            if (saved case (final target, final baseline))
+              SaIconButton.tonal(
+                icon: AppIcons.edit,
                 tooltip: t.titleDetail.checkpointDialog.title,
-                onPressed: _openCheckpoint,
+                onPressed: () => _edit(context, target, baseline),
               ),
           ],
         ),
-        if (widget.target != null)
+        if (progress != null && (progress.chapter.isNotEmpty || progress.volume.isNotEmpty))
           SaText(
-            t.titleDetail.readButton.longPressAction,
+            progress.i18n(t),
             textAlign: TextAlign.center,
-            style: AppTextStyle.bodySmall.copyWith(color: context.colors.onSurfaceVariant),
-          ),
-        if (widget.chapter.isNotEmpty || widget.volume.isNotEmpty)
-          Wrap(
-            spacing: AppSpacing.s8,
-            children: [
-              if (widget.chapter.isNotEmpty)
-                SaText(
-                  '${t.titleDetail.checkpointDialog.chapter}: ${widget.chapter}',
-                  style: AppTextStyle.bodySmall,
-                ),
-              if (widget.volume.isNotEmpty)
-                SaText(
-                  '${t.titleDetail.checkpointDialog.volume}: ${widget.volume}',
-                  style: AppTextStyle.bodySmall,
-                ),
-            ],
+            style: AppTextStyle.bodyMedium.copyWith(color: context.colors.onSurfaceVariant),
           ),
       ],
-    );
-  }
-
-  Future<void> _openEditLinkDialog() {
-    final owner = context.read<TitleDetailCubit>();
-    return showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => BlocProvider.value(
-        value: owner,
-        child: TitleDetailEditDialog(
-          kind: TitleDetailEditKind.url,
-          value: widget.savedUrl ?? '',
-          target: widget.target!,
-        ),
-      ),
-    );
-  }
-
-  Future<void> _openCheckpoint() {
-    final owner = context.read<TitleDetailCubit>();
-    return showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => BlocProvider.value(
-        value: owner,
-        child: TitleDetailEditDialog(
-          kind: TitleDetailEditKind.checkpoint,
-          value: widget.chapter,
-          volume: widget.volume,
-          target: widget.target!,
-        ),
-      ),
     );
   }
 }

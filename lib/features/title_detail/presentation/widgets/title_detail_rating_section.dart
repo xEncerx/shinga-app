@@ -1,123 +1,188 @@
-import 'package:auto_route/auto_route.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shinga/features/title_detail/presentation/state/title_detail_controller.dart';
 import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// Displays source scores and an immediate personal-rating editor.
+/// Source rating and optional personal action.
 class TitleDetailRatingSection extends StatelessWidget {
-  /// Creates the wide rating region.
+  /// Also used by source-only previews.
   const TitleDetailRatingSection({
+    required this.rating,
+    required this.scoredBy,
+    this.personal,
     super.key,
-    this.rating,
-    this.scoredBy,
-    this.userRating,
-    this.onRatingChanged,
   });
 
   /// Source score.
   final double? rating;
 
-  /// Source score count.
+  /// Source vote count.
   final int? scoredBy;
 
-  /// Nullable personal score.
-  final int? userRating;
-
-  /// Receives immediate personal selection; null disables editing.
-  final ValueChanged<int?>? onRatingChanged;
-
-  Future<void> _open(BuildContext context) => showDialog<void>(
-    context: context,
-    builder: (_) => _RatingDialog(current: userRating, onSelected: onRatingChanged!),
-  );
+  /// Personal rating control on wide layouts.
+  final Widget? personal;
 
   @override
   Widget build(BuildContext context) {
-    final t = Translations.of(context);
+    final color = context.appColors.ratingColor;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: context.isPhone ? CrossAxisAlignment.start : CrossAxisAlignment.end,
       spacing: AppSpacing.s4,
       children: [
         if (rating != null)
-          SaText(
+          SaText.icon(
             rating!.toStringAsFixed(2),
-            style: AppTextStyle.titleLarge.copyWith(color: context.appColors.ratingColor),
+            icon: const SaIconSource.huge(HugeIconsStrokeRounded.star),
+            iconColor: color,
+            style: AppTextStyle.titleLarge.copyWith(color: color),
           ),
         if (scoredBy != null)
           SaText(
-            t.titleDetail.rating.totalScores(scores: numberFormatter.format(scoredBy)),
-            style: AppTextStyle.bodyMedium,
+            context.t.titleDetail.rating.totalScores(scores: numberFormatter.format(scoredBy)),
+            style: AppTextStyle.bodySmall.copyWith(color: context.colors.onSurfaceVariant),
           ),
-        SaButton.filled(
-          size: SaButtonSize.xSmall,
-          onPressed: onRatingChanged == null ? null : () => _open(context),
-          label: SaText(
-            userRating == null
-                ? t.titleDetail.rating.scoreButton
-                : t.titleDetail.rating.userScore(score: userRating!),
-          ),
-        ),
+        ?personal,
       ],
     );
   }
 }
 
-class _RatingDialog extends StatelessWidget {
+/// Entry point for the wide rating picker.
+class TitleDetailRatingButton extends StatelessWidget {
+  /// Displays the saved or pending rating.
+  const TitleDetailRatingButton({required this.rating, super.key});
+
+  /// Personal score.
+  final int? rating;
+
+  Future<void> _open(BuildContext context) async {
+    final owner = context.read<TitleDetailCubit>();
+    final target = owner.state.data?.entry?.target;
+    if (target == null) return;
+    await showDialog<void>(
+      context: context,
+      builder: (_) => _RatingDialog(
+        current: rating,
+        onSelected: (value) {
+          final entry = owner.state.data?.entry;
+          if (entry?.target.id == target.id && entry?.target.binding == target.binding) {
+            owner.rate(value);
+          }
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ratingT = context.t.titleDetail.rating;
+    return SaButton.filled(
+      size: SaButtonSize.xSmall,
+      onPressed: () => _open(context),
+      label: SaText(rating == null ? ratingT.scoreButton : ratingT.userScore(score: rating!)),
+    );
+  }
+}
+
+class _RatingDialog extends StatefulWidget {
   const _RatingDialog({required this.current, required this.onSelected});
   final int? current;
   final ValueChanged<int?> onSelected;
 
   @override
-  Widget build(BuildContext context) {
-    final t = Translations.of(context);
-    return SaAppDialog(
-      title: SaText(t.titleDetail.rating.dialogTitle),
-      constraints: const BoxConstraints(maxWidth: 640),
-      scrollable: true,
-      content: SizedBox(
-        width: 560,
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Row(
-            spacing: AppSpacing.s8,
-            children: [
-              _RatingChoice(value: null, selected: current == null, onSelected: onSelected),
-              for (var value = 1; value <= 10; value++)
-                _RatingChoice(value: value, selected: current == value, onSelected: onSelected),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  State<_RatingDialog> createState() => _RatingDialogState();
 }
 
-class _RatingChoice extends StatelessWidget {
-  const _RatingChoice({required this.value, required this.selected, required this.onSelected});
+class _RatingDialogState extends State<_RatingDialog> {
+  late int? _current = widget.current;
+  int _revision = 0;
 
-  final int? value;
-  final bool selected;
-  final ValueChanged<int?> onSelected;
-
-  void _select(BuildContext context) {
-    onSelected(value);
-    context.router.pop();
+  Future<void> _select(int? value) async {
+    final revision = ++_revision;
+    setState(() => _current = value);
+    widget.onSelected(value);
+    await Future<void>.delayed(AppMotion.feedback(context));
+    if (mounted && revision == _revision && ModalRoute.isCurrentOf(context) == true) {
+      Navigator.of(context).pop();
+    }
   }
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    selected: selected,
-    label: value == null ? Translations.of(context).titleDetail.rating.reset : value.toString(),
-    child: SaFloatingActionButton(
-      size: 48,
-      backgroundColor: selected
-          ? context.colors.primaryContainer
-          : context.colors.surfaceContainerHighest,
-      onPressed: () => _select(context),
-      child: value == null
-          ? const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.rotateCcw))
-          : SaText(value.toString(), style: AppTextStyle.bodyMedium.emphasized),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final t = context.t;
+    final ratingT = t.titleDetail.rating;
+    final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+    final count = context.isTabletOrLarger && scale <= 1.25
+        ? 10
+        : MediaQuery.sizeOf(context).width >= 200 * scale
+        ? 5
+        : 2;
+    return SaAppDialog(
+      title: Row(
+        children: [
+          Expanded(child: SaText(ratingT.my, textAlign: TextAlign.start)),
+          SaIconButton.standard(
+            tooltip: t.common.close,
+            icon: AppIcons.close,
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+        ],
+      ),
+      insetPadding: const EdgeInsets.all(AppSpacing.s12),
+      scrollable: true,
+      content: SizedBox(
+        width: 520,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: AppSpacing.s4,
+          children: [
+            for (var start = 1; start <= 10; start += count)
+              Row(
+                spacing: AppSpacing.s4,
+                children: [
+                  for (var value = start; value < start + count; value++)
+                    Expanded(
+                      child: Semantics(
+                        selected: value == _current,
+                        child: AnimatedContainer(
+                          duration: AppMotion.feedback(context),
+                          decoration: BoxDecoration(
+                            color: value == _current
+                                ? context.colors.primary
+                                : context.colors.surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(
+                              value == _current ? AppRadius.r24 : AppRadius.r12,
+                            ),
+                          ),
+                          child: SaButton.text(
+                            style: TextButton.styleFrom(
+                              padding: EdgeInsets.zero,
+                              minimumSize: const Size(0, 48),
+                            ),
+                            onPressed: () => _select(value),
+                            label: SaText(
+                              '$value',
+                              style: AppTextStyle.titleSmall.copyWith(
+                                color: value == _current
+                                    ? context.colors.onPrimary
+                                    : context.colors.onSurface,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+          ],
+        ),
+      ),
+      actionsAlignment: MainAxisAlignment.start,
+      actions: [
+        if (widget.current != null)
+          SaButton.text(onPressed: () => _select(null), label: SaText(ratingT.reset)),
+      ],
+    );
+  }
 }

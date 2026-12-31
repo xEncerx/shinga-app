@@ -1,94 +1,52 @@
 part of 'metadata_editor_controller.dart';
 
-/// Immutable local draft and latest committed library entry.
+/// The latest local membership and a stable, field-addressable editor draft.
 final class MetadataEditorState extends Equatable {
-  /// Captures the latest local entry and uncommitted field intents.
-  const MetadataEditorState({
+  const MetadataEditorState._({
     this.entry,
     this.loaded = false,
-    this.draft = const {},
-    this.resets = const {},
-    this.cover,
-    this.coverEdit,
+    this.fields = const {},
     this.saving = false,
-    this.invalid = false,
     this.failure,
-    this.unexpectedFailure = false,
   });
 
-  /// Latest observed local membership, or null when unavailable.
+  /// Latest committed observation, null when unavailable.
   final LibraryEntry? entry;
 
-  /// Whether the first local observation has completed.
+  /// Whether initial observation has completed.
   final bool loaded;
 
-  /// Null is explicit clear; absent fields are untouched.
-  final Map<MetadataField<Object>, String?> draft;
-
-  /// Fields explicitly reset to inheritance.
-  final Set<MetadataField<Object>> resets;
-
-  /// Preparation owned by this draft.
-  final PreparedCover? cover;
-
-  /// Staged URL or inheritance intent for the cover.
-  final MetadataEdit<LibraryCover>? coverEdit;
+  /// Snapshot of independently editable fields.
+  final Map<MetadataField<Object>, MetadataDraft> fields;
 
   /// Whether the atomic commit is in flight.
   final bool saving;
 
-  /// Whether input validation failed.
-  final bool invalid;
-
-  /// Most recent expected library failure.
+  /// Last local storage or observation failure.
   final AppFailure? failure;
 
-  /// Whether an unexpected failure was reported to the observer.
-  final bool unexpectedFailure;
+  /// Whether the editor needs an exit guard.
+  bool get dirty => fields.values.any((field) => field.dirty);
 
-  /// Whether any user intent remains uncommitted.
-  bool get dirty => draft.isNotEmpty || resets.isNotEmpty || cover != null || coverEdit != null;
+  /// Whether the current draft can be submitted.
+  bool get canSave =>
+      entry != null && !saving && dirty && !fields.values.any((field) => field.invalid);
 
-  /// Produces an immutable state with the specified changes.
-  MetadataEditorState copyWith({
-    LibraryEntry? entry,
-    bool clearEntry = false,
-    bool? loaded,
-    Map<MetadataField<Object>, String?>? draft,
-    Set<MetadataField<Object>>? resets,
-    PreparedCover? cover,
-    bool clearCover = false,
-    MetadataEdit<LibraryCover>? coverEdit,
-    bool clearCoverEdit = false,
-    bool? saving,
-    bool? invalid,
+  /// Whether any replacement or clear is available to restore.
+  bool get canRestore => fields.values.any((field) => field.canRestore);
+
+  MetadataEditorState _with({
+    Map<MetadataField<Object>, MetadataDraft>? fields,
+    bool saving = false,
     AppFailure? failure,
-    bool? unexpectedFailure,
-    bool clearFailure = false,
-  }) => MetadataEditorState(
-    entry: clearEntry ? null : entry ?? this.entry,
-    loaded: loaded ?? this.loaded,
-    draft: draft == null ? this.draft : Map.unmodifiable(draft),
-    resets: resets == null ? this.resets : Set.unmodifiable(resets),
-    cover: clearCover ? null : cover ?? this.cover,
-    coverEdit: clearCoverEdit ? null : coverEdit ?? this.coverEdit,
-    saving: saving ?? this.saving,
-    invalid: invalid ?? this.invalid,
-    failure: clearFailure ? null : failure ?? this.failure,
-    unexpectedFailure: !clearFailure && (unexpectedFailure ?? this.unexpectedFailure),
+  }) => MetadataEditorState._(
+    entry: entry,
+    loaded: true,
+    fields: fields == null ? this.fields : Map.unmodifiable(fields),
+    saving: saving,
+    failure: failure,
   );
 
   @override
-  List<Object?> get props => [
-    entry,
-    loaded,
-    draft,
-    resets,
-    cover,
-    coverEdit,
-    saving,
-    invalid,
-    failure,
-    unexpectedFailure,
-  ];
+  List<Object?> get props => [entry, loaded, fields, saving, failure];
 }

@@ -6,240 +6,135 @@ import 'package:plugin_protocol/plugin_values.dart' show LocaleTag;
 import 'package:shinga/core/failures/app_failure.dart';
 import 'package:shinga/features/library/application/application.dart';
 import 'package:shinga/features/library/domain/domain.dart';
+import 'package:shinga/features/library/presentation/metadata_editor/state/metadata_editor/metadata_draft.dart';
 
 part 'metadata_editor_state.dart';
 
 /// Owns the editor draft and its prepared cover until commit or close.
 final class MetadataEditorCubit extends Cubit<MetadataEditorState> {
   /// Starts observing one local membership without contacting its source.
-  MetadataEditorCubit(this._library, this.id, this.locale, {EntryTarget? opened})
-    : super(const MetadataEditorState()) {
+  MetadataEditorCubit(this._library, this.id, this._locale, {EntryTarget? opened})
+    : _target = opened,
+      super(const MetadataEditorState._()) {
     final LibraryId identity;
     try {
       identity = LibraryId(id);
     } on FormatException {
-      emit(const MetadataEditorState(loaded: true));
+      emit(const MetadataEditorState._(loaded: true));
       return;
     }
     if (opened != null && opened.id != identity) {
-      emit(const MetadataEditorState(loaded: true));
+      emit(const MetadataEditorState._(loaded: true));
       return;
     }
-    _target = opened;
     _subscription = _library.store
         .watchEntry(identity)
         .listen(
-          (entry) {
-            if (entry != null && _baseline == null) {
-              _target ??= entry.target;
-              _baseline = {
-                for (final field in MetadataField.values.where((f) => f != MetadataField.cover))
-                  field: _format(entry.metadata.value(field, locale.value)),
-              };
-            }
-            if (!isClosed) {
-              emit(state.copyWith(entry: entry, clearEntry: entry == null, loaded: true));
-            }
-          },
+          _observe,
           onError: (Object error, StackTrace stack) {
             if (error is Error) addError(error, stack);
-            if (!isClosed) {
-              emit(
-                state.copyWith(
-                  loaded: true,
-                  failure: libraryFailure(error),
-                  unexpectedFailure: error is Error,
-                ),
-              );
-            }
+            if (!_closing) emit(state._with(saving: state.saving, failure: libraryFailure(error)));
           },
         );
   }
 
   final LibraryApplication _library;
-  EntryTarget? _target;
 
-  /// Durable membership identity.
+  /// Durable membership identity, also used to resolve saved artwork.
   final String id;
-
-  /// Locale used for inherited values in this draft.
-  final LocaleTag locale;
+  final LocaleTag _locale;
+  EntryTarget? _target;
   StreamSubscription<LibraryEntry?>? _subscription;
   bool _closing = false;
   Future<bool>? _savingWork;
-  Map<MetadataField<Object>, String?>? _baseline;
-  final _resetBaseline = <MetadataField<Object>, String?>{};
 
-  String? _format(Object? value) => switch (value) {
-    null => null,
-    List<String>() => value.join('\n'),
-    DateTime() => value.toIso8601String().substring(0, 10),
-    _ => value.toString(),
-  };
-
-  /// Stages a replacement text or explicit clear.
-  void change(MetadataField<Object> field, String? value) {
-    if (state.saving || _closing) return;
-    final draft = {...state.draft};
-    final resets = {...state.resets}..remove(field);
-    final hasReset = _resetBaseline.containsKey(field);
-    final baseline = hasReset ? _resetBaseline[field] : _baseline?[field];
-    // Null and empty both render as a blank input; restoring that appearance
-    // retains the original clear, empty replacement, or inheritance intent.
-    if ((value ?? '') == (baseline ?? '')) {
-      draft.remove(field);
-      if (hasReset && state.entry?.metadata.override(field).isInherited == false) {
-        resets.add(field);
+  void _observe(LibraryEntry? observed) {
+    if (_closing) return;
+    _target ??= observed?.target;
+    final entry = observed?.target.binding == _target?.binding ? observed : null;
+    var fields = state.fields;
+    if (entry != null && fields.isEmpty) {
+      final dates = PublicationDates(_locale.language);
+      fields = Map.unmodifiable({
+        for (final field in MetadataField.values)
+          field: MetadataDraft.start(
+            field,
+            entry.metadata.value(field, _locale.value),
+            inherited: entry.metadata.override(field).isInherited,
+            dates: dates,
+          ),
+      });
+    } else if (entry != null) {
+      Map<MetadataField<Object>, MetadataDraft>? changed;
+      for (final item in fields.values) {
+        final next = item.observe(inherited: entry.metadata.override(item.field).isInherited);
+        if (next != item) (changed ??= {...fields})[item.field] = next;
       }
-    } else {
-      draft[field] = value;
+      if (changed != null) fields = Map.unmodifiable(changed);
     }
-    emit(
-      state.copyWith(
-        draft: draft,
-        resets: resets,
-        invalid: false,
-        clearFailure: true,
-      ),
-    );
+    emit(MetadataEditorState._(entry: entry, loaded: true, fields: fields, saving: state.saving));
   }
 
-  /// Stages inheritance from the latest local source snapshot.
-  void reset(MetadataField<Object> field) {
-    if (state.saving || _closing) return;
-    final entry = state.entry;
-    if (entry == null) return;
-    _resetBaseline[field] = _format(field.sourceValue(entry.snapshot, locale.value));
-    final resets = {...state.resets}..remove(field);
-    if (state.entry?.metadata.override(field).isInherited == false) resets.add(field);
-    emit(
-      state.copyWith(
-        draft: {...state.draft}..remove(field),
-        resets: resets,
-        invalid: false,
-        clearFailure: true,
-      ),
-    );
+  bool get _editable => !_closing && !state.saving && state.entry != null;
+
+  /// Stages a new value for a single field.
+  void change(MetadataField<Object> field, Object? value) {
+    if (!_editable) return;
+    final current = state.fields[field]!;
+    final next = current.change(value);
+    if (next != current) emit(state._with(fields: {...state.fields, field: next}));
   }
 
-  /// Replaces the in-memory artwork draft.
-  Future<void> setCover({PreparedCover? prepared, MetadataEdit<LibraryCover>? edit}) async {
-    if (state.saving || _closing) return;
-    final inheritsAlready =
-        edit?.isInherited == true &&
-        state.entry?.metadata.override(MetadataField.cover).isInherited == true;
-    emit(
-      state.copyWith(
-        cover: prepared,
-        clearCover: prepared == null,
-        coverEdit: inheritsAlready ? null : edit,
-        clearCoverEdit: edit == null || inheritsAlready,
-        clearFailure: true,
-      ),
-    );
+  /// Discards just this field's unsaved edits.
+  void undo(MetadataField<Object> field) {
+    if (!_editable) return;
+    emit(state._with(fields: {...state.fields, field: state.fields[field]!.undo()}));
   }
 
-  Object _parse(MetadataField<Object> field, String text) {
-    if (field == MetadataField.title) {
-      if (text.trim().isEmpty) throw const FormatException('Title is required');
-      return text;
-    }
-    if (field == MetadataField.alternativeTitles ||
-        field == MetadataField.authors ||
-        field == MetadataField.genres ||
-        field == MetadataField.categories) {
-      return List<String>.unmodifiable(
-        text.split('\n').map((v) => v.trim()).where((v) => v.isNotEmpty),
+  /// Restores one field or the whole form without making an immediate write.
+  void restore([MetadataField<Object>? field]) {
+    if (!_editable) return;
+    final fields = {...state.fields};
+    for (final item in state.fields.values) {
+      if (!item.canRestore || field != null && item.field != field) continue;
+      fields[item.field] = item.restore(
+        item.field.sourceValue(state.entry!.snapshot, _locale.value),
       );
     }
-    if (field == MetadataField.chapterCount || field == MetadataField.volumeCount) {
-      final value = int.tryParse(text);
-      if (value == null || value < 0) throw const FormatException('Invalid count');
-      return value;
-    }
-    if (field == MetadataField.publicationStart || field == MetadataField.publicationEnd) {
-      if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(text)) {
-        throw const FormatException('Invalid date');
-      }
-      final year = int.parse(text.substring(0, 4));
-      final month = int.parse(text.substring(5, 7));
-      final day = int.parse(text.substring(8, 10));
-      final date = DateTime.utc(year, month, day);
-      if (date.year != year || date.month != month || date.day != day) {
-        throw const FormatException('Invalid date');
-      }
-      return date;
-    }
-    return text;
+    emit(state._with(fields: fields));
   }
 
-  /// Validates and atomically saves the draft, retaining it on failure.
+  /// Atomically saves valid changes and retains the draft on failure.
   Future<bool> save() {
-    if (_closing || _savingWork != null) return Future.value(false);
+    if (_closing || _savingWork != null || !state.canSave) return Future.value(false);
     return _savingWork = _save().whenComplete(() => _savingWork = null);
   }
 
   Future<bool> _save() async {
-    if (state.saving || state.entry == null || _closing) return false;
-    final patch = <MetadataField<Object>, MetadataEdit<Object>>{};
+    final fields = state.fields;
+    emit(state._with(saving: true));
+    AppFailure? failure;
     try {
-      for (final field in state.resets) {
-        patch[field] = field.inherit();
-      }
-      for (final item in state.draft.entries) {
-        patch[item.key] = item.value == null
-            ? item.key.clear()
-            : item.key.replace(_parse(item.key, item.value!));
-      }
-      if (state.coverEdit case final edit?) patch[MetadataField.cover] = edit;
-    } on FormatException {
-      emit(state.copyWith(invalid: true));
-      return false;
-    }
-    emit(state.copyWith(saving: true, invalid: false, clearFailure: true));
-    try {
-      if (patch.isNotEmpty || state.cover != null) {
-        await _library.store.metadata(_target!, patch.values.toList(), cover: state.cover);
-      }
-      if (!isClosed) {
-        emit(
-          state.copyWith(
-            saving: false,
-            draft: {},
-            resets: {},
-            clearCover: true,
-            clearCoverEdit: true,
-          ),
-        );
-      }
-      return true;
+      await _library.store.metadata(_target!, [
+        for (final item in fields.values) ?item.edit,
+      ], cover: fields[MetadataField.cover]!.prepared);
     } on Object catch (error, stack) {
       if (error is Error) addError(error, stack);
-      if (!isClosed) {
-        final committed = error is LibraryStorageFailure && error.committed;
-        if (committed) {
-          for (final item in state.draft.entries) {
-            _baseline![item.key] = item.value;
-          }
-          for (final field in state.resets) {
-            _baseline![field] = _resetBaseline[field];
-          }
-          _resetBaseline.clear();
-        }
-        emit(
-          state.copyWith(
-            saving: false,
-            draft: committed ? {} : state.draft,
-            resets: committed ? {} : state.resets,
-            clearCover: committed,
-            clearCoverEdit: committed,
-            failure: libraryFailure(error),
-            unexpectedFailure: error is Error,
-          ),
-        );
+      failure = libraryFailure(error);
+      if (error is! LibraryStorageFailure || !error.committed) {
+        if (!_closing) emit(state._with(failure: failure));
+        return false;
       }
-      return false;
     }
+    if (!_closing) {
+      emit(
+        state._with(
+          fields: state.fields.map((field, item) => MapEntry(field, item.committed())),
+          failure: failure,
+        ),
+      );
+    }
+    return failure == null;
   }
 
   @override

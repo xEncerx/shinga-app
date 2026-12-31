@@ -6,9 +6,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:plugin_protocol/plugin_values.dart' show LocaleTag;
 import 'package:shinga/core/initialization/model/inherited_dependencies.dart';
 import 'package:shinga/features/library/domain/domain.dart';
+import 'package:shinga/features/library/presentation/metadata_editor/state/state.dart';
 import 'package:shinga/features/library/presentation/metadata_editor/widgets/metadata_editor_cover.dart';
 import 'package:shinga/features/library/presentation/metadata_editor/widgets/metadata_editor_field.dart';
-import 'package:shinga/features/library/presentation/presentation.dart';
 import 'package:shinga/i18n/i18n.dart';
 import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
@@ -17,11 +17,7 @@ import 'package:ui_kit/ui_kit.dart';
 @RoutePage()
 class MetadataEditorPage extends StatelessWidget {
   /// Opens an editor for a saved entry UUID.
-  const MetadataEditorPage({
-    @PathParam('id') required this.id,
-    this.opened,
-    super.key,
-  });
+  const MetadataEditorPage({@PathParam('id') required this.id, this.opened, super.key});
 
   /// Durable library membership identity.
   final String id;
@@ -35,7 +31,7 @@ class MetadataEditorPage extends StatelessWidget {
     create: (_) => MetadataEditorCubit(
       context.deps.library,
       id,
-      LocaleTag.tryParse(Translations.of(context).$meta.locale.languageTag)!,
+      LocaleTag.tryParse(context.t.$meta.locale.languageTag)!,
       opened: opened,
     ),
     child: const _Editor(),
@@ -49,159 +45,82 @@ class _Editor extends StatefulWidget {
 }
 
 class _EditorState extends State<_Editor> {
-  final _controllers = <MetadataField<Object>, TextEditingController>{};
-  bool _initialized = false;
   bool _allowPop = false;
   bool _confirming = false;
 
-  String _format(Object? value) => switch (value) {
-    null => '',
-    List<String>() => value.join('\n'),
-    DateTime() => value.toIso8601String().substring(0, 10),
-    _ => value.toString(),
-  };
-
-  void _initialize(LibraryEntry entry, LocaleTag locale) {
-    if (_initialized) return;
-    _initialized = true;
-    for (final field in MetadataField.values.where((f) => f != MetadataField.cover)) {
-      _controllers[field] = TextEditingController(
-        text: _format(entry.metadata.value(field, locale.value)),
-      );
-    }
-  }
-
-  @override
-  void dispose() {
-    for (final controller in _controllers.values) {
-      controller.dispose();
-    }
-    super.dispose();
+  void _pop() {
+    final route = ModalRoute.of(context);
+    if (route?.isCurrent != true) return;
+    setState(() => _allowPop = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && route!.isCurrent) Navigator.of(context).pop();
+    });
   }
 
   Future<void> _exit() async {
     final state = context.read<MetadataEditorCubit>().state;
-    if (state.saving || _confirming) return;
+    if (state.saving || _confirming || _allowPop) return;
     if (state.dirty) {
       _confirming = true;
-      final t = Translations.of(context);
       final discard = await showDialog<bool>(
         context: context,
-        builder: (context) => SaAppDialog(
-          title: SaText(t.library.metadataEditor.discardDialog.title),
-          content: SaText(t.library.metadataEditor.discardDialog.description),
-          actions: [
-            SaButton.text(
-              onPressed: () => Navigator.of(context).pop(false),
-              label: SaText(t.common.cancel),
-            ),
-            SaButton.text(
-              tone: SaButtonTone.destructive,
-              onPressed: () => Navigator.of(context).pop(true),
-              label: SaText(t.library.metadataEditor.discardDialog.confirm),
-            ),
-          ],
-        ),
+        builder: (context) {
+          final t = context.t;
+          final dialogT = t.library.metadataEditor.discardDialog;
+          return SaAppDialog(
+            title: SaText(dialogT.title),
+            scrollable: true,
+            content: SaText(dialogT.description),
+            actions: [
+              SaButton.text(
+                onPressed: () => Navigator.of(context).pop(false),
+                label: SaText(t.common.cancel),
+              ),
+              SaButton.filled(
+                tone: SaButtonTone.destructive,
+                onPressed: () => Navigator.of(context).pop(true),
+                label: SaText(dialogT.confirm),
+              ),
+            ],
+          );
+        },
       );
       _confirming = false;
       if (!mounted || discard != true) return;
     }
-    if (!mounted) return;
-    setState(() => _allowPop = true);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) Navigator.of(context).pop();
-    });
+    _pop();
   }
 
   Future<void> _save() async {
-    final route = ModalRoute.of(context);
-    if (await context.read<MetadataEditorCubit>().save() && mounted && route?.isCurrent == true) {
-      setState(() => _allowPop = true);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && route?.isCurrent == true) Navigator.of(context).pop();
-      });
-    }
-  }
-
-  Future<void> _editCover() async {
-    final cubit = context.read<MetadataEditorCubit>();
-    final assets = context.deps.library.assets;
-    final choice = await showDialog<MetadataCoverChoice>(
-      context: context,
-      builder: (_) => MetadataCoverDialog(assets: assets),
-    );
-    if (choice == null || !mounted) return;
-    await cubit.setCover(
-      prepared: choice.prepared,
-      edit: choice.url == null ? null : MetadataField.cover.replace(choice.url!),
-    );
-  }
-
-  Future<void> _resetField(MetadataField<Object> field) async {
-    final cubit = context.read<MetadataEditorCubit>();
-    final entry = cubit.state.entry;
-    if (entry == null || cubit.state.saving) return;
-    final t = Translations.of(context);
-    final source = _format(field.sourceValue(entry.snapshot, cubit.locale.value));
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => SaAppDialog(
-        title: SaText(t.library.metadataEditor.resetDialog.title),
-        scrollable: true,
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SaText(t.library.metadataEditor.resetDialog.currentValue),
-            SelectionArea(child: SaText(_controllers[field]!.text)),
-            const SaDivider(),
-            SaText(t.library.metadataEditor.resetDialog.sourceValue),
-            SelectionArea(child: SaText(source)),
-          ],
-        ),
-        actions: [
-          SaButton.text(
-            onPressed: () => Navigator.of(context).pop(false),
-            label: SaText(t.common.cancel),
-          ),
-          SaButton.text(
-            onPressed: () => Navigator.of(context).pop(true),
-            label: SaText(t.library.metadataEditor.resetDialog.apply),
-          ),
-        ],
-      ),
-    );
-    if (!mounted || confirmed != true || cubit.state.saving) return;
-    final latest = cubit.state.entry;
-    if (latest == null) return;
-    _controllers[field]!.text = _format(field.sourceValue(latest.snapshot, cubit.locale.value));
-    cubit.reset(field);
+    if (await context.read<MetadataEditorCubit>().save() && mounted) _pop();
   }
 
   @override
-  Widget build(BuildContext context) => BlocBuilder<MetadataEditorCubit, MetadataEditorState>(
+  Widget build(BuildContext context) => BlocConsumer<MetadataEditorCubit, MetadataEditorState>(
+    listenWhen: (previous, current) =>
+        current.entry != null && current.failure != null && previous.failure != current.failure,
+    listener: (context, state) {
+      final message = state.failure!.toMessage(context.t);
+      ScaffoldMessengerHelper.showError(
+        context: context,
+        title: message.title,
+        subtitle: message.description,
+      );
+    },
     buildWhen: (previous, current) =>
-        previous.entry != current.entry ||
         previous.loaded != current.loaded ||
+        previous.entry != current.entry ||
         previous.dirty != current.dirty ||
-        previous.cover != current.cover ||
-        previous.coverEdit != current.coverEdit ||
         previous.saving != current.saving ||
-        previous.invalid != current.invalid ||
-        previous.failure != current.failure ||
-        previous.unexpectedFailure != current.unexpectedFailure,
+        previous.canRestore != current.canRestore ||
+        previous.canSave != current.canSave ||
+        previous.failure != current.failure,
     builder: (context, state) {
-      final t = Translations.of(context);
-      final cubit = context.read<MetadataEditorCubit>();
-      final entry = state.entry;
-      if (entry != null) _initialize(entry, cubit.locale);
-      final cover = entry == null
-          ? null
-          : state.coverEdit == null || state.coverEdit!.isInherited
-          ? (state.coverEdit?.isInherited == true
-                ? MetadataField.cover.sourceValue(entry.snapshot, cubit.locale.value)
-                : entry.metadata.value(MetadataField.cover, cubit.locale.value))
-          : state.coverEdit!.value;
+      final t = context.t;
+      final editorT = t.library.metadataEditor;
+      final commonT = t.common;
+      final owner = context.read<MetadataEditorCubit>();
+      final available = state.entry != null;
       return PopScope(
         canPop: _allowPop || (!state.dirty && !state.saving),
         onPopInvokedWithResult: (didPop, _) {
@@ -209,208 +128,199 @@ class _EditorState extends State<_Editor> {
         },
         child: Scaffold(
           appBar: AppBar(
-            title: SaText(t.library.metadataEditor.title),
-            leading: SaBackButton(
-              onPressed: state.saving ? null : _exit,
-            ),
+            centerTitle: true,
+            title: SaText(editorT.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+            leading: SaBackButton(onPressed: state.saving ? null : _exit),
+            actionsPadding: const EdgeInsets.only(right: AppSpacing.s8),
             actions: [
-              SaIconButton.standard(
-                icon: const SaIconSource.huge(HugeIconsStrokeRounded.save),
-                onPressed: state.saving || entry == null ? null : _save,
-                tooltip: t.common.save,
+              MenuAnchor(
+                builder: (_, controller, _) => SaIconButton.standard(
+                  tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+                  icon: AppIcons.more,
+                  onPressed: !available || !state.canRestore || state.saving
+                      ? null
+                      : () => controller.isOpen ? controller.close() : controller.open(),
+                ),
+                menuChildren: [
+                  MenuItemButton(
+                    onPressed: owner.restore,
+                    leadingIcon: const SaIcon(
+                      icon: SaIconSource.huge(HugeIconsStrokeRounded.refresh04),
+                    ),
+                    child: SaText(editorT.resetAll),
+                  ),
+                ],
               ),
             ],
-            actionsPadding: const EdgeInsets.only(right: AppSpacing.s8),
           ),
           body: SafeArea(
             child: !state.loaded
                 ? const Center(child: SaLoadingIndicator())
-                : entry == null
+                : !available
                 ? Center(
-                    child: state.failure != null || state.unexpectedFailure
-                        ? SaStateMessage.error(title: t.library.metadataEditor.failed)
-                        : SaStateMessage.empty(title: t.library.metadataEditor.missing),
+                    child: state.failure != null
+                        ? SaStateMessage.error(title: editorT.failed)
+                        : SaStateMessage.empty(title: editorT.missing),
                   )
-                : SingleChildScrollView(
-                    padding: const EdgeInsets.all(AppSpacing.s12),
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 1200),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          spacing: AppSpacing.s12,
-                          children: [
-                            SaCard(
-                              padding: const EdgeInsets.all(AppSpacing.s12),
-                              child: LayoutBuilder(
-                                builder: (context, constraints) {
-                                  final coverWidget = MetadataEditorCover(
-                                    cover: cover,
-                                    entryId: entry.id,
-                                    prepared: state.cover,
-                                    editLabel: t.library.metadataEditor.editCover,
-                                    deleteLabel: t.library.metadataEditor.deleteCover,
-                                    resetLabel: t.library.metadataEditor.reset,
-                                    onEdit: state.saving ? null : _editCover,
-                                    onDelete: state.saving
-                                        ? null
-                                        : () => cubit.setCover(edit: MetadataField.cover.clear()),
-                                    onReset: state.saving
-                                        ? null
-                                        : () => cubit.setCover(
-                                            edit: MetadataField.cover.inherit(),
-                                          ),
-                                  );
-                                  final names = Column(
-                                    spacing: AppSpacing.s12,
-                                    children: [
-                                      MetadataEditorField(
-                                        label: t.library.metadataEditor.name,
-                                        resetTooltip: t.library.metadataEditor.reset,
-                                        controller: _controllers[MetadataField.title]!,
-                                        enabled: !state.saving,
-                                        onChanged: (value) =>
-                                            cubit.change(MetadataField.title, value),
-                                        onReset: () => _resetField(MetadataField.title),
-                                      ),
-                                      MetadataEditorField(
-                                        label: t.library.metadataEditor.aliases,
-                                        resetTooltip: t.library.metadataEditor.reset,
-                                        controller: _controllers[MetadataField.alternativeTitles]!,
-                                        enabled: !state.saving,
-                                        list: true,
-                                        hint: t.library.metadataEditor.listHint,
-                                        onChanged: (value) =>
-                                            cubit.change(MetadataField.alternativeTitles, value),
-                                        onReset: () => _resetField(MetadataField.alternativeTitles),
-                                      ),
-                                    ],
-                                  );
-                                  return constraints.maxWidth >= AppBreakpoints.desktop
-                                      ? Row(
-                                          spacing: AppSpacing.s12,
-                                          children: [
-                                            coverWidget,
-                                            Expanded(child: names),
-                                          ],
-                                        )
-                                      : Column(
-                                          spacing: AppSpacing.s12,
-                                          children: [
-                                            Center(child: coverWidget),
-                                            names,
-                                          ],
-                                        );
-                                },
-                              ),
-                            ),
-                            SaCard(
-                              padding: const EdgeInsets.all(AppSpacing.s12),
-                              child: MetadataEditorField(
-                                label: t.library.metadataEditor.description,
-                                resetTooltip: t.library.metadataEditor.reset,
-                                controller: _controllers[MetadataField.description]!,
-                                enabled: !state.saving,
-                                multiline: true,
-                                clearWhenEmpty: true,
-                                onChanged: (value) =>
-                                    cubit.change(MetadataField.description, value),
-                                onReset: () => _resetField(MetadataField.description),
-                              ),
-                            ),
-                            SaCard(
-                              padding: const EdgeInsets.all(AppSpacing.s12),
-                              child: LayoutBuilder(
-                                builder: (context, constraints) => Wrap(
-                                  spacing: AppSpacing.s12,
-                                  runSpacing: AppSpacing.s12,
-                                  children: [
-                                    for (final (field, label) in [
-                                      (MetadataField.type, t.library.metadataEditor.type),
-                                      (
-                                        MetadataField.publicationStatus,
-                                        t.library.metadataEditor.status,
-                                      ),
-                                      (
-                                        MetadataField.publicationStart,
-                                        t.library.metadataEditor.start,
-                                      ),
-                                      (
-                                        MetadataField.publicationEnd,
-                                        t.library.metadataEditor.end,
-                                      ),
-                                      (
-                                        MetadataField.chapterCount,
-                                        t.library.metadataEditor.chapters,
-                                      ),
-                                      (
-                                        MetadataField.volumeCount,
-                                        t.library.metadataEditor.volumes,
-                                      ),
-                                      (MetadataField.authors, t.library.metadataEditor.authors),
-                                    ])
-                                      SizedBox(
-                                        width: constraints.maxWidth >= AppBreakpoints.desktop
-                                            ? (constraints.maxWidth - AppSpacing.s12) / 2
-                                            : constraints.maxWidth,
-                                        child: MetadataEditorField(
-                                          label: label,
-                                          resetTooltip: t.library.metadataEditor.reset,
-                                          controller: _controllers[field]!,
-                                          enabled: !state.saving,
-                                          list: field == MetadataField.authors,
-                                          clearWhenEmpty:
-                                              field.canClear && field != MetadataField.authors,
-                                          hint: field == MetadataField.authors
-                                              ? t.library.metadataEditor.listHint
-                                              : null,
-                                          onChanged: (value) => cubit.change(field, value),
-                                          onReset: () => _resetField(field),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            SaCard(
-                              padding: const EdgeInsets.all(AppSpacing.s12),
-                              child: Column(
+                : Column(
+                    children: [
+                      const Expanded(child: _Form()),
+                      if (state.dirty)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.s16,
+                            vertical: AppSpacing.s8,
+                          ),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 1000),
+                            child: SaCard(
+                              padding: const EdgeInsets.all(AppSpacing.s8),
+                              color: context.colors.surfaceContainer,
+                              child: Row(
                                 spacing: AppSpacing.s12,
                                 children: [
-                                  for (final (field, label) in [
-                                    (MetadataField.genres, t.library.metadataEditor.genres),
-                                    (
-                                      MetadataField.categories,
-                                      t.library.metadataEditor.categories,
+                                  if (context.isTabletOrLarger)
+                                    Expanded(
+                                      child: SaText.icon(
+                                        editorT.dirty,
+                                        icon: AppIcons.edit,
+                                        style: AppTextStyle.bodyMedium,
+                                      ),
                                     ),
-                                  ])
-                                    MetadataEditorField(
-                                      label: label,
-                                      resetTooltip: t.library.metadataEditor.reset,
-                                      controller: _controllers[field]!,
-                                      enabled: !state.saving,
-                                      list: true,
-                                      hint: t.library.metadataEditor.listHint,
-                                      onChanged: (value) => cubit.change(field, value),
-                                      onReset: () => _resetField(field),
+                                  Expanded(
+                                    child: Align(
+                                      alignment: AlignmentDirectional.centerEnd,
+                                      child: SaButtonGroup.connected(
+                                        children: [
+                                          SizedBox(
+                                            width: double.infinity,
+                                            child: SaButton.tonal(
+                                              onPressed: state.saving ? null : _exit,
+                                              label: SaText(commonT.cancel),
+                                            ),
+                                          ),
+                                          SizedBox(
+                                            width: double.infinity,
+                                            child: SaButton.filled(
+                                              isLoading: state.saving,
+                                              onPressed: state.canSave ? _save : null,
+                                              label: SaText(commonT.save),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
+                                  ),
                                 ],
                               ),
                             ),
-                            if (state.invalid) SaText(t.library.metadataEditor.invalid),
-                            if (state.failure != null || state.unexpectedFailure)
-                              SaText(
-                                state.failure?.toMessage(t).description ??
-                                    t.library.metadataEditor.failed,
-                              ),
-                          ],
+                          ),
                         ),
-                      ),
-                    ),
+                    ],
                   ),
           ),
         ),
       );
     },
+  );
+}
+
+class _Form extends StatelessWidget {
+  const _Form();
+
+  @override
+  Widget build(BuildContext context) {
+    final editorT = context.t.library.metadataEditor;
+    final wide = context.isDesktop;
+    return SingleChildScrollView(
+      padding: EdgeInsets.all(wide ? AppSpacing.s24 : AppSpacing.s16),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1000),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              const posterWidth = 216.0;
+              final width = constraints.maxWidth;
+              return Wrap(
+                spacing: AppSpacing.s24,
+                runSpacing: AppSpacing.s20,
+                children: [
+                  SizedBox(
+                    width: wide ? posterWidth : width,
+                    child: MetadataEditorCover(wide: wide),
+                  ),
+                  SizedBox(
+                    width: wide ? width - posterWidth - AppSpacing.s24 : width,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: AppSpacing.s24,
+                      children: [
+                        _Group(
+                          title: editorT.main,
+                          fields: [
+                            MetadataEditorField(MetadataField.title, editorT.name),
+                            MetadataEditorField(MetadataField.alternativeTitles, editorT.aliases),
+                            MetadataEditorField(MetadataField.description, editorT.description),
+                          ],
+                        ),
+                        _Group(
+                          title: editorT.publication,
+                          paired: true,
+                          fields: [
+                            MetadataEditorField(MetadataField.type, editorT.type),
+                            MetadataEditorField(MetadataField.publicationStatus, editorT.status),
+                            MetadataEditorField(MetadataField.publicationStart, editorT.start),
+                            MetadataEditorField(MetadataField.publicationEnd, editorT.end),
+                            MetadataEditorField(MetadataField.chapterCount, editorT.chapters),
+                            MetadataEditorField(MetadataField.volumeCount, editorT.volumes),
+                          ],
+                        ),
+                        _Group(
+                          title: editorT.classification,
+                          fields: [
+                            MetadataEditorField(MetadataField.genres, editorT.genres),
+                            MetadataEditorField(MetadataField.categories, editorT.categories),
+                            MetadataEditorField(MetadataField.authors, editorT.authors),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Group extends StatelessWidget {
+  const _Group({required this.title, required this.fields, this.paired = false});
+
+  final String title;
+  final List<MetadataEditorField> fields;
+  final bool paired;
+
+  @override
+  Widget build(BuildContext context) => SaSection(
+    title: SaText(title),
+    child: SaCard(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          final pair = paired && width >= MediaQuery.textScalerOf(context).scale(440);
+          return Wrap(
+            spacing: AppSpacing.s16,
+            runSpacing: AppSpacing.s12,
+            children: [
+              for (final field in fields)
+                SizedBox(width: pair ? (width - AppSpacing.s16) / 2 : width, child: field),
+            ],
+          );
+        },
+      ),
+    ),
   );
 }

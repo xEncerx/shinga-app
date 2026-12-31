@@ -16,6 +16,7 @@ part 'title_detail_state.dart';
 final class TitleDetailCubit extends Cubit<TitleDetailState> {
   /// Borrows the local library and its source acquisition capability.
   TitleDetailCubit({required this._library}) : super(const _TitleDetailState(null));
+
   final LibraryApplication _library;
   StreamSubscription<TitleObservation>? _subscription;
   final _ready = Completer<void>();
@@ -212,35 +213,26 @@ final class TitleDetailCubit extends Cubit<TitleDetailState> {
   Future<void> submitNote(Object session, EntryTarget target, String value) =>
       _submit(session, () => _library.store.note(target, value));
 
-  /// Writes changed markers only, retaining the current saved URL and untouched marker.
-  Future<void> submitCheckpoint(
+  /// Persists one delta against the captured membership. Reader sessions also
+  /// supply the original progress evidence, even for marker-only edits.
+  Future<void> submitProgress(
     Object session,
     EntryTarget target,
-    String? chapter,
-    String? volume,
-  ) => _submit(session, () async {
-    if (chapter != null || volume != null) {
-      await _library.store.checkpoint(target, chapter: chapter, volume: volume);
-    }
-  });
-
-  /// An explicit manual save also advances intent for the same value.
-  Future<void> submitReadUrl(Object session, EntryTarget target, String? value) =>
-      _submit(session, () => _library.store.saveUrl(target, value));
-
-  /// Rechecks the original URL and intent stamp at the writer.
-  Future<void> submitReturnedUrl(
-    Object session,
-    EntryTarget target,
-    Progress progress,
-    String value,
-  ) => _submit(
-    session,
-    () => _library.store.readerResult((
-      target: target,
-      progress: progress,
-    ), value.isEmpty ? null : value),
-  );
+    ProgressDelta delta, {
+    Progress? opened,
+  }) {
+    if (delta.isEmpty) return Future.value();
+    return _submit(
+      session,
+      () => _library.store.editProgress(
+        target,
+        chapter: delta.chapter,
+        volume: delta.volume,
+        url: delta.url,
+        opened: opened,
+      ),
+    );
+  }
 
   /// Never converts an attempted addition into an assignment to a new winner.
   Future<void> submitBookmark(Object session, EntryTarget? target, String bookmarkId) =>

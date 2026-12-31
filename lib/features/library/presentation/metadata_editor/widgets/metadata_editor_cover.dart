@@ -1,95 +1,72 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shinga/features/library/domain/library_models.dart';
-import 'package:shinga/features/library/presentation/widgets/library_cover_image.dart';
+import 'package:shinga/core/initialization/model/inherited_dependencies.dart';
+import 'package:shinga/features/library/domain/domain.dart';
+import 'package:shinga/features/library/presentation/metadata_editor/state/metadata_editor/metadata_draft.dart';
+import 'package:shinga/features/library/presentation/metadata_editor/state/state.dart';
+import 'package:shinga/features/library/presentation/metadata_editor/widgets/metadata_cover_dialog.dart';
+import 'package:shinga/features/library/presentation/metadata_editor/widgets/metadata_editor_field.dart';
+import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// Cover preview and draft cover actions.
+/// The independently observed editor artwork and its local actions.
 class MetadataEditorCover extends StatelessWidget {
-  /// Creates the cover and its draft actions.
-  const MetadataEditorCover({
-    required this.cover,
-    required this.prepared,
-    required this.entryId,
-    required this.editLabel,
-    required this.deleteLabel,
-    required this.onEdit,
-    required this.onDelete,
-    required this.resetLabel,
-    required this.onReset,
-    super.key,
-  });
+  /// Uses a smaller side-by-side presentation below the desktop breakpoint.
+  const MetadataEditorCover({required this.wide, super.key});
 
-  /// Effective saved or inherited cover.
-  final LibraryCover? cover;
+  /// Whether this group occupies the separate poster column.
+  final bool wide;
 
-  /// Owner of saved artwork.
-  final String entryId;
-
-  /// Prepared cover, if any.
-  final PreparedCover? prepared;
-
-  /// Localized edit action.
-  final String editLabel;
-
-  /// Localized delete action.
-  final String deleteLabel;
-
-  /// Opens cover editing.
-  final VoidCallback? onEdit;
-
-  /// Suppresses all artwork including the provider's.
-  final VoidCallback? onDelete;
-
-  /// Localized source restoration action.
-  final String resetLabel;
-
-  /// Restores the latest source cover.
-  final VoidCallback? onReset;
+  Future<void> _edit(BuildContext context, MetadataDraft draft, String id) async {
+    final owner = context.read<MetadataEditorCubit>();
+    final assets = context.deps.library.assets;
+    final result = await showDialog<MetadataCoverChoice>(
+      context: context,
+      builder: (_) => MetadataCoverDialog(assets: assets, entryId: id, current: draft.value),
+    );
+    if (!context.mounted || result == null) return;
+    owner.change(MetadataField.cover, result.prepared ?? result.url);
+  }
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    width: 180,
-    height: 270,
-    child: Stack(
-      fit: StackFit.expand,
+  Widget build(BuildContext context) {
+    final editorT = context.t.library.metadataEditor;
+    final (draft, saving, id) = context.select<MetadataEditorCubit, (MetadataDraft, bool, String)>(
+      (owner) => (owner.state.fields[MetadataField.cover]!, owner.state.saving, owner.id),
+    );
+    final preview = MetadataCoverPreview(value: draft.value, entryId: id, width: wide ? 216 : 96);
+    final actions = SaButtonGroup.connected(
       children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(AppRadius.r16),
-          child: LibraryCoverImage(
-            cover: cover,
-            entryId: entryId,
-            prepared: prepared,
-            decodeWidth: 180,
-            useCache: false,
-          ),
+        SaButton.tonal(
+          onPressed: saving ? null : () => _edit(context, draft, id),
+          label: SaText(editorT.editCover),
         ),
-        Positioned(
-          top: AppSpacing.s4,
-          right: AppSpacing.s4,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            spacing: AppSpacing.s4,
-            children: [
-              SaButton.tonal(
-                size: SaButtonSize.xSmall,
-                onPressed: onEdit,
-                label: SaText(editLabel),
-              ),
-              SaButton.filled(
-                tone: SaButtonTone.destructive,
-                size: SaButtonSize.xSmall,
-                onPressed: onDelete,
-                label: SaText(deleteLabel),
-              ),
-              SaIconButton.tonal(
-                tooltip: resetLabel,
-                onPressed: onReset,
-                icon: const SaIconSource.huge(HugeIconsStrokeRounded.undo03),
-              ),
-            ],
-          ),
-        ),
+        MetadataFieldMenu(draft: draft, enabled: !saving),
       ],
-    ),
-  );
+    );
+    final title = SaText(editorT.cover);
+    return wide
+        ? SaSection(
+            title: title,
+            child: Column(
+              spacing: AppSpacing.s12,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                preview,
+                Center(child: actions),
+              ],
+            ),
+          )
+        : SaCard(
+            child: Row(
+              spacing: AppSpacing.s16,
+              children: [
+                preview,
+                Expanded(
+                  child: SaSection(title: title, child: actions),
+                ),
+              ],
+            ),
+          );
+  }
 }

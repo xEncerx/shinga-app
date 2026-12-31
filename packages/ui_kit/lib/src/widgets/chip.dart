@@ -8,6 +8,7 @@ class SaChip extends StatelessWidget {
     required this.label,
     this.selected,
     this.negative = false,
+    this.tonal = false,
     this.enabled = true,
     this.leadingIcon,
     this.onTap,
@@ -24,6 +25,9 @@ class SaChip extends StatelessWidget {
 
   /// Marks a selection as an exclusion.
   final bool negative;
+
+  /// Uses a soft rectangular surface for tags rather than an outlined pill.
+  final bool tonal;
 
   /// Disables both actions.
   final bool enabled;
@@ -56,16 +60,20 @@ class SaChip extends StatelessWidget {
     final background = !available
         ? colors.onSurface.withValues(alpha: .12)
         : !active
-        ? Colors.transparent
+        ? tonal
+              ? colors.surfaceContainerHighest
+              : Colors.transparent
         : negative
         ? colors.errorContainer
         : colors.primaryContainer;
     return Material(
       color: background,
       animationDuration: AppMotion.feedback(context),
-      shape: StadiumBorder(
-        side: BorderSide(color: active ? Colors.transparent : colors.outlineVariant),
-      ),
+      shape: tonal
+          ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.r12))
+          : StadiumBorder(
+              side: BorderSide(color: active ? Colors.transparent : colors.outlineVariant),
+            ),
       clipBehavior: Clip.antiAlias,
       child: Row(
         mainAxisSize: MainAxisSize.min,

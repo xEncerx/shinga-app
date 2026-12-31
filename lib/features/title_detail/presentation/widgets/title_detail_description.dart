@@ -15,13 +15,12 @@ class TitleDetailDescription extends StatelessWidget {
     final t = Translations.of(context);
 
     return SaSection(
-      title: SaText(t.titleDetail.description.title),
-      icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.note)),
+      title: SaText(t.titleDetail.description.title, style: AppTextStyle.titleMedium),
       child: SaExpandableText(
         description,
         collapsedLines: 5,
         fade: true,
-        style: AppTextStyle.bodyMedium,
+        style: AppTextStyle.bodyLarge,
         expandLabel: t.titleDetail.common.readMoreText,
         collapseLabel: t.titleDetail.common.hideText,
       ),

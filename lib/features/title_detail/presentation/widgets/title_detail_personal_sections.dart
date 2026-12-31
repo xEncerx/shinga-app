@@ -19,58 +19,29 @@ class TitleDetailReadingSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      BlocSelector<TitleDetailCubit, TitleDetailState, (EntryTarget?, String?, String, String)>(
+      BlocSelector<TitleDetailCubit, TitleDetailState, (EntryTarget, Progress)?>(
         selector: (state) {
           final entry = state.data?.entry;
-          return (
-            entry?.target,
-            entry?.userState.progress.url,
-            entry?.userState.progress.chapter ?? '',
-            entry?.userState.progress.volume ?? '',
-          );
+          return entry == null ? null : (entry.target, entry.userState.progress);
         },
-        builder: (context, values) {
-          return TitleDetailReadButton(
-            key: ValueKey(values.$1?.id),
-            title: title,
-            savedUrl: values.$2,
-            chapter: values.$3,
-            volume: values.$4,
-            target: values.$1,
-          );
-        },
+        builder: (context, saved) => TitleDetailReadButton(title: title, saved: saved),
       );
 }
 
 /// Displays the independently changing personal rating.
 class TitleDetailPersonalRating extends StatelessWidget {
   /// Chooses the wide editor or narrow read-only row.
-  const TitleDetailPersonalRating({this.wide = false, this.rating, this.scoredBy, super.key});
-
-  /// Whether to show the wide rating editor.
-  final bool wide;
-
-  /// Source score.
-  final double? rating;
-
-  /// Source score count.
-  final int? scoredBy;
+  const TitleDetailPersonalRating({super.key});
 
   @override
-  Widget build(BuildContext context) =>
-      BlocSelector<TitleDetailCubit, TitleDetailState, (bool, int?)>(
-        selector: (state) => (state.data?.entry != null, state.displayedRating),
-        builder: (context, value) => wide
-            ? TitleDetailRatingSection(
-                rating: rating,
-                scoredBy: scoredBy,
-                userRating: value.$2,
-                onRatingChanged: value.$1 ? context.read<TitleDetailCubit>().rate : null,
-              )
-            : value.$2 == null
-            ? const SizedBox.shrink()
-            : TitleDetailUserRatingDisplay(rating: value.$2),
-      );
+  Widget build(BuildContext context) => BlocSelector<TitleDetailCubit, TitleDetailState, int?>(
+    selector: (state) => state.displayedRating,
+    builder: (context, rating) => context.isTabletOrLarger
+        ? TitleDetailRatingButton(rating: rating)
+        : rating == null
+        ? const SizedBox.shrink()
+        : TitleDetailUserRatingDisplay(rating: rating),
+  );
 }
 
 /// Displays the full saved Markdown note in the page's own scroll.
@@ -87,9 +58,8 @@ class TitleDetailNoteSection extends StatelessWidget {
       barrierDismissible: false,
       builder: (_) => BlocProvider.value(
         value: cubit,
-        child: TitleDetailEditDialog(
-          kind: TitleDetailEditKind.note,
-          value: entry.userState.note,
+        child: TitleDetailEditDialog.note(
+          note: entry.userState.note,
           target: entry.target,
         ),
       ),
@@ -117,9 +87,8 @@ class TitleDetailNoteSection extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  SaIconText(
-                    icon: const SaIcon(icon: SaIconSource.huge(HugeIconsStrokeRounded.note04)),
-                    label: SaText(t.titleDetail.note.title, style: AppTextStyle.titleMedium),
+                  Expanded(
+                    child: SaText(t.titleDetail.note.title, style: AppTextStyle.titleMedium),
                   ),
                   SaIconButton.standard(
                     icon: AppIcons.edit,

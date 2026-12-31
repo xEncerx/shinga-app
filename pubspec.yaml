@@ -19,7 +19,6 @@ dependencies:
   device_info_plus: ^13.3.0
   dio: ^5.11.1
   dio_cache_interceptor: ^4.1.0
-  dotted_border: ^3.1.0
   drift: ^2.35.4
   equatable: ^3.0.0
 
@@ -55,16 +54,16 @@ dependencies:
   shinga_cloud:
     git:
       url: https://github.com/xEncerx/shinga-cloud.git
-      ref: 358fff0b3fea763addbeb48b6305629120391acd
+      ref: c6a2dcd6d91bf27cd46b562d44907ec8ad598e47
   shinga_library:
     git:
       url: https://github.com/xEncerx/shinga-cloud.git
-      ref: 358fff0b3fea763addbeb48b6305629120391acd
+      ref: c6a2dcd6d91bf27cd46b562d44907ec8ad598e47
       path: packages/shinga_library
   shinga_pki:
     git:
       url: https://github.com/xEncerx/shinga-cloud.git
-      ref: 358fff0b3fea763addbeb48b6305629120391acd
+      ref: c6a2dcd6d91bf27cd46b562d44907ec8ad598e47
       path: packages/shinga_pki
   shinga_plugin_sdk:
     path: packages/shinga_plugin_sdk

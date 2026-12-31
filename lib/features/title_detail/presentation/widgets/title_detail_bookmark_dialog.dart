@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:auto_route/auto_route.dart';
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,6 +9,42 @@ import 'package:shinga/features/title_detail/presentation/state/title_detail_con
 import 'package:shinga/i18n/i18n.dart';
 import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
+
+/// Live bookmark action shared by the poster column and compact menu.
+class TitleDetailBookmarkButton extends StatelessWidget {
+  /// Opens the page's bookmark selector.
+  const TitleDetailBookmarkButton({required this.onPressed, super.key});
+
+  /// Called after activating the button.
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) =>
+      BlocSelector<TitleDetailCubit, TitleDetailState, LibraryBookmark?>(
+        selector: (state) {
+          final id = state.data?.entry?.userState.bookmarkId;
+          return state.bookmarks.where((bookmark) => bookmark.id == id).firstOrNull;
+        },
+        builder: (context, bookmark) {
+          final t = context.t;
+          return SaButton.tonal(
+            onPressed: onPressed,
+            label: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: AppSpacing.s8,
+              children: [
+                SaIcon(
+                  icon: bookmark?.icon ?? AppIcons.add,
+                  color: bookmark == null ? null : Color(bookmark.argb),
+                ),
+                Flexible(child: SaText(bookmark?.i18n(t) ?? t.titleDetail.bookmarkDialog.add)),
+                const SaIcon(icon: AppIcons.expand, size: 16),
+              ],
+            ),
+          );
+        },
+      );
+}
 
 /// Selects one live persisted bookmark and closes only after saving.
 class TitleDetailBookmarkDialog extends StatefulWidget {
@@ -28,7 +63,7 @@ class _TitleDetailBookmarkDialogState extends State<TitleDetailBookmarkDialog> {
   late final EntryTarget? _target = widget.target;
   bool _confirming = false;
 
-  void _cancel() => context.router.pop();
+  void _cancel() => Navigator.of(context).pop();
 
   Future<void> _confirmRemoval(DeletionSelection selection) async {
     final owner = context.read<TitleDetailCubit>();
@@ -72,63 +107,82 @@ class _TitleDetailBookmarkDialogState extends State<TitleDetailBookmarkDialog> {
         child: SaAppDialog(
           title: SaText(t.titleDetail.bookmarkDialog.title),
           constraints: const BoxConstraints(maxWidth: 480),
+          insetPadding: const EdgeInsets.all(AppSpacing.s16),
           content: SizedBox(
             width: 400,
-            child: ListView(
+            child: CustomScrollView(
               shrinkWrap: true,
-              children: [
-                if (failed)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.s8),
-                    child: SaText(
-                      mutation.failure.toMessage(t).description,
-                      style: AppTextStyle.bodyMedium.copyWith(color: context.colors.error),
-                    ),
-                  ),
-                if (saving || state.bookmarksLoading) const SaProgressIndicator(),
-                if (state.blocked != null)
-                  SaText(
-                    state.blocked is Membership$Ambiguous
-                        ? t.titleDetail.ambiguous
-                        : t.titleDetail.pending,
-                  ),
-                if (state.blocked == null)
-                  for (final bookmark in state.bookmarks)
-                    SaListTile(
-                      enabled: !saving && !_confirming,
-                      leading: SaIcon(
-                        icon: bookmark.icon,
-                        color: Color(bookmark.argb),
-                      ),
-                      title: SaText(bookmark.i18n(t)),
-                      trailing: state.data?.entry?.userState.bookmarkId == bookmark.id
-                          ? const SaIcon(icon: AppIcons.check)
-                          : null,
-                      onTap: () => unawaited(
-                        context.read<TitleDetailCubit>().submitBookmark(
-                          _session,
-                          _target,
-                          bookmark.id,
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (failed)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: AppSpacing.s8),
+                          child: SaText(
+                            mutation.failure.toMessage(t).description,
+                            style: AppTextStyle.bodyMedium.copyWith(color: context.colors.error),
+                          ),
                         ),
-                      ),
-                    ),
+                      if (saving || state.bookmarksLoading) const SaProgressIndicator(),
+                      if (state.blocked != null)
+                        SaText(
+                          state.blocked is Membership$Ambiguous
+                              ? t.titleDetail.ambiguous
+                              : t.titleDetail.pending,
+                        ),
+                    ],
+                  ),
+                ),
+                if (state.blocked == null)
+                  SaSliverListGroup(
+                    itemCount: state.bookmarks.length,
+                    itemBuilder: (context, index) {
+                      final bookmark = state.bookmarks[index];
+                      final selected = state.data?.entry?.userState.bookmarkId == bookmark.id;
+                      return Semantics(
+                        selected: selected,
+                        child: SaListTile(
+                          tileColor: selected ? context.colors.secondaryContainer : null,
+                          enabled: !saving && !_confirming,
+                          leading: SaIcon(
+                            icon: bookmark.icon,
+                            color: Color(bookmark.argb),
+                          ),
+                          title: SaText(bookmark.i18n(t)),
+                          trailing: selected ? const SaIcon(icon: AppIcons.check) : null,
+                          onTap: () => unawaited(
+                            context.read<TitleDetailCubit>().submitBookmark(
+                              _session,
+                              _target,
+                              bookmark.id,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 if (state.deletion case final selection?
                     when _target == null ||
-                        selection.key == _target.key && selection.ids.contains(_target.id)) ...[
-                  const Divider(),
-                  SaListTile(
-                    enabled: !saving && !_confirming,
-                    leading: SaIcon(
-                      icon: AppIcons.delete,
-                      color: context.colors.error,
+                        selection.key == _target.key && selection.ids.contains(_target.id))
+                  SliverPadding(
+                    padding: const EdgeInsets.only(top: AppSpacing.s16),
+                    sliver: SliverToBoxAdapter(
+                      child: SaListTile.standalone(
+                        enabled: !saving && !_confirming,
+                        leading: SaIcon(
+                          icon: AppIcons.delete,
+                          color: context.colors.error,
+                        ),
+                        title: SaText(
+                          t.titleDetail.bookmarkDialog.remove,
+                          style: AppTextStyle.bodyMedium.copyWith(color: context.colors.error),
+                        ),
+                        onTap: () => _confirmRemoval(selection),
+                      ),
                     ),
-                    title: SaText(
-                      t.titleDetail.bookmarkDialog.remove,
-                      style: AppTextStyle.bodyMedium.copyWith(color: context.colors.error),
-                    ),
-                    onTap: () => _confirmRemoval(selection),
                   ),
-                ],
               ],
             ),
           ),
@@ -191,6 +245,7 @@ class _RemoveTitleDialogState extends State<_RemoveTitleDialog> {
         canPop: !saving,
         child: SaAppDialog(
           title: SaText(t.titleDetail.removeDialog.title),
+          scrollable: true,
           constraints: const BoxConstraints(maxWidth: 480),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -216,7 +271,7 @@ class _RemoveTitleDialogState extends State<_RemoveTitleDialog> {
           ),
           actions: [
             SaButton.text(
-              onPressed: saving ? null : () => context.router.pop(),
+              onPressed: saving ? null : () => Navigator.of(context).pop(),
               label: SaText(t.common.cancel),
             ),
             SaButton.text(

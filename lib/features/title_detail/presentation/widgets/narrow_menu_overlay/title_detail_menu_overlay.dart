@@ -1,8 +1,8 @@
-import 'package:auto_route/auto_route.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/features/title_detail/presentation/state/title_detail_controller.dart';
 import 'package:shinga/features/title_detail/presentation/widgets/narrow_menu_overlay/title_detail_rating_slider.dart';
+import 'package:shinga/features/title_detail/presentation/widgets/title_detail_bookmark_dialog.dart';
 import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -25,8 +25,8 @@ class TitleDetailMenuOverlay extends StatelessWidget {
   /// Creates controls bound to the page's live state.
   const TitleDetailMenuOverlay({super.key});
 
-  void _close(BuildContext context) => context.router.pop(false);
-  void _bookmark(BuildContext context) => context.router.pop(true);
+  void _close(BuildContext context) => Navigator.of(context).pop(false);
+  void _bookmark(BuildContext context) => Navigator.of(context).pop(true);
 
   @override
   Widget build(BuildContext context) {
@@ -38,10 +38,7 @@ class TitleDetailMenuOverlay extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          SaButton.filled(
-            onPressed: () => _bookmark(context),
-            label: SaText(t.titleDetail.bookmarkDialog.title),
-          ),
+          TitleDetailBookmarkButton(onPressed: () => _bookmark(context)),
           Row(
             spacing: AppSpacing.s8,
             mainAxisSize: MainAxisSize.min,

@@ -23,6 +23,8 @@ class _InputsState extends State<_Inputs> {
   bool _filled = true;
   bool _password = false;
   int _digits = 0;
+  static const _initial = ['History', 'Writing, editing'];
+  List<String> _values = _initial;
 
   @override
   Widget build(BuildContext context) => SampleStack([
@@ -45,6 +47,26 @@ class _InputsState extends State<_Inputs> {
         SampleToggle('Read only', _readOnly, (value) => setState(() => _readOnly = value)),
         SampleToggle('Disabled', _disabled, (value) => setState(() => _disabled = value)),
       ],
+    ),
+    Sample(
+      'Chip input',
+      SampleStack([
+        SaChipInput(
+          values: _values,
+          enabled: !_disabled,
+          addLabel: 'Add a topic',
+          editLabel: 'Edit topic',
+          submitLabel: 'Accept topic',
+          removeLabel: (value) => 'Remove $value',
+          onChanged: (values) => setState(() => _values = values),
+        ),
+        SaText(_values.join(' · ')),
+        SampleToggle('Disabled', _disabled, (value) => setState(() => _disabled = value)),
+        SaButton.text(
+          label: const SaText('Reset topics'),
+          onPressed: () => setState(() => _values = _initial),
+        ),
+      ]),
     ),
     Sample(
       'PIN',

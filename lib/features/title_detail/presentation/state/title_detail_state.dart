@@ -1,5 +1,30 @@
 part of 'title_detail_controller.dart';
 
+/// Differences from the displayed fields, not from an intervening sync.
+final class ProgressDelta {
+  /// Empty text clears a previously populated field; an absent field is untouched.
+  ProgressDelta(
+    Progress baseline, {
+    required String chapter,
+    required String volume,
+    required String url,
+  }) : chapter = chapter == baseline.chapter ? null : chapter,
+       volume = volume == baseline.volume ? null : volume,
+       url = url == (baseline.url ?? '') ? null : (value: url.isEmpty ? null : url);
+
+  /// Raw changed chapter.
+  final String? chapter;
+
+  /// Raw changed volume.
+  final String? volume;
+
+  /// Explicit URL set or clear.
+  final ({String? value})? url;
+
+  /// Whether saving would be redundant.
+  bool get isEmpty => chapter == null && volume == null && url == null;
+}
+
 /// Immutable effective metadata, independent of personal editing state.
 final class TitleDetailMetadata {
   TitleDetailMetadata._(this.sourceDetails, this._saved, this.entryId);
@@ -19,17 +44,14 @@ final class TitleDetailMetadata {
       ? field.sourceValue(sourceDetails, locale.value)
       : _saved.value(field, locale.value);
 
-  /// A language-labelled title, without fallback to another source language.
-  String? titleForLanguage(LocaleTag locale) {
-    final edit = _saved?.override(MetadataField.title);
-    if (edit != null && !edit.isInherited) return edit.value;
-    final values = sourceDetails.title.values;
-    final exact = values[locale.value];
-    if (exact != null) return exact;
-    for (final entry in values.entries) {
-      if (entry.key.split('-').first == locale.language) return entry.value;
-    }
-    return null;
+  /// Complete, distinct alternatives in display order, including translations.
+  List<String> names(LocaleTag locale) {
+    final names = <String>{
+      ...?value(MetadataField.alternativeTitles, locale),
+      if (_saved?.override(MetadataField.title).isInherited ?? true)
+        ...sourceDetails.title.values.values,
+    }..remove(value(MetadataField.title, locale));
+    return names.toList(growable: false);
   }
 }
 

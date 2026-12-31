@@ -164,47 +164,28 @@ class _TitleDetailBody extends StatelessWidget {
                   ),
                 ],
               );
-        void edit() =>
-            context.router.push(MetadataEditorRoute(id: entry!.id, opened: entry.target));
-        return context.isTabletOrLarger
-            ? TitleDetailWideLayout(
-                data: data.metadata,
-                refreshAction: BlocSelector<TitleDetailCubit, TitleDetailState, bool>(
-                  selector: (state) => state.status == TitleDetailStatus.loading,
-                  builder: (context, loading) => SaIconButton.standard(
-                    tooltip: t.common.refresh,
-                    onPressed: loading ? null : () => _retry(context),
-                    icon: const SaIconSource.huge(HugeIconsStrokeRounded.refresh04),
-                  ),
-                ),
-                sideActions: Column(
-                  children: [
-                    TitleDetailReadingSection(title: title),
-                    SaButton.text(
-                      onPressed: () => _bookmark(context),
-                      label: SaText(t.titleDetail.bookmarkDialog.title),
-                    ),
-                  ],
-                ),
-                rating: TitleDetailPersonalRating(
-                  wide: true,
-                  rating: data.metadata.sourceDetails.rating,
-                  scoredBy: data.metadata.sourceDetails.scoredBy,
-                ),
-                note: const TitleDetailNoteSection(),
-                onEdit: entry == null ? null : edit,
-                headerAction: headerAction,
-              )
-            : TitleDetailNarrowLayout(
-                data: data.metadata,
-                onMenuPressed: () => _menu(context),
-                onEdit: entry == null ? null : edit,
-                headerAction: headerAction,
-                onRefresh: () => _retry(context),
-                personalRating: const TitleDetailPersonalRating(),
-                reading: TitleDetailReadingSection(title: title),
-                note: const TitleDetailNoteSection(),
-              );
+
+        return TitleDetailLayout(
+          data: data.metadata,
+          refreshAction: BlocSelector<TitleDetailCubit, TitleDetailState, bool>(
+            selector: (state) => state.status == TitleDetailStatus.loading,
+            builder: (context, loading) => SaIconButton.standard(
+              tooltip: t.common.refresh,
+              onPressed: loading ? null : () => _retry(context),
+              icon: const SaIconSource.huge(HugeIconsStrokeRounded.refresh04),
+            ),
+          ),
+          bookmark: TitleDetailBookmarkButton(onPressed: () => _bookmark(context)),
+          onMenuPressed: () => _menu(context),
+          onEdit: entry == null
+              ? null
+              : () => context.router.push(MetadataEditorRoute(id: entry.id, opened: entry.target)),
+          headerAction: headerAction,
+          onRefresh: () => _retry(context),
+          personalRating: entry == null ? null : const TitleDetailPersonalRating(),
+          reading: TitleDetailReadingSection(title: title),
+          note: const TitleDetailNoteSection(),
+        );
       },
     ),
   );

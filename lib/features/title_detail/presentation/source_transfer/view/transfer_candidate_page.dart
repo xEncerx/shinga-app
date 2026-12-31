@@ -103,12 +103,7 @@ class _CandidateDetails extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context);
-    final label = switch (state.availability) {
-      CandidateAvailability.available => null,
-      CandidateAvailability.current => t.titleDetail.transfer.same,
-      CandidateAvailability.occupied => t.titleDetail.transfer.occupied,
-      CandidateAvailability.missing => t.titleDetail.transfer.missing,
-    };
+    final label = state.availability.i18n(t);
     final data = TitleDetailData.source(state.details).metadata;
     return BlocBuilder<TransferCubit, TransferState>(
       builder: (context, transfer) {
@@ -132,9 +127,7 @@ class _CandidateDetails extends StatelessWidget {
             ],
           ),
         );
-        return context.isTabletOrLarger
-            ? TitleDetailWideLayout(data: data, candidateAction: action)
-            : TitleDetailNarrowLayout(data: data, candidateAction: action);
+        return TitleDetailLayout(data: data, candidateAction: action);
       },
     );
   }

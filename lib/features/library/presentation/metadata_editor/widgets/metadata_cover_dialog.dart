@@ -12,8 +12,11 @@ import 'package:ui_kit/ui_kit.dart';
 
 /// The accepted dialog result transfers a prepared cover to the editor.
 final class MetadataCoverChoice {
-  /// Holds either an owned preparation or an absolute image URL.
-  const MetadataCoverChoice({this.prepared, this.url});
+  /// Holds an owned preparation.
+  const MetadataCoverChoice.file(PreparedCover this.prepared) : url = null;
+
+  /// Holds an absolute image URL.
+  const MetadataCoverChoice.remote(CustomCover$Url this.url) : prepared = null;
 
   /// Owned local preparation, when a file was selected.
   final PreparedCover? prepared;
@@ -25,7 +28,18 @@ final class MetadataCoverChoice {
 /// Edits a cover locally and transfers an accepted preparation to its caller.
 class MetadataCoverDialog extends StatefulWidget {
   /// Receives the application-owned image service.
-  const MetadataCoverDialog({required this.assets, super.key});
+  const MetadataCoverDialog({
+    required this.assets,
+    required this.entryId,
+    required this.current,
+    super.key,
+  });
+
+  /// Membership that owns any saved file.
+  final String entryId;
+
+  /// Current saved or draft artwork, if present.
+  final Object? current;
 
   /// Service used to prepare and release local images.
   final LibraryAssets assets;
@@ -39,12 +53,15 @@ class _MetadataCoverDialogState extends State<MetadataCoverDialog> {
   late final _owner = MetadataCoverCubit(widget.assets);
   bool _picking = false;
   bool _invalid = false;
+  Timer? _debounce;
+  CustomCover$Url? _preview;
 
   void _report(Object error, StackTrace stack) =>
       FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stack));
 
   @override
   void dispose() {
+    _debounce?.cancel();
     unawaited(_owner.close());
     _url.dispose();
     super.dispose();
@@ -68,7 +85,11 @@ class _MetadataCoverDialogState extends State<MetadataCoverDialog> {
       );
       if (file == null || !mounted) return;
       await _owner.prepare(file.path);
-      if (mounted && _owner.state is MetadataCover$Ready) _url.clear();
+      if (mounted && _owner.state is MetadataCover$Ready) {
+        _debounce?.cancel();
+        _url.clear();
+        _preview = null;
+      }
     } on Object catch (error, stack) {
       _report(error, stack);
       if (mounted) setState(() => _invalid = true);
@@ -81,10 +102,28 @@ class _MetadataCoverDialogState extends State<MetadataCoverDialog> {
     final input = _url.text.trim();
     if (input.isEmpty) return null;
     try {
+      final uri = Uri.parse(input);
+      if (uri.userInfo.isNotEmpty || uri.host.isEmpty) return null;
       return CustomCover$Url(input);
     } on FormatException {
       return null;
     }
+  }
+
+  void _changeUrl(String _) {
+    unawaited(_owner.clear());
+    _debounce?.cancel();
+    setState(() {
+      _invalid = false;
+      _preview = null;
+    });
+    if (_url.text.trim().isEmpty) return;
+    _debounce = Timer(const Duration(milliseconds: 450), () {
+      setState(() {
+        _preview = _remote;
+        _invalid = _preview == null;
+      });
+    });
   }
 
   void _apply() {
@@ -94,9 +133,11 @@ class _MetadataCoverDialogState extends State<MetadataCoverDialog> {
       setState(() => _invalid = true);
       return;
     }
-    _owner.take();
+    _debounce?.cancel();
     Navigator.of(context).pop(
-      MetadataCoverChoice(prepared: prepared, url: prepared == null ? url : null),
+      prepared != null
+          ? MetadataCoverChoice.file(_owner.take()!)
+          : MetadataCoverChoice.remote(url!),
     );
   }
 
@@ -106,11 +147,13 @@ class _MetadataCoverDialogState extends State<MetadataCoverDialog> {
     builder: (context, state) {
       final busy = _picking || state is MetadataCover$Pending;
       final t = Translations.of(context);
+      final dialogT = t.library.metadataEditor.coverDialog;
 
       return PopScope(
         canPop: !busy,
         child: SaAppDialog(
-          title: SaText(t.library.metadataEditor.coverDialog.title),
+          title: SaText(dialogT.title),
+          insetPadding: const EdgeInsets.all(AppSpacing.s16),
           scrollable: true,
           content: SizedBox(
             width: 400,
@@ -118,34 +161,39 @@ class _MetadataCoverDialogState extends State<MetadataCoverDialog> {
               mainAxisSize: MainAxisSize.min,
               spacing: AppSpacing.s12,
               children: [
-                SizedBox(
-                  width: 146,
-                  height: 219,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(AppRadius.r16),
-                    child: LibraryCoverImage(
-                      cover: _remote,
-                      prepared: state.prepared,
-                      decodeWidth: 146,
-                      useCache: false,
-                    ),
+                MetadataCoverPreview(
+                  value: state.prepared ?? _preview ?? widget.current,
+                  entryId: widget.entryId,
+                  width: 144,
+                ),
+                SaButton.tonal(
+                  isLoading: busy,
+                  onPressed: busy ? null : _pick,
+                  label: SaText(dialogT.chooseFile),
+                ),
+                if (state is MetadataCover$Failure)
+                  SaText(
+                    dialogT.invalid,
+                    style: AppTextStyle.bodyMedium.copyWith(color: context.colors.error),
                   ),
+                Row(
+                  spacing: AppSpacing.s12,
+                  children: [
+                    const Expanded(child: SaDivider()),
+                    SaText(dialogT.or),
+                    const Expanded(child: SaDivider()),
+                  ],
                 ),
                 SaTextField(
                   controller: _url,
+                  keyboardType: TextInputType.url,
+                  autocorrect: false,
                   enabled: !busy,
-                  labelText: t.library.metadataEditor.coverDialog.url,
-                  onChanged: (_) {
-                    unawaited(_owner.clear());
-                    setState(() => _invalid = false);
-                  },
+                  labelText: dialogT.url,
+                  errorText: _invalid ? dialogT.invalid : null,
+                  errorMaxLines: 5,
+                  onChanged: _changeUrl,
                 ),
-                SaButton.text(
-                  onPressed: busy ? null : _pick,
-                  label: SaText(t.library.metadataEditor.coverDialog.chooseFile),
-                ),
-                if (_invalid || state is MetadataCover$Failure)
-                  SaText(t.library.metadataEditor.coverDialog.invalid),
               ],
             ),
           ),
@@ -154,13 +202,82 @@ class _MetadataCoverDialogState extends State<MetadataCoverDialog> {
               onPressed: busy ? null : () => Navigator.of(context).pop(),
               label: SaText(t.common.cancel),
             ),
-            SaButton.text(
-              onPressed: busy ? null : _apply,
-              label: SaText(t.library.metadataEditor.coverDialog.apply),
+            SaButton.filled(
+              onPressed: busy || state.prepared == null && _url.text.trim().isEmpty ? null : _apply,
+              label: SaText(dialogT.apply),
             ),
           ],
         ),
       );
     },
   );
+}
+
+/// Artwork frame shared by the draft and picker. An empty field is not an
+/// image load failure, and a typed URL never enters the saved-image cache.
+class MetadataCoverPreview extends StatelessWidget {
+  /// Presents source, saved or prepared artwork.
+  const MetadataCoverPreview({
+    required this.value,
+    required this.entryId,
+    required this.width,
+    super.key,
+  });
+
+  /// Currently effective cover or preparation.
+  final Object? value;
+
+  /// Saved file owner.
+  final String entryId;
+
+  /// Logical frame width.
+  final int width;
+
+  @override
+  Widget build(BuildContext context) {
+    final url = switch (value) {
+      CustomCover$Url(:final url) => url,
+      SourceCover(:final original, :final thumbnail) => original ?? thumbnail,
+      _ => null,
+    };
+    return SizedBox(
+      width: width.toDouble(),
+      child: AspectRatio(
+        aspectRatio: 2 / 3,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadius.r16),
+          child: ColoredBox(
+            color: context.colors.surfaceContainerHighest,
+            child: switch (value) {
+              _ when url != null => SaImage(
+                image: SaImageSource.network(Uri.parse(url), useCache: false),
+                cacheWidth: (width * MediaQuery.devicePixelRatioOf(context)).ceil(),
+                placeholder: (_) => const SaShimmer(),
+                errorWidget: (context, _, _) => Center(
+                  child: SingleChildScrollView(
+                    child: SaText(
+                      context.t.library.metadataEditor.coverDialog.loadFailed,
+                      textAlign: TextAlign.center,
+                      style: AppTextStyle.bodySmall,
+                    ),
+                  ),
+                ),
+              ),
+              final PreparedCover prepared => LibraryCoverImage(
+                cover: null,
+                prepared: prepared,
+                decodeWidth: width,
+              ),
+              final CustomCover$File file => LibraryCoverImage(
+                cover: file,
+                entryId: entryId,
+                decodeWidth: width,
+              ),
+              _ => const Center(child: SaIcon(icon: AppIcons.book)),
+            },
+          ),
+        ),
+      ),
+    );
+  }
 }

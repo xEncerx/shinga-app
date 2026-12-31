@@ -8,86 +8,51 @@ import 'package:shinga/i18n/i18n.dart';
 import 'package:shinga/i18n/translations.g.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// The personal value edited by the detail draft dialog.
-enum TitleDetailEditKind {
-  /// Raw Markdown note.
-  note,
-
-  /// Two optional manual checkpoint strings.
-  checkpoint,
-
-  /// Optional saved reading URL.
-  url,
-
-  /// Reading URL returned by the reader.
-  returnedUrl,
-}
-
-/// Retains a personal draft until its asynchronous save succeeds.
+/// Membership-bound personal edit retained through a failed write.
 class TitleDetailEditDialog extends StatefulWidget {
-  /// Creates an editor with a single logical save operation.
-  const TitleDetailEditDialog({
-    required this.kind,
+  /// Edits raw Markdown, without preview.
+  const TitleDetailEditDialog.note({required this.target, required String this.note, super.key})
+    : baseline = null,
+      reader = null;
+
+  /// Edits all checkpoint fields, optionally proposing a link from the reader.
+  const TitleDetailEditDialog.progress({
     required this.target,
-    this.openedProgress,
-    this.value = '',
-    this.volume = '',
+    required Progress this.baseline,
+    this.reader,
     super.key,
-  });
+  }) : note = null;
 
-  /// Semantic editor configuration.
-  final TitleDetailEditKind kind;
-
-  /// Initial note, chapter, or URL, preserved verbatim.
-  final String value;
-
-  /// Initial manual volume.
-  final String volume;
-
-  /// Membership captured when this editing session opened.
+  /// Incarnation captured at the start of the interaction.
   final EntryTarget target;
 
-  /// Reader evidence captured before navigation.
-  final Progress? openedProgress;
+  /// Note before editing.
+  final String? note;
+
+  /// Progress displayed at dialog opening.
+  final Progress? baseline;
+
+  /// New URL and the evidence from before navigation.
+  final ({String url, Progress opened})? reader;
 
   @override
   State<TitleDetailEditDialog> createState() => _TitleDetailEditDialogState();
 }
 
 class _TitleDetailEditDialogState extends State<TitleDetailEditDialog> {
-  late final _value = TextEditingController(text: widget.value);
-  late final _volume = TextEditingController(text: widget.volume);
+  late final _primary = TextEditingController(text: widget.note ?? widget.baseline!.chapter);
+  late final _volume = TextEditingController(text: widget.baseline?.volume);
+  late final _url = TextEditingController(text: widget.reader?.url ?? widget.baseline?.url);
   final _session = Object();
 
   @override
   void dispose() {
-    _value.dispose();
-    _volume.dispose();
-    super.dispose();
-  }
-
-  void _cancel() => Navigator.of(context).pop();
-
-  void _save() {
-    final owner = context.read<TitleDetailCubit>();
-    final id = widget.target;
-    switch (widget.kind) {
-      case TitleDetailEditKind.note:
-        unawaited(owner.submitNote(_session, id, _value.text));
-      case TitleDetailEditKind.checkpoint:
-        unawaited(
-          owner.submitCheckpoint(
-            _session,
-            id,
-            _value.text == widget.value ? null : _value.text,
-            _volume.text == widget.volume ? null : _volume.text,
-          ),
-        );
-      case TitleDetailEditKind.url:
-        unawaited(owner.submitReadUrl(_session, id, _value.text.isEmpty ? null : _value.text));
-      case TitleDetailEditKind.returnedUrl:
-        unawaited(owner.submitReturnedUrl(_session, id, widget.openedProgress!, _value.text));
+    _primary.dispose();
+    if (widget.baseline != null) {
+      _volume.dispose();
+      _url.dispose();
     }
+    super.dispose();
   }
 
   @override
@@ -100,58 +65,124 @@ class _TitleDetailEditDialogState extends State<TitleDetailEditDialog> {
         if (route != null && route.isActive) Navigator.of(context).removeRoute(route);
       }
     },
+    buildWhen: (previous, current) => previous.mutation != current.mutation,
     builder: (context, state) {
       final mutation = state.mutation;
-      final saving = mutation is TitleMutation$Pending && identical(mutation.session, _session);
-      final failed = mutation is TitleMutation$Failure && identical(mutation.session, _session);
-      final t = Translations.of(context);
-      final note = widget.kind == TitleDetailEditKind.note;
-      final checkpoint = widget.kind == TitleDetailEditKind.checkpoint;
-      final returned = widget.kind == TitleDetailEditKind.returnedUrl;
+      final saving = mutation is TitleMutation$Pending;
+      final t = context.t;
+      final dialogT = t.titleDetail.checkpointDialog;
+      final commonT = t.common;
+      final baseline = widget.baseline;
+      final stacked =
+          MediaQuery.sizeOf(context).width < MediaQuery.textScalerOf(context).scale(280);
+      final delta = baseline == null
+          ? null
+          : ProgressDelta(baseline, chapter: _primary.text, volume: _volume.text, url: _url.text);
+      final dirty = delta == null ? widget.note != _primary.text : !delta.isEmpty;
+      final owner = context.read<TitleDetailCubit>();
+      void save() {
+        unawaited(
+          delta == null
+              ? owner.submitNote(_session, widget.target, _primary.text)
+              : owner.submitProgress(_session, widget.target, delta, opened: widget.reader?.opened),
+        );
+      }
+
       return PopScope(
         canPop: !saving,
         child: SaAppDialog(
-          title: SaText(widget.kind.i18n),
-          constraints: const BoxConstraints(maxWidth: 600),
+          title: SaText(baseline == null ? t.titleDetail.noteDialog.title : dialogT.title),
+          insetPadding: const EdgeInsets.all(AppSpacing.s16),
           scrollable: true,
           content: SizedBox(
-            width: 480,
+            width: 440,
             child: Column(
-              spacing: AppSpacing.s12,
+              spacing: AppSpacing.s16,
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (returned) SaText(t.titleDetail.saveProgressDialog.description),
-                SaTextField(
-                  controller: _value,
-                  autofocus: true,
-                  enabled: !saving,
-                  labelText: note
-                      ? null
-                      : checkpoint
-                      ? t.titleDetail.checkpointDialog.chapter
-                      : t.titleDetail.editUrlDialog.hint,
-                  minLines: note ? 8 : 1,
-                  maxLines: note ? 14 : 3,
-                  keyboardType: TextInputType.multiline,
-                ),
-                if (checkpoint)
+                if (baseline == null)
                   SaTextField(
-                    controller: _volume,
+                    controller: _primary,
                     enabled: !saving,
-                    labelText: t.titleDetail.checkpointDialog.volume,
+                    autofocus: true,
+                    minLines: 5,
+                    maxLines: 12,
+                    keyboardType: TextInputType.multiline,
+                    onChanged: (_) => setState(() {}),
+                  )
+                else ...[
+                  if (widget.reader != null)
+                    SaCard(
+                      color: context.colors.primaryContainer,
+                      child: SaText(
+                        dialogT.proposed,
+                        style: AppTextStyle.bodyMedium.copyWith(
+                          color: context.colors.onPrimaryContainer,
+                        ),
+                      ),
+                    ),
+                  Flex(
+                    direction: stacked ? Axis.vertical : Axis.horizontal,
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: AppSpacing.s12,
+                    children: [
+                      for (final (controller, label) in [
+                        (_primary, dialogT.chapter),
+                        (_volume, dialogT.volume),
+                      ])
+                        Flexible(
+                          flex: stacked ? 0 : 1,
+                          fit: FlexFit.tight,
+                          child: SaTextField(
+                            controller: controller,
+                            labelText: label,
+                            enabled: !saving,
+                            autofocus: controller == _primary && widget.reader == null,
+                            minLines: 1,
+                            maxLines: 3,
+                            onChanged: (_) => setState(() {}),
+                          ),
+                        ),
+                    ],
                   ),
-                if (failed)
+                  SaTextField(
+                    controller: _url,
+                    enabled: !saving,
+                    labelText: dialogT.url,
+                    keyboardType: TextInputType.url,
+                    autocorrect: false,
+                    minLines: 1,
+                    maxLines: 3,
+                    onChanged: (_) => setState(() {}),
+                    suffixIcon: _url.text.isEmpty
+                        ? null
+                        : SaIconButton.standard(
+                            icon: AppIcons.close,
+                            tooltip: commonT.clear,
+                            onPressed: saving ? null : () => setState(_url.clear),
+                          ),
+                  ),
+                ],
+                if (mutation case TitleMutation$Failure(:final session, :final failure)
+                    when identical(session, _session))
                   SaText(
-                    mutation.failure.toMessage(t).description,
+                    failure.toMessage(t).description,
                     style: AppTextStyle.bodyMedium.copyWith(color: context.colors.error),
                   ),
               ],
             ),
           ),
           actions: [
-            SaButton.text(onPressed: saving ? null : _cancel, label: SaText(t.common.cancel)),
-            SaButton.text(onPressed: saving ? null : _save, label: SaText(t.common.save)),
+            SaButton.text(
+              onPressed: saving ? null : () => Navigator.of(context).pop(),
+              label: SaText(commonT.cancel),
+            ),
+            SaButton.filled(
+              isLoading: saving,
+              onPressed: saving || !dirty ? null : save,
+              label: SaText(commonT.save),
+            ),
           ],
         ),
       );
