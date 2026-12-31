@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:ui_kit/src/widgets/fields/field_decoration.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// A neutral surface without implicit outer margins.
@@ -21,11 +22,17 @@ class SaCard extends StatelessWidget {
   final Color? color;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: color ?? context.colors.surfaceContainerLow,
-    borderRadius: BorderRadius.circular(AppRadius.r20),
-    child: Padding(padding: padding, child: child),
-  );
+  Widget build(BuildContext context) {
+    final background = color ?? context.colors.surfaceContainerLow;
+    return Material(
+      color: background,
+      borderRadius: BorderRadius.circular(AppRadius.r20),
+      child: $FieldSurface(
+        color: background,
+        child: Padding(padding: padding, child: child),
+      ),
+    );
+  }
 }
 
 /// A logical section independent of background or elevation.

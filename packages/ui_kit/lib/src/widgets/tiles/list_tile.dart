@@ -18,6 +18,14 @@ class SaListGroup extends StatelessWidget {
   }) : _builder = itemBuilder,
        _count = itemCount,
        _children = null;
+
+  /// Connects a row inside an externally managed list, such as a reorderable list.
+  static Widget row({required int index, required int count, required Widget child, Key? key}) =>
+      Padding(
+        key: key,
+        padding: EdgeInsets.only(bottom: index == count - 1 ? 0 : AppSpacing.s2),
+        child: _GroupRow(index: index, count: count, child: child),
+      );
   final List<Widget>? _children;
   final IndexedWidgetBuilder? _builder;
   final int? _count;

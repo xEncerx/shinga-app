@@ -254,10 +254,8 @@ class _EditNameState extends State<_EditName> {
         maxLength: 48,
         autofocus: true,
         textInputAction: TextInputAction.done,
-        decoration: InputDecoration(
-          labelText: syncT.name,
-          errorText: _name.isEmpty ? syncT.pair.required : null,
-        ),
+        labelText: syncT.name,
+        errorText: _name.isEmpty ? syncT.pair.required : null,
         onChanged: (v) => setState(() => _name = v.trim()),
         onSubmitted: (_) {
           if (_name.isNotEmpty) Navigator.pop(context, _name);

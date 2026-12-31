@@ -107,16 +107,18 @@ final class _PasswordPreparationState extends State<_PasswordPreparation> {
             spacing: AppSpacing.s12,
             children: [
               SaText(t.plugins.passwordDialog.description, style: AppTextStyle.bodyMedium),
-              SaTextField(
-                controller: _password,
-                enabled: !pending,
-                labelText: t.plugins.passwordDialog.title,
-                isPassword: true,
-                errorText: failure?.toMessage(t).description,
-                errorMaxLines: 2,
-                onSubmitted: (_) => _prepare(),
-                passwordToggleLabel: (visible) =>
-                    visible ? t.common.fields.hideLabel : t.common.fields.showLabel,
+              Semantics(
+                label: t.plugins.passwordDialog.title,
+                child: SaTextField(
+                  controller: _password,
+                  enabled: !pending,
+                  isPassword: true,
+                  errorText: failure?.toMessage(t).description,
+                  errorMaxLines: 2,
+                  onSubmitted: (_) => _prepare(),
+                  passwordToggleLabel: (visible) =>
+                      visible ? t.common.fields.hideLabel : t.common.fields.showLabel,
+                ),
               ),
             ],
           ),

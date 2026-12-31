@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:ui_kit/src/widgets/fields/field_decoration.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// A customizable text field widget for the app.
@@ -18,18 +19,12 @@ class SaTextField extends StatefulWidget {
     // Style
     this.style,
     this.textAlign = TextAlign.start,
-    // Decoration (full customization or individual fields)
-    this.decoration,
+    this.clearLabel,
     this.hintText,
     this.labelText,
     this.errorText,
     this.prefixIcon,
     this.suffixIcon,
-    this.filled,
-    this.fillColor,
-    this.border,
-    this.constraints,
-    this.contentPadding,
     this.mouseCursor,
     // Behavior
     this.readOnly = false,
@@ -56,7 +51,8 @@ class SaTextField extends StatefulWidget {
     this.onPasswordVisibilityChanged,
     this.passwordToggleIconBuilder,
     this.passwordToggleLabel,
-  }) : assert(
+  }) : assert(clearLabel == null || controller != null, 'Clearing requires a controller.'),
+       assert(
          !isPassword || passwordToggleLabel != null,
          'Password fields need a localized toggle label.',
        );
@@ -85,9 +81,8 @@ class SaTextField extends StatefulWidget {
   /// How the text should be aligned horizontally.
   final TextAlign textAlign;
 
-  /// The decoration to show around the text field.
-  /// If provided, this takes precedence over individual decoration fields.
-  final InputDecoration? decoration;
+  /// Enables clearing a populated, editable [controller] with a localized action.
+  final String? clearLabel;
 
   /// Text that suggests what sort of input the field accepts.
   final String? hintText;
@@ -103,15 +98,6 @@ class SaTextField extends StatefulWidget {
 
   /// An icon that appears after the editable part of the text field.
   final Widget? suffixIcon;
-
-  /// Whether the decoration is filled with [fillColor].
-  final bool? filled;
-
-  /// The color to fill the decoration with, if [filled] is true.
-  final Color? fillColor;
-
-  /// The border to display when the text field is not focused and not showing an error.
-  final InputBorder? border;
 
   /// Whether the text field should be read-only.
   final bool readOnly;
@@ -148,12 +134,6 @@ class SaTextField extends StatefulWidget {
 
   /// Determines how the [maxLength] limit should be enforced.
   final MaxLengthEnforcement? maxLengthEnforcement;
-
-  /// Optional constraints for the text field's decoration, such as (max/min) width or height.
-  final BoxConstraints? constraints;
-
-  /// Optional content padding for the text field's decoration.
-  final EdgeInsetsGeometry? contentPadding;
 
   /// The cursor to display when hovering over the text field.
   final MouseCursor? mouseCursor;
@@ -207,62 +187,78 @@ class _SaTextFieldState extends State<SaTextField> {
 
   @override
   Widget build(BuildContext context) {
-    return TextField(
-      controller: widget.controller,
-      focusNode: widget.focusNode,
-      keyboardType: widget.keyboardType,
-      textInputAction: widget.textInputAction,
-      textCapitalization: widget.textCapitalization,
-      inputFormatters: widget.inputFormatters,
-      style: widget.style ?? AppTextStyle.bodyLarge,
-      textAlign: widget.textAlign,
-      readOnly: widget.readOnly,
-      enabled: widget.enabled,
-      autofocus: widget.autofocus,
-      obscuringCharacter: widget.obscuringCharacter,
-      obscureText: widget.isPassword ? !_isPasswordVisible : widget.obscureText,
-      autocorrect: widget.autocorrect ?? !widget.isPassword,
-      enableSuggestions: widget.enableSuggestions ?? !widget.isPassword,
-      maxLines: widget.maxLines,
-      minLines: widget.minLines,
-      maxLength: widget.maxLength,
-      maxLengthEnforcement: widget.maxLengthEnforcement,
-      expands: widget.expands,
-      onChanged: widget.onChanged,
-      onSubmitted: widget.onSubmitted,
-      onTap: widget.onTap,
-      onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
-      onEditingComplete: widget.onEditingComplete,
-      mouseCursor: widget.mouseCursor,
-      contextMenuBuilder: _buildContextMenu,
-      // IconConstraints are fixed due to a bug in the hugeicons-flutter library
-      // Issue: https://github.com/hugeicons/hugeicons-flutter/issues/30
-      // Temporary solution - set a minimum width for icons so they don't expand to the full height of the TextField.
-      decoration:
-          widget.decoration?.copyWith(
-            errorMaxLines: widget.errorMaxLines ?? widget.decoration?.errorMaxLines,
-            errorText: widget.errorText ?? widget.decoration?.errorText,
-            suffixIcon: widget.isPassword ? _buildPasswordToggle() : widget.decoration?.suffixIcon,
-            prefixIconConstraints: const BoxConstraints(minWidth: 40),
-            suffixIconConstraints: const BoxConstraints(minWidth: 40),
-          ) ??
-          InputDecoration(
-            constraints: widget.constraints,
-            contentPadding:
-                widget.contentPadding ??
-                const EdgeInsets.symmetric(horizontal: AppSpacing.s16, vertical: AppSpacing.s12),
-            hintText: widget.hintText,
-            labelText: widget.labelText,
-            errorText: widget.errorText,
-            prefixIcon: widget.prefixIcon,
-            suffixIcon: widget.isPassword ? _buildPasswordToggle() : widget.suffixIcon,
-            prefixIconConstraints: const BoxConstraints(minWidth: 40),
-            suffixIconConstraints: const BoxConstraints(minWidth: 40),
-            border: widget.border,
-            filled: widget.filled,
-            fillColor: widget.fillColor,
-            errorMaxLines: widget.errorMaxLines,
-          ),
+    final enabled = widget.enabled ?? true;
+    final trailing = widget.isPassword ? _buildPasswordToggle() : widget.suffixIcon;
+    final clear = widget.clearLabel;
+    return $LabeledField(
+      label: widget.labelText,
+      child: TextField(
+        controller: widget.controller,
+        focusNode: widget.focusNode,
+        keyboardType: widget.keyboardType,
+        textInputAction: widget.textInputAction,
+        textCapitalization: widget.textCapitalization,
+        inputFormatters: widget.inputFormatters,
+        style: (widget.style ?? AppTextStyle.bodyLarge).copyWith(
+          color: enabled
+              ? widget.style?.color ?? context.colors.onSurface
+              : Theme.of(context).disabledColor,
+        ),
+        textAlign: widget.textAlign,
+        readOnly: widget.readOnly,
+        enabled: widget.enabled,
+        autofocus: widget.autofocus,
+        obscuringCharacter: widget.obscuringCharacter,
+        obscureText: widget.isPassword ? !_isPasswordVisible : widget.obscureText,
+        autocorrect: widget.autocorrect ?? !widget.isPassword,
+        enableSuggestions: widget.enableSuggestions ?? !widget.isPassword,
+        maxLines: widget.maxLines,
+        minLines: widget.minLines,
+        maxLength: widget.maxLength,
+        maxLengthEnforcement: widget.maxLengthEnforcement,
+        expands: widget.expands,
+        onChanged: widget.onChanged,
+        onSubmitted: widget.onSubmitted,
+        onTap: widget.onTap,
+        onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+        onEditingComplete: widget.onEditingComplete,
+        mouseCursor: widget.mouseCursor,
+        contextMenuBuilder: _buildContextMenu,
+        decoration: $fieldDecoration(
+          context,
+          enabled: enabled,
+          readOnly: widget.readOnly && widget.onTap == null,
+          multiline: widget.maxLines != 1,
+          hint: widget.hintText,
+          error: widget.errorText,
+          errorMaxLines: widget.errorMaxLines,
+          prefix: widget.prefixIcon,
+          suffix: clear == null || widget.readOnly || !enabled
+              ? trailing
+              : ValueListenableBuilder(
+                  valueListenable: widget.controller!,
+                  child: trailing,
+                  builder: (_, value, child) => Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (value.text.isNotEmpty)
+                        SizedBox.square(
+                          dimension: 48,
+                          child: SaIconButton.standard(
+                            tooltip: clear,
+                            icon: AppIcons.close,
+                            onPressed: () {
+                              widget.controller!.clear();
+                              widget.onChanged?.call('');
+                            },
+                          ),
+                        ),
+                      if (child != null) SizedBox.square(dimension: 48, child: child),
+                    ],
+                  ),
+                ),
+        ),
+      ),
     );
   }
 

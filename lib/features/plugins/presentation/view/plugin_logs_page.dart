@@ -238,16 +238,7 @@ final class _PluginLogsPageState extends State<PluginLogsPage> with WidgetsBindi
                         SaTextField(
                           controller: _query,
                           hintText: t.search,
-                          suffixIcon: state.query.isEmpty
-                              ? null
-                              : SaIconButton.standard(
-                                  tooltip: Translations.of(context).common.clear,
-                                  icon: AppIcons.close,
-                                  onPressed: () {
-                                    _query.clear();
-                                    _controller!.search('');
-                                  },
-                                ),
+                          clearLabel: Translations.of(context).common.clear,
                           prefixIcon: const SaIcon(icon: AppIcons.search),
                           onChanged: _controller!.search,
                         ),

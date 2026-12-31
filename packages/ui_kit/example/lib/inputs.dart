@@ -20,7 +20,14 @@ class _InputsState extends State<_Inputs> {
   bool _disabled = false;
   bool _readOnly = false;
   bool _error = false;
-  bool _filled = true;
+  final _query = TextEditingController();
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
+
   bool _password = false;
   int _digits = 0;
   static const _initial = ['History', 'Writing, editing'];
@@ -34,19 +41,38 @@ class _InputsState extends State<_Inputs> {
         hintText: 'Write a note',
         enabled: !_disabled,
         readOnly: _readOnly,
-        filled: _filled,
         errorText: _error ? 'A note is required' : null,
         isPassword: _password,
         passwordToggleLabel: (visible) => visible ? 'Hide text' : 'Show text',
         prefixIcon: const SaIcon(icon: AppIcons.edit),
       ),
       controls: [
-        SampleToggle('Filled', _filled, (value) => setState(() => _filled = value)),
         SampleToggle('Obscure', _password, (value) => setState(() => _password = value)),
         SampleToggle('Error', _error, (value) => setState(() => _error = value)),
         SampleToggle('Read only', _readOnly, (value) => setState(() => _readOnly = value)),
         SampleToggle('Disabled', _disabled, (value) => setState(() => _disabled = value)),
       ],
+    ),
+    Sample(
+      'Search and multiline editing',
+      SampleStack([
+        SaTextField(
+          controller: _query,
+          hintText: 'Search notes',
+          clearLabel: 'Clear search',
+          prefixIcon: const SaIcon(icon: AppIcons.search),
+          textInputAction: TextInputAction.search,
+        ),
+        SaTextField(
+          labelText: 'Description',
+          hintText: 'Write several lines',
+          minLines: 2,
+          maxLines: 6,
+          enabled: !_disabled,
+          readOnly: _readOnly,
+          errorText: _error ? 'A description is required' : null,
+        ),
+      ]),
     ),
     Sample(
       'Chip input',
@@ -162,6 +188,19 @@ class _ColorEditorState extends State<_ColorEditor> {
                 child: const SizedBox.square(dimension: 40),
               ),
               SaText(argbLabel(color)),
+            ]),
+            SampleRow([
+              for (final sample in [
+                context.colors.primary,
+                context.colors.secondary,
+                context.colors.tertiary,
+              ])
+                SaColorSwatch(
+                  color: sample,
+                  label: argbLabel(sample),
+                  selected: color == sample,
+                  onTap: () => setState(() => _color = sample),
+                ),
             ]),
             SaColorPicker(
               value: color,

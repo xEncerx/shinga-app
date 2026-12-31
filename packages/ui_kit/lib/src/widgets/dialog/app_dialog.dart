@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:ui_kit/src/widgets/fields/field_decoration.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// A customizable dialog wrapper around [AlertDialog].
@@ -103,47 +104,52 @@ class SaAppDialog extends StatelessWidget {
         actions?.length == 2 &&
         MediaQuery.sizeOf(context).width < AppBreakpoints.tablet;
 
-    return AlertDialog(
-      icon: icon == null
-          ? null
-          : Center(
-              child: SaDecoratedIcon(
-                icon: icon!,
-                iconColor: iconColor ?? colors.primary,
-                padding: iconPadding,
+    final background =
+        backgroundColor ?? DialogTheme.of(context).backgroundColor ?? colors.surfaceContainerHigh;
+    return $FieldSurface(
+      color: background,
+      child: AlertDialog(
+        icon: icon == null
+            ? null
+            : Center(
+                child: SaDecoratedIcon(
+                  icon: icon!,
+                  iconColor: iconColor ?? colors.primary,
+                  padding: iconPadding,
+                ),
               ),
-            ),
-      title: title == null
-          ? null
-          : DefaultTextStyle.merge(
-              textAlign: TextAlign.center,
-              child: Center(child: title),
-            ),
-      titlePadding: titlePadding,
-      titleTextStyle: titleTextStyle ?? AppTextStyle.titleLarge.copyWith(color: colors.onSurface),
-      content: content is Text || content is SaText
-          ? DefaultTextStyle.merge(textAlign: TextAlign.center, child: content!)
-          : content,
-      contentPadding: contentPadding,
-      contentTextStyle:
-          contentTextStyle ?? AppTextStyle.bodyMedium.copyWith(color: colors.onSurfaceVariant),
-      actions: actions,
-      actionsPadding: actionsPadding,
-      actionsAlignment:
-          actionsAlignment ?? (compactPair ? MainAxisAlignment.center : MainAxisAlignment.end),
-      actionsOverflowAlignment: compactPair
-          ? OverflowBarAlignment.center
-          : OverflowBarAlignment.end,
-      actionsOverflowButtonSpacing: AppSpacing.s8,
-      backgroundColor: backgroundColor,
-      elevation: elevation,
-      shadowColor: shadowColor,
-      insetPadding: insetPadding,
-      clipBehavior: clipBehavior ?? Clip.none,
-      shape: shape,
-      alignment: alignment,
-      constraints: constraints ?? const BoxConstraints(minWidth: 300, maxWidth: 700),
-      scrollable: scrollable,
+        title: title == null
+            ? null
+            : DefaultTextStyle.merge(
+                textAlign: TextAlign.center,
+                child: Center(child: title),
+              ),
+        titlePadding: titlePadding,
+        titleTextStyle: titleTextStyle ?? AppTextStyle.titleLarge.copyWith(color: colors.onSurface),
+        content: content is Text || content is SaText
+            ? DefaultTextStyle.merge(textAlign: TextAlign.center, child: content!)
+            : content,
+        contentPadding: contentPadding,
+        contentTextStyle:
+            contentTextStyle ?? AppTextStyle.bodyMedium.copyWith(color: colors.onSurfaceVariant),
+        actions: actions,
+        actionsPadding: actionsPadding,
+        actionsAlignment:
+            actionsAlignment ?? (compactPair ? MainAxisAlignment.center : MainAxisAlignment.end),
+        actionsOverflowAlignment: compactPair
+            ? OverflowBarAlignment.center
+            : OverflowBarAlignment.end,
+        actionsOverflowButtonSpacing: AppSpacing.s8,
+        backgroundColor: background,
+        elevation: elevation,
+        shadowColor: shadowColor,
+        insetPadding: insetPadding,
+        clipBehavior: clipBehavior ?? Clip.none,
+        shape: shape,
+        alignment: alignment,
+        constraints: constraints ?? const BoxConstraints(minWidth: 300, maxWidth: 700),
+        scrollable: scrollable,
+      ),
     );
   }
 }

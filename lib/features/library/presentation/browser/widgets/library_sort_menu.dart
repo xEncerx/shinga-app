@@ -28,15 +28,19 @@ final class _LibrarySortMenuState extends State<LibrarySortMenu> {
     builder: (context, sort) {
       final t = Translations.of(context);
       final field = _field;
-      final mutedColor = context.colors.outline;
+      final mutedColor = context.colors.onSurfaceVariant;
+      final width = (_menuWidth + MediaQuery.textScalerOf(context).scale(120) - 120).clamp(
+        0.0,
+        MediaQuery.sizeOf(context).width - AppSpacing.s24,
+      );
       final duration = MediaQuery.disableAnimationsOf(context)
           ? Duration.zero
           : const Duration(milliseconds: 300);
 
       return MenuAnchor(
         style: MenuStyle(
-          minimumSize: const WidgetStatePropertyAll(Size(_menuWidth, 0)),
-          maximumSize: const WidgetStatePropertyAll(Size(_menuWidth, double.infinity)),
+          minimumSize: WidgetStatePropertyAll(Size(width, 0)),
+          maximumSize: WidgetStatePropertyAll(Size(width, double.infinity)),
           shape: WidgetStatePropertyAll(
             RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.r16)),
           ),
@@ -49,7 +53,7 @@ final class _LibrarySortMenuState extends State<LibrarySortMenu> {
         ),
         menuChildren: [
           SizedBox(
-            width: _menuWidth,
+            width: width,
             child: ClipRect(
               child: AnimatedSize(
                 duration: duration,
@@ -77,8 +81,8 @@ final class _LibrarySortMenuState extends State<LibrarySortMenu> {
                             closeOnActivate: false,
                             onPressed: () => setState(() => _field = choice),
                             leadingIcon: sort.runtimeType == choice.runtimeType
-                                ? const SaIcon(icon: AppIcons.check)
-                                : null,
+                                ? const SaIcon(icon: AppIcons.check, size: 20)
+                                : const SizedBox.square(dimension: 20),
                             trailingIcon: SaIcon(
                               icon: AppIcons.forward,
                               color: mutedColor,
@@ -172,7 +176,9 @@ final class _LibrarySortMenuState extends State<LibrarySortMenu> {
           top: 0,
           left: 0,
           right: 0,
-          child: child,
+          child: ExcludeSemantics(
+            child: ExcludeFocus(child: IgnorePointer(child: child)),
+          ),
         ),
       ?currentChild,
     ],

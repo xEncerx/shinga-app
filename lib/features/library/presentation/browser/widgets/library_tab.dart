@@ -174,8 +174,9 @@ class LibraryTabResults extends StatelessWidget {
             errorTitle: t.library.errors.load,
             retryLabel: t.common.retry,
           ),
-          emptyBuilder: (_) => SaStateMessage.empty(
+          emptyBuilder: (_) => SaStateMessage(
             title: searching ? t.library.screen.noMatches : t.library.screen.empty,
+            icon: searching ? AppIcons.search : AppIcons.book,
           ),
           firstPageErrorBuilder: (_, _, _) => SaStateMessage.error(
             title: t.library.errors.load,

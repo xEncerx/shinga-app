@@ -4,6 +4,7 @@ export 'app_icons.dart';
 export 'buttons/buttons.dart';
 export 'chip.dart';
 export 'color_picker/color_picker.dart';
+export 'color_picker/color_swatch.dart';
 export 'decorated_icon.dart';
 export 'dialog/dialog.dart';
 export 'divider.dart';

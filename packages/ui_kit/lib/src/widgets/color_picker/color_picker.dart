@@ -191,24 +191,6 @@ class _SaColorPickerState extends State<SaColorPicker> {
     _acceptColor(Color(argb), except: index);
   }
 
-  InputDecoration _decoration(BuildContext context, String label, String? error) {
-    final colors = context.colors;
-    return InputDecoration(
-      labelText: label,
-      errorText: error,
-      filled: false,
-      isDense: true,
-      contentPadding: const EdgeInsets.symmetric(vertical: AppSpacing.s8),
-      border: UnderlineInputBorder(borderSide: BorderSide(color: colors.outline)),
-      enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: colors.outline)),
-      focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: colors.primary, width: 2)),
-      errorBorder: UnderlineInputBorder(borderSide: BorderSide(color: colors.error)),
-      focusedErrorBorder: UnderlineInputBorder(
-        borderSide: BorderSide(color: colors.error, width: 2),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) => _PickerLayout(
     field: _PaintedColorControl(model: _model, kind: _ControlKind.sv, enabled: _enabled),
@@ -239,7 +221,6 @@ class _SaColorPickerState extends State<SaColorPicker> {
                 child: SaDropdown<bool>(
                   value: _argb,
                   enabled: _enabled,
-                  decoration: _decoration(context, '', null),
                   items: const [
                     SaDropdownItem(value: false, label: SaText('HEX')),
                     SaDropdownItem(value: true, label: SaText('ARGB')),
@@ -265,17 +246,20 @@ class _SaColorPickerState extends State<SaColorPicker> {
                 textCapitalization: TextCapitalization.characters,
                 inputFormatters: [_hexFormatter],
                 style: AppTextStyle.bodyMedium,
-                decoration: _decoration(context, widget.enableAlpha ? 'AARRGGBB' : 'RRGGBB', error),
+                labelText: widget.enableAlpha ? 'AARRGGBB' : 'RRGGBB',
+                errorText: error,
                 onChanged: _hexChanged,
               ),
             )
           else
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: AppSpacing.s12,
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: AppSpacing.s8,
+              runSpacing: AppSpacing.s8,
               children: [
                 for (var i = 0; i < 4; i++)
-                  Expanded(
+                  SizedBox(
+                    width: 30 + MediaQuery.textScalerOf(context).scale(36),
                     child: ValueListenableBuilder<String?>(
                       valueListenable: _channelErrors[i],
                       builder: (context, error, _) => SaTextField(
@@ -286,7 +270,9 @@ class _SaColorPickerState extends State<SaColorPicker> {
                         enableSuggestions: false,
                         inputFormatters: [_channelFormatters[i]],
                         style: AppTextStyle.bodyMedium,
-                        decoration: _decoration(context, const ['A', 'R', 'G', 'B'][i], error),
+                        labelText: const ['A', 'R', 'G', 'B'][i],
+                        textAlign: TextAlign.center,
+                        errorText: error,
                         onChanged: (text) => _channelChanged(i, text),
                       ),
                     ),

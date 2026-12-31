@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:auto_route/auto_route.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shinga/features/library/application/library_application.dart';
@@ -26,6 +27,9 @@ final class LibraryBookmarkManager extends StatefulWidget {
 class _LibraryBookmarkManagerState extends State<LibraryBookmarkManager> {
   late BookmarkManagerCubit _owner = BookmarkManagerCubit(widget.library.store);
   final _defaultSession = Object();
+  ({List<LibraryBookmark> rows, int index})? _dragStart;
+  int _listGeneration = 0;
+  final _scroll = ScrollController();
 
   @override
   void didUpdateWidget(LibraryBookmarkManager oldWidget) {
@@ -39,6 +43,7 @@ class _LibraryBookmarkManagerState extends State<LibraryBookmarkManager> {
   @override
   void dispose() {
     unawaited(_owner.close());
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -57,7 +62,9 @@ class _LibraryBookmarkManagerState extends State<LibraryBookmarkManager> {
   }
 
   void _move(List<LibraryBookmark> values, int from, int to) {
-    if (_owner.state.mutation is BookmarkMutation$Pending ||
+    if (_owner.state.observation is! BookmarkObservation$Ready ||
+        _owner.state.mutation is BookmarkMutation$Pending ||
+        !identical(values, _owner.state.items) ||
         to < 0 ||
         to >= values.length ||
         from == to) {
@@ -72,17 +79,16 @@ class _LibraryBookmarkManagerState extends State<LibraryBookmarkManager> {
   Widget build(BuildContext context) {
     final t = Translations.of(context);
 
+    final managerT = t.library.manager;
+    final commonT = t.common;
     return BlocConsumer<BookmarkManagerCubit, BookmarkManagerState>(
       bloc: _owner,
-      listenWhen: (previous, current) => previous.mutation != current.mutation,
-      listener: (context, state) {
-        if (state.mutation is BookmarkMutation$ReorderFailure) {
-          ScaffoldMessengerHelper.showError(
-            context: context,
-            title: t.library.errors.saveBookmark,
-            actionLabel: t.common.retry,
-            onAction: () => unawaited(_owner.retryReorder()),
-          );
+      listener: (_, state) {
+        if (_dragStart != null && !identical(_dragStart!.rows, state.items)) {
+          // A same-length replacement does not cancel Flutter's drag proxy. Retire
+          // the old list before it can reparent the dragged row at its new index.
+          _listGeneration++;
+          _dragStart = null;
         }
       },
       builder: (_, state) {
@@ -92,12 +98,12 @@ class _LibraryBookmarkManagerState extends State<LibraryBookmarkManager> {
         final busy = mutation is BookmarkMutation$Pending || !ready;
         final hasList = values.isNotEmpty;
         return SaAdaptiveSurface(
-          title: t.library.manager.title,
-          closeLabel: t.common.close,
+          title: managerT.title,
+          closeLabel: commonT.close,
           actions: [
-            if (ready &&
+            if (mutation is BookmarkMutation$ReorderFailure ||
                 mutation is BookmarkMutation$Failure &&
-                identical(mutation.session, _defaultSession))
+                    identical(mutation.session, _defaultSession))
               Semantics(
                 liveRegion: true,
                 child: SaText(
@@ -105,14 +111,12 @@ class _LibraryBookmarkManagerState extends State<LibraryBookmarkManager> {
                   style: AppTextStyle.bodyMedium.copyWith(color: context.colors.error),
                 ),
               ),
+            if (mutation is BookmarkMutation$ReorderFailure && ready)
+              SaButton.text(onPressed: _owner.retryReorder, label: SaText(commonT.retry)),
             if (state.observation is BookmarkObservation$Failure && hasList)
-              SaButton.text(onPressed: _owner.observe, label: SaText(t.common.retry)),
-            SaButton.text(
-              onPressed: busy ? null : _edit,
-              label: SaText(t.common.add),
-            ),
+              SaButton.text(onPressed: _owner.observe, label: SaText(commonT.retry)),
           ],
-          contentIsScrollable: hasList,
+          contentIsScrollable: hasList || ready,
           content: state.observation is BookmarkObservation$Failure && !hasList
               ? SaStateMessage.error(
                   title: t.library.errors.load,
@@ -122,112 +126,88 @@ class _LibraryBookmarkManagerState extends State<LibraryBookmarkManager> {
                 )
               : !ready && !hasList
               ? const Center(child: SaLoadingIndicator())
-              : values.isEmpty
-              ? SaStateMessage.empty(title: t.common.none)
               : ReorderableListView.builder(
+                  key: ValueKey(_listGeneration),
+                  scrollController: _scroll,
+                  footer: Padding(
+                    padding: const EdgeInsets.only(top: AppSpacing.s8),
+                    child: SaListTile(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      leading: SaIcon(icon: AppIcons.add, color: context.colors.primary),
+                      title: SaText(managerT.add),
+                      enabled: !busy,
+                      onTap: _edit,
+                    ),
+                  ),
                   shrinkWrap: true,
                   primary: false,
                   buildDefaultDragHandles: false,
                   padding: const EdgeInsets.all(AppSpacing.s12),
                   autoScrollerVelocityScalar: 30,
                   itemCount: values.length,
-                  onReorderItem: (from, to) => _move(values, from, to),
+                  onReorderStart: (index) => _dragStart = (rows: values, index: index),
+                  onReorderEnd: (slot) {
+                    // A no-op insertion has no onReorderItem callback. Otherwise the
+                    // original snapshot must survive until the drop animation finishes.
+                    final from = _dragStart?.index;
+                    if (from != null && (slot == from || slot == from + 1)) _dragStart = null;
+                  },
+                  onReorderItem: (from, to) {
+                    final start = _dragStart;
+                    _dragStart = null;
+                    _move(start?.rows ?? values, from, to);
+                  },
                   itemBuilder: (context, index) {
                     final bookmark = values[index];
                     final name = bookmark.i18n(t);
                     final selected = state.directory?.selected == bookmark.id;
-                    return Padding(
+                    final tooltipsT = managerT.tooltips;
+                    return SaListGroup.row(
+                      index: index,
+                      count: values.length,
                       key: ValueKey(bookmark.id),
-                      padding: const EdgeInsets.only(bottom: AppSpacing.s8),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            spacing: AppSpacing.s8,
-                            children: [
-                              SaIcon(icon: bookmark.icon, color: Color(bookmark.argb)),
-                              Expanded(child: SaText(name, style: AppTextStyle.titleSmall)),
-                              Tooltip(
-                                message: t.library.manager.reorder,
-                                child: ReorderableDragStartListener(
-                                  enabled: !busy,
-                                  index: index,
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(AppSpacing.s12)
-                                        .copyWith(right: AppSpacing.s8),
-                                    child: const SaIcon(
-                                      icon: SaIconSource.huge(
-                                        HugeIconsStrokeRounded.dragDropHorizontal,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          Wrap(
-                            alignment: WrapAlignment.end,
-                            children: [
-                              SaIconButton.standard(
-                                tooltip: t.library.manager.tooltips.openByDefault(name: name),
+                      child: SaListTile(
+                        enabled: !busy,
+                        contentPadding: const EdgeInsetsDirectional.fromSTEB(
+                          AppSpacing.s16,
+                          AppSpacing.s6,
+                          AppSpacing.s4,
+                          AppSpacing.s6,
+                        ),
+                        leading: SaIcon(icon: bookmark.icon, color: Color(bookmark.argb)),
+                        title: SaText(name, maxLines: 2, overflow: TextOverflow.ellipsis),
+                        onTap: () => _edit(bookmark),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SizedBox.square(
+                              dimension: 48,
+                              child: SaIconButton.standard(
+                                tooltip: selected
+                                    ? tooltipsT.defaultBookmark(name: name)
+                                    : tooltipsT.openByDefault(name: name),
                                 isSelected: selected,
                                 onPressed: busy
                                     ? null
-                                    : () => unawaited(
-                                        _owner.selectDefault(_defaultSession, bookmark.id),
-                                      ),
-                                icon: selected
-                                    ? const SaIconSource.huge(HugeIconsStrokeRounded.starCircle)
-                                    : const SaIconSource.huge(HugeIconsStrokeRounded.star),
+                                    : () => _owner.selectDefault(_defaultSession, bookmark.id),
+                                style: selected
+                                    ? ButtonStyle(
+                                        iconColor: WidgetStatePropertyAll(context.colors.primary),
+                                      )
+                                    : null,
+                                icon:
+                                    (selected ? BookmarkIcon.star : BookmarkIcon.starOutline).icon,
                               ),
-                              SaIconButton.standard(
-                                tooltip: t.common.moveUp,
-                                onPressed: busy || index == 0
-                                    ? null
-                                    : () => _move(values, index, index - 1),
-                                icon: AppIcons.collapse,
-                              ),
-                              SaIconButton.standard(
-                                tooltip: t.common.moveDown,
-                                onPressed: busy || index == values.length - 1
-                                    ? null
-                                    : () => _move(values, index, index + 1),
-                                icon: AppIcons.expand,
-                              ),
-                              SaIconButton.standard(
-                                tooltip: t.common.edit,
-                                onPressed: busy ? null : () => _edit(bookmark),
-                                icon: AppIcons.edit,
-                              ),
-                              if (bookmark.builtinKey == null)
-                                SaIconButton.standard(
-                                  tone: SaButtonTone.destructive,
-                                  tooltip: t.common.delete,
-                                  icon: AppIcons.delete,
-                                  onPressed: busy
-                                      ? null
-                                      : () {
-                                          final owner = _owner;
-                                          unawaited(
-                                            showSaAdaptiveSurface<void>(
-                                              context: context,
-                                              barrierLabel: t.common.close,
-                                              builder: (_) => BlocProvider.value(
-                                                value: owner,
-                                                child: _DeleteBookmark(
-                                                  bookmark: bookmark,
-                                                  destinations: values
-                                                      .where((b) => b.id != bookmark.id)
-                                                      .toList(),
-                                                ),
-                                              ),
-                                            ),
-                                          );
-                                        },
-                                ),
-                            ],
-                          ),
-                        ],
+                            ),
+                            _ReorderHandle(
+                              index: index,
+                              count: values.length,
+                              name: name,
+                              enabled: !busy && values.length > 1,
+                              move: (to) => _move(values, index, to),
+                            ),
+                          ],
+                        ),
                       ),
                     );
                   },
@@ -238,86 +218,72 @@ class _LibraryBookmarkManagerState extends State<LibraryBookmarkManager> {
   }
 }
 
-class _DeleteBookmark extends StatefulWidget {
-  const _DeleteBookmark({
-    required this.bookmark,
-    required this.destinations,
+class _ReorderHandle extends StatefulWidget {
+  const _ReorderHandle({
+    required this.index,
+    required this.count,
+    required this.name,
+    required this.enabled,
+    required this.move,
   });
 
-  final LibraryBookmark bookmark;
-  final List<LibraryBookmark> destinations;
+  final int index;
+  final int count;
+  final String name;
+  final bool enabled;
+  final ValueChanged<int> move;
 
   @override
-  State<_DeleteBookmark> createState() => _DeleteBookmarkState();
+  State<_ReorderHandle> createState() => _ReorderHandleState();
 }
 
-class _DeleteBookmarkState extends State<_DeleteBookmark> {
-  late String _destination = widget.destinations.firstOrNull?.id ?? '';
-  final _session = Object();
-
-  void _delete() => unawaited(
-    context.read<BookmarkManagerCubit>().remove(
-      _session,
-      widget.bookmark.id,
-      _destination.isEmpty ? null : _destination,
-    ),
-  );
+class _ReorderHandleState extends State<_ReorderHandle> {
+  bool _focused = false;
 
   @override
-  Widget build(BuildContext context) => BlocConsumer<BookmarkManagerCubit, BookmarkManagerState>(
-    listenWhen: (previous, current) => previous.mutation != current.mutation,
-    listener: (context, state) {
-      final mutation = state.mutation;
-      if (!identical(mutation.session, _session)) return;
-      if (mutation is BookmarkMutation$Success) {
-        final route = ModalRoute.of(context);
-        if (route != null && route.isActive) Navigator.of(context).removeRoute(route);
-      } else if (mutation is BookmarkMutation$Failure) {
-        ScaffoldMessengerHelper.showError(
-          context: context,
-          title: Translations.of(context).library.errors.delete,
-        );
-      }
-    },
-    builder: (context, state) {
-      final saving = state.mutation is BookmarkMutation$Pending;
-      final t = Translations.of(context);
-      return SaAdaptiveSurface(
-        title: t.library.manager.deleteTitle,
-        closeLabel: t.common.close,
-        content: Column(
-          spacing: AppSpacing.s12,
-          children: [
-            SaText(widget.bookmark.i18n(t), style: AppTextStyle.titleSmall),
-            SaText(t.library.manager.deleteDescription, style: AppTextStyle.bodyMedium),
-            SaDropdown<String>(
-              value: _destination,
-              labelText: t.library.manager.destination,
-              items: [
-                SaDropdownItem(value: '', label: SaText(t.common.none)),
-                for (final bookmark in widget.destinations)
-                  SaDropdownItem(value: bookmark.id, label: SaText(bookmark.i18n(t))),
-              ],
-              onChanged: saving
-                  ? null
-                  : (value) {
-                      if (value != null) setState(() => _destination = value);
-                    },
+  Widget build(BuildContext context) {
+    final t = context.t;
+    final index = widget.index;
+    final up = widget.enabled && index > 0;
+    final down = widget.enabled && index < widget.count - 1;
+    return CallbackShortcuts(
+      bindings: {
+        if (up) const SingleActivator(LogicalKeyboardKey.arrowUp): () => widget.move(index - 1),
+        if (down) const SingleActivator(LogicalKeyboardKey.arrowDown): () => widget.move(index + 1),
+      },
+      child: Focus(
+        skipTraversal: !widget.enabled,
+        onFocusChange: (value) => setState(() => _focused = value),
+        child: Semantics(
+          label: widget.name,
+          enabled: widget.enabled,
+          customSemanticsActions: {
+            if (up) CustomSemanticsAction(label: t.common.moveUp): () => widget.move(index - 1),
+            if (down) CustomSemanticsAction(label: t.common.moveDown): () => widget.move(index + 1),
+          },
+          child: Tooltip(
+            message: t.library.manager.reorder,
+            child: ReorderableDragStartListener(
+              enabled: widget.enabled,
+              index: index,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: _focused ? Border.all(color: context.colors.primary, width: 2) : null,
+                ),
+                child: const SizedBox.square(
+                  dimension: 48,
+                  child: Center(
+                    child: SaIcon(
+                      icon: SaIconSource.huge(HugeIconsStrokeRounded.dragDropHorizontal),
+                    ),
+                  ),
+                ),
+              ),
             ),
-          ],
+          ),
         ),
-        actions: [
-          SaButton.text(
-            onPressed: saving ? null : () => context.router.pop(),
-            label: SaText(t.common.cancel),
-          ),
-          SaButton.text(
-            tone: SaButtonTone.destructive,
-            onPressed: saving ? null : _delete,
-            label: SaText(t.common.delete),
-          ),
-        ],
-      );
-    },
-  );
+      ),
+    );
+  }
 }

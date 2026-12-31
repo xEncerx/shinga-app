@@ -98,22 +98,12 @@ final class PluginSettingField extends StatelessWidget {
                             ? (visible) =>
                                   visible ? t.common.fields.hideLabel : t.common.fields.showLabel
                             : null,
-                        suffixIcon: !secret && input.text.isNotEmpty
-                            ? SaIconButton.standard(
-                                tooltip: t.common.clear,
-                                icon: AppIcons.close,
-                                onPressed: enabled
-                                    ? () {
-                                        input.clear();
-                                        draft.change('');
-                                      }
-                                    : null,
-                              )
-                            : null,
+                        clearLabel: secret ? null : t.common.clear,
+                        errorText: error,
                         onChanged: draft.change,
                       ),
               ),
-              ?message,
+              if (definition.kind == PluginSettingKind.number) ?message,
             ],
           ),
         );

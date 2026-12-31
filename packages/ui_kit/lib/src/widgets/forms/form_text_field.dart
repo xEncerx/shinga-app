@@ -23,17 +23,13 @@ class SaFormTextField extends StatelessWidget {
     this.textCapitalization = TextCapitalization.none,
     this.inputFormatters,
     this.style,
-    this.border,
     this.textAlign = TextAlign.start,
-    this.decoration,
+    this.clearLabel,
+    this.errorText,
     this.hintText,
     this.labelText,
     this.prefixIcon,
     this.suffixIcon,
-    this.filled,
-    this.fillColor,
-    this.constraints,
-    this.contentPadding,
     this.mouseCursor,
     this.readOnly = false,
     this.enabled,
@@ -100,9 +96,11 @@ class SaFormTextField extends StatelessWidget {
   /// How the text should be aligned horizontally.
   final TextAlign textAlign;
 
-  /// The decoration to show around the text field.
-  /// If provided, this takes precedence over individual decoration fields.
-  final InputDecoration? decoration;
+  /// Localized clear action for populated editable values.
+  final String? clearLabel;
+
+  /// Application feedback when local validation passes.
+  final String? errorText;
 
   /// Text that suggests what sort of input the field accepts.
   final String? hintText;
@@ -115,21 +113,6 @@ class SaFormTextField extends StatelessWidget {
 
   /// An icon that appears after the editable part of the text field.
   final Widget? suffixIcon;
-
-  /// Whether the decoration is filled with [fillColor].
-  final bool? filled;
-
-  /// The color to fill the decoration with, if [filled] is true.
-  final Color? fillColor;
-
-  /// The border to display when the text field is not focused and not showing an error.
-  final InputBorder? border;
-
-  /// Optional constraints for the text field's decoration, such as (max/min) width or height.
-  final BoxConstraints? constraints;
-
-  /// Optional content padding for the text field's decoration.
-  final EdgeInsetsGeometry? contentPadding;
 
   /// The cursor to display when hovering over the text field.
   final MouseCursor? mouseCursor;
@@ -226,18 +209,13 @@ class SaFormTextField extends StatelessWidget {
       inputFormatters: inputFormatters,
       style: style,
       textAlign: textAlign,
-      decoration: decoration,
+      clearLabel: clearLabel,
       hintText: hintText,
       labelText: labelText,
-      errorText: field.errorText,
+      errorText: field.errorText ?? errorText,
       mouseCursor: mouseCursor,
       prefixIcon: prefixIcon,
       suffixIcon: suffixIcon,
-      filled: filled,
-      fillColor: fillColor,
-      border: border,
-      constraints: constraints,
-      contentPadding: contentPadding,
       readOnly: readOnly,
       enabled: enabled,
       autofocus: autofocus,

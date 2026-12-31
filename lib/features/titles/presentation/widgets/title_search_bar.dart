@@ -19,23 +19,14 @@ class TitleSearchBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     final t = Translations.of(context);
-    final colorScheme = context.colors;
 
     return AppBar(
       automaticallyImplyLeading: false,
       title: SaTextField(
         readOnly: true,
         mouseCursor: SystemMouseCursors.click,
-        decoration: InputDecoration(
-          hintText: t.search.hint,
-          filled: true,
-          fillColor: colorScheme.surface,
-          prefixIcon: const SaIcon(icon: AppIcons.search),
-          border: const OutlineInputBorder(
-            borderRadius: BorderRadius.all(Radius.circular(AppRadius.full)),
-            borderSide: BorderSide.none,
-          ),
-        ),
+        hintText: t.search.hint,
+        prefixIcon: const SaIcon(icon: AppIcons.search),
         onTap: onTap,
       ),
       actions: actions,

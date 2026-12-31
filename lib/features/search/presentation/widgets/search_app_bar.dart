@@ -57,71 +57,34 @@ class SearchAppBar extends StatelessWidget implements PreferredSizeWidget {
               horizontal: AppSpacing.s12,
               vertical: AppSpacing.s8,
             ),
-            child: Material(
-              color: context.colors.surfaceContainerHigh,
-              shape: const StadiumBorder(),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s8),
-                child: Row(
-                  children: [
-                    SaBackButton(onPressed: onBack),
-                    Expanded(
-                      child: SaTextField(
-                        controller: controller,
-                        autofocus: true,
-                        textInputAction: TextInputAction.search,
-                        decoration: InputDecoration(
-                          isDense: true,
-                          filled: false,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.s8,
-                            vertical: AppSpacing.s12,
-                          ),
-                          hintText: t.search.hint,
-                          border: InputBorder.none,
-                          enabledBorder: InputBorder.none,
-                          focusedBorder: InputBorder.none,
-                        ),
-                        onChanged: onChanged,
-                        onSubmitted: (_) => onSubmit(),
+            child: SaTextField(
+              controller: controller,
+              autofocus: true,
+              textInputAction: TextInputAction.search,
+              hintText: t.search.hint,
+              onChanged: onChanged,
+              onSubmitted: (_) => onSubmit(),
+              prefixIcon: SaBackButton(onPressed: onBack),
+              clearLabel: t.common.clear,
+              suffixIcon: filters == null
+                  ? SaIconButton.standard(
+                      icon: AppIcons.search,
+                      tooltip: t.search.submit,
+                      onPressed: onSubmit,
+                    )
+                  : Badge(
+                      isLabelVisible: populated,
+                      label: SaText('$activeCount'),
+                      backgroundColor: context.colors.primary,
+                      textColor: context.colors.onPrimary,
+                      child: action(
+                        tooltip: populated
+                            ? '${t.search.filters.title}. ${t.search.filters.active(count: activeCount)}'
+                            : t.search.filters.title,
+                        icon: icon,
+                        onPressed: filters,
                       ),
                     ),
-                    ValueListenableBuilder(
-                      valueListenable: controller,
-                      builder: (_, value, _) => value.text.isEmpty
-                          ? const SizedBox.shrink()
-                          : SaIconButton.standard(
-                              icon: AppIcons.close,
-                              tooltip: t.common.clear,
-                              onPressed: () {
-                                controller.clear();
-                                onChanged('');
-                              },
-                            ),
-                    ),
-                    if (filters == null)
-                      SaIconButton.standard(
-                        icon: AppIcons.search,
-                        tooltip: t.search.submit,
-                        onPressed: onSubmit,
-                      )
-                    else
-                      Badge(
-                        isLabelVisible: populated,
-                        label: SaText('$activeCount'),
-                        backgroundColor: context.colors.primary,
-                        textColor: context.colors.onPrimary,
-                        child: action(
-                          tooltip: populated
-                              ? '${t.search.filters.title}. ${t.search.filters.active(count: activeCount)}'
-                              : t.search.filters.title,
-                          icon: icon,
-                          onPressed: filters,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
             ),
           ),
         ),

@@ -1,6 +1,7 @@
 {
     "screen": {
         "title": "Library",
+        "search": "Search library",
         "empty": "No saved titles in this bookmark.",
         "noMatches": "No saved titles match your search."
     },
@@ -48,8 +49,10 @@
     },
     "manager": {
         "title": "Manage bookmarks",
-        "reorder": "Drag to reorder",
+        "add": "Add bookmark",
+        "reorder": "Drag to the desired place",
         "tooltips": {
+            "defaultBookmark": "“$name” opens by default",
             "openByDefault": "Open “$name” by default"
         },
         "deleteTitle": "Delete bookmark",
@@ -60,7 +63,8 @@
         "create": "New bookmark",
         "edit": "Edit bookmark",
         "name": "Name",
-        "color": "Choose color",
+        "required": "Enter a bookmark name",
+        "color": "Bookmark color",
         "changeColor": "Change color",
         "changeIcon": "Change icon",
         "resetName": "Use localized builtin name"

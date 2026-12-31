@@ -35,6 +35,13 @@ class _LibraryBody extends StatefulWidget {
 
 class _LibraryBodyState extends State<_LibraryBody> {
   String? _locale;
+  final _query = TextEditingController();
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
 
   @override
   void didChangeDependencies() {
@@ -62,13 +69,17 @@ class _LibraryBodyState extends State<_LibraryBody> {
       ),
       child: SaNavigationScaffold(
         appBar: AppBar(
+          toolbarHeight: 32 + MediaQuery.textScalerOf(context).scale(24),
+          titleSpacing: AppSpacing.s12,
           title: SaTextField(
-            hintText: t.search.hint,
+            controller: _query,
+            hintText: t.library.screen.search,
+            textInputAction: TextInputAction.search,
+            clearLabel: t.common.clear,
+            suffixIcon: const LibrarySortMenu(),
             prefixIcon: const SaIcon(icon: AppIcons.search),
             onChanged: (text) => owner.add(LibrarySearchChanged(text)),
           ),
-          actions: const [LibrarySortMenu()],
-          actionsPadding: const EdgeInsets.only(right: AppSpacing.s12),
         ),
         body:
             BlocSelector<
@@ -111,6 +122,7 @@ class _LibraryTabsState extends State<_LibraryTabs> {
     child: DefaultTabController(
       key: ValueKey(widget.bookmarks.map((bookmark) => bookmark.id).join('/')),
       length: widget.bookmarks.length,
+      animationDuration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : null,
       initialIndex: widget.bookmarks.isEmpty
           ? 0
           : widget.bookmarks
@@ -188,47 +200,7 @@ class _LibraryTabContentState extends State<_LibraryTabContent> {
 
     return Column(
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: widget.bookmarks.isEmpty
-                  ? const SizedBox.shrink()
-                  : TabBar(
-                      isScrollable: true,
-                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s8),
-                      tabs: [
-                        for (final bookmark in widget.bookmarks)
-                          Tab(
-                            key: ValueKey(bookmark.id),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              spacing: AppSpacing.s8,
-                              children: [
-                                SaIcon(icon: bookmark.icon, color: Color(bookmark.argb)),
-                                SaText(
-                                  bookmark.i18n(t),
-                                  style: AppTextStyle.bodyMedium,
-                                ),
-                              ],
-                            ),
-                          ),
-                      ],
-                    ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s12),
-              child: SaIconButton.standard(
-                tooltip: t.library.manager.title,
-                icon: const SaIconSource.huge(HugeIconsStrokeRounded.allBookmark),
-                onPressed: () => showSaAdaptiveSurface<void>(
-                  context: context,
-                  barrierLabel: t.common.close,
-                  builder: (_) => LibraryBookmarkManager(library: context.deps.library),
-                ),
-              ),
-            ),
-          ],
-        ),
+        _BookmarkIsland(bookmarks: widget.bookmarks, activeId: widget.activeId),
         Expanded(
           child: widget.bookmarks.isNotEmpty
               ? TabBarView(
@@ -247,10 +219,281 @@ class _LibraryTabContentState extends State<_LibraryTabContent> {
                           buttonText: t.common.retry,
                           onPressed: retry,
                         )
-                      : SaStateMessage.empty(title: t.library.screen.empty),
+                      : SaStateMessage(title: t.library.screen.empty, icon: AppIcons.book),
                 ),
         ),
       ],
     );
+  }
+}
+
+class _BookmarkIsland extends StatefulWidget {
+  const _BookmarkIsland({required this.bookmarks, required this.activeId});
+
+  final List<LibraryBookmark> bookmarks;
+  final String? activeId;
+
+  @override
+  State<_BookmarkIsland> createState() => _BookmarkIslandState();
+}
+
+class _BookmarkIslandState extends State<_BookmarkIsland> {
+  final ValueNotifier<(bool, bool)> _edges = ValueNotifier((false, false));
+  final GlobalKey<State<StatefulWidget>> _active = GlobalKey();
+  static const _islandInset = 5.0;
+  static const _indicatorInset = 9.0;
+
+  @override
+  void dispose() {
+    _edges.dispose();
+    super.dispose();
+  }
+
+  void _updateEdges(ScrollMetrics metrics) {
+    final before = metrics.extentBefore > 0;
+    final after = metrics.extentAfter > 0;
+    _edges.value = metrics.axisDirection == AxisDirection.left ? (after, before) : (before, after);
+  }
+
+  bool _onLayout(ScrollMetricsNotification notification) {
+    _updateEdges(notification.metrics);
+    // TabBar follows taps and swipes; changed viewport or label widths need a fresh reveal.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = _active.currentContext;
+      if (target != null) Scrollable.ensureVisible(target, alignment: 0.5);
+    });
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.t;
+    final colors = context.colors;
+    final height = (28 + MediaQuery.textScalerOf(context).scale(20)).clamp(48.0, double.infinity);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s12),
+      child: SizedBox(
+        height: height,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Positioned.fill(
+              top: _islandInset,
+              bottom: _islandInset,
+              child: DecoratedBox(
+                decoration: ShapeDecoration(
+                  color: colors.surfaceContainer,
+                  shape: const StadiumBorder(),
+                ),
+              ),
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: widget.bookmarks.isEmpty
+                      ? const SizedBox.shrink()
+                      : NotificationListener<ScrollMetricsNotification>(
+                          onNotification: _onLayout,
+                          child: NotificationListener<ScrollNotification>(
+                            onNotification: (event) {
+                              _updateEdges(event.metrics);
+                              return false;
+                            },
+                            child: ValueListenableBuilder(
+                              valueListenable: _edges,
+                              builder: (_, edges, child) => ShaderMask(
+                                blendMode: BlendMode.dstIn,
+                                shaderCallback: (bounds) => LinearGradient(
+                                  colors: [
+                                    if (edges.$1) Colors.transparent else Colors.white,
+                                    Colors.white,
+                                    Colors.white,
+                                    if (edges.$2) Colors.transparent else Colors.white,
+                                  ],
+                                  stops: const [0, .08, .92, 1],
+                                ).createShader(bounds),
+                                child: child,
+                              ),
+                              child: LayoutBuilder(
+                                builder: (context, constraints) => TabBar(
+                                  isScrollable: true,
+                                  tabAlignment: TabAlignment.start,
+                                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s4),
+                                  labelPadding: EdgeInsets.zero,
+                                  indicator: ShapeDecoration(
+                                    color: colors.primaryContainer,
+                                    shape: const StadiumBorder(),
+                                  ),
+                                  indicatorPadding: const EdgeInsets.symmetric(
+                                    vertical: _indicatorInset,
+                                  ),
+                                  indicatorWeight: 0,
+                                  dividerHeight: 0,
+                                  labelColor: colors.onPrimaryContainer,
+                                  unselectedLabelColor: colors.onSurface,
+                                  labelStyle: AppTextStyle.bodyMedium.emphasized,
+                                  unselectedLabelStyle: AppTextStyle.bodyMedium,
+                                  // The framework ink covers the entire 48dp target. Paint
+                                  // feedback inside each label's inset stadium instead.
+                                  overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+                                  splashFactory: MediaQuery.disableAnimationsOf(context)
+                                      ? NoSplash.splashFactory
+                                      : _PillSplash(_indicatorInset, colors.onSurface),
+                                  tabs: [
+                                    for (final bookmark in widget.bookmarks)
+                                      SizedBox(
+                                        key: ValueKey(bookmark.id),
+                                        height: height,
+                                        child: _TabFeedback(
+                                          inset: _indicatorInset,
+                                          child: Row(
+                                            key: bookmark.id == widget.activeId ? _active : null,
+                                            mainAxisSize: MainAxisSize.min,
+                                            spacing: AppSpacing.s8,
+                                            children: [
+                                              SaIcon(
+                                                icon: bookmark.icon,
+                                                size: 20,
+                                                color: Color(bookmark.argb),
+                                              ),
+                                              ConstrainedBox(
+                                                constraints: BoxConstraints(
+                                                  maxWidth: constraints.maxWidth * .65,
+                                                ),
+                                                child: SaText(
+                                                  bookmark.i18n(t),
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                ),
+                SizedBox.square(
+                  dimension: 48,
+                  child: SaIconButton.standard(
+                    tooltip: t.library.manager.title,
+                    icon: const SaIconSource.huge(HugeIconsStrokeRounded.filterHorizontal),
+                    onPressed: () => showSaAdaptiveSurface<void>(
+                      context: context,
+                      barrierLabel: t.common.close,
+                      builder: (_) => LibraryBookmarkManager(library: context.deps.library),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// TabBar's ink is behind its indicator. Confine the native ripple to the same stadium.
+class _PillSplash extends InteractiveInkFeatureFactory {
+  const _PillSplash(this.inset, this.ink);
+
+  final double inset;
+  final Color ink;
+
+  @override
+  InteractiveInkFeature create({
+    required MaterialInkController controller,
+    required RenderBox referenceBox,
+    required Offset position,
+    required Color color,
+    required TextDirection textDirection,
+    bool containedInkWell = false,
+    RectCallback? rectCallback,
+    BorderRadius? borderRadius,
+    ShapeBorder? customBorder,
+    double? radius,
+    VoidCallback? onRemoved,
+  }) => InkRipple(
+    controller: controller,
+    referenceBox: referenceBox,
+    position: position,
+    color: ink.withValues(alpha: .08),
+    textDirection: textDirection,
+    containedInkWell: true,
+    rectCallback: () => EdgeInsets.symmetric(vertical: inset).deflateRect(
+      rectCallback?.call() ?? Offset.zero & referenceBox.size,
+    ),
+    customBorder: const StadiumBorder(),
+    onRemoved: onRemoved,
+  );
+}
+
+/// Mirrors feedback only. TabBar retains all gestures, focus, semantics and activation.
+class _TabFeedback extends StatefulWidget {
+  const _TabFeedback({required this.inset, required this.child});
+
+  final double inset;
+  final Widget child;
+
+  @override
+  State<_TabFeedback> createState() => _TabFeedbackState();
+}
+
+class _TabFeedbackState extends State<_TabFeedback> {
+  bool _hover = false;
+  int? _pointer;
+
+  @override
+  Widget build(BuildContext context) {
+    final focused = Focus.of(context).hasFocus;
+    // Keep an immediate state layer visible even over the opaque selected indicator.
+    final pressed = _pointer != null;
+    final color = context.colors.onSurface;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: (event) => setState(() => _pointer = event.pointer),
+        onPointerUp: _release,
+        onPointerCancel: _release,
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: widget.inset),
+          child: AnimatedContainer(
+            curve: AppMotion.curve,
+            duration: pressed ? Duration.zero : AppMotion.feedback(context),
+            decoration: ShapeDecoration(
+              shape: StadiumBorder(
+                side: BorderSide(
+                  color: focused ? context.colors.primary : Colors.transparent,
+                  width: 2,
+                ),
+              ),
+              color: color.withValues(
+                alpha: pressed
+                    ? .14
+                    : focused
+                    ? .10
+                    : _hover
+                    ? .08
+                    : 0,
+              ),
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s12),
+            alignment: Alignment.center,
+            child: widget.child,
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _release(PointerEvent event) {
+    if (event.pointer == _pointer) setState(() => _pointer = null);
   }
 }

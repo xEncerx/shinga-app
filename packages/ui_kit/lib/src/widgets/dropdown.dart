@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:ui_kit/src/widgets/fields/field_decoration.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// A single item in a [SaDropdown] menu.
@@ -52,10 +53,7 @@ class SaDropdownItem<T> {
 
 /// A controlled dropdown with [FormField] validation and [DropdownMenu] styling.
 ///
-/// Supports any value type [T] via [SaDropdownItem]. Visual properties can be
-/// overridden while the widget automatically falls back to the ambient
-/// [InputDecorationTheme] — the same theme that [SaTextField] inherits — so
-/// the two fields remain visually consistent by default.
+/// Supports any value type [T] via [SaDropdownItem].
 class SaDropdown<T> extends StatelessWidget {
   /// Creates a [SaDropdown] widget.
   const SaDropdown({
@@ -63,7 +61,6 @@ class SaDropdown<T> extends StatelessWidget {
     super.key,
     this.value,
     this.onChanged,
-    this.decoration,
     this.hintText,
     this.labelText,
     this.errorText,
@@ -73,10 +70,7 @@ class SaDropdown<T> extends StatelessWidget {
     this.iconEnabledColor,
     this.iconDisabledColor,
     this.dropdownColor,
-    this.filled,
-    this.fillColor,
     this.enabled = true,
-    this.contentPadding,
     this.borderRadius,
     this.menuMaxHeight,
     this.isExpanded = true,
@@ -100,13 +94,10 @@ class SaDropdown<T> extends StatelessWidget {
   /// Pass `null` to make the dropdown read-only.
   final ValueChanged<T?>? onChanged;
 
-  /// Full [InputDecoration] override.
-  final InputDecoration? decoration;
-
   /// Placeholder text shown when no value is selected.
   final String? hintText;
 
-  /// Floating label text shown above the field.
+  /// Persistent caption above the field.
   final String? labelText;
 
   /// Error message rendered below the field.
@@ -136,19 +127,10 @@ class SaDropdown<T> extends StatelessWidget {
   /// Defaults to the surface color from the current theme.
   final Color? dropdownColor;
 
-  /// Whether the field background is filled with [fillColor].
-  final bool? filled;
-
-  /// Fill color when [filled] is `true`.
-  final Color? fillColor;
-
   /// Whether this dropdown accepts user interaction.
   ///
   /// Defaults to `true`.
   final bool enabled;
-
-  /// Padding between the decoration border and the selected value.
-  final EdgeInsetsGeometry? contentPadding;
 
   /// Corner radius of the open dropdown overlay.
   final BorderRadius? borderRadius;
@@ -202,88 +184,68 @@ class SaDropdown<T> extends StatelessWidget {
       validator: validator,
       autovalidateMode: autovalidateMode,
       forceErrorText: errorText,
-      builder: (field, controller) => DropdownMenu<T>(
-        controller: controller,
-        initialSelection: field.value,
-        enabled: _isInteractive,
-        menuHeight: menuMaxHeight,
-        leadingIcon: prefixIcon,
-        trailingIcon: AnimatedRotation(
-          turns: 0,
-          duration: trailingAnimationDuration,
-          child: trailingIcon,
-        ),
-        selectedTrailingIcon: AnimatedRotation(
-          turns: 0.5,
-          duration: trailingAnimationDuration,
-          child: trailingIcon,
-        ),
-        requestFocusOnTap: false,
-        textStyle:
-            style ??
-            AppTextStyle.bodyMedium.copyWith(
-              color: context.colors.onSurface,
-            ),
-        inputDecorationTheme: _buildInputDecorationTheme(context),
-        decorationBuilder: (context, menu) => _buildDecoration(context, menu).copyWith(
-          errorText: field.errorText ?? decoration?.errorText,
-        ),
-        menuStyle: _buildMenuStyle(context),
-        focusNode: focusNode,
-        selectOnly: true,
-        enableSearch: false,
-        expandedInsets: isExpanded ? EdgeInsets.zero : null,
-        dropdownMenuEntries: items
-            .map(
-              (item) => DropdownMenuEntry<T>(
-                value: item.value,
-                label: item.effectiveSemanticLabel,
-                labelWidget: item.label,
-                enabled: item.enabled,
+      builder: (field, controller) => $LabeledField(
+        label: labelText,
+        child: DropdownMenu<T>(
+          controller: controller,
+          initialSelection: field.value,
+          enabled: _isInteractive,
+          menuHeight: menuMaxHeight,
+          leadingIcon: prefixIcon,
+          trailingIcon: AnimatedRotation(
+            turns: 0,
+            duration: trailingAnimationDuration,
+            child: trailingIcon,
+          ),
+          selectedTrailingIcon: AnimatedRotation(
+            turns: 0.5,
+            duration: trailingAnimationDuration,
+            child: trailingIcon,
+          ),
+          requestFocusOnTap: false,
+          textStyle:
+              style ??
+              AppTextStyle.bodyMedium.copyWith(
+                color: context.colors.onSurface,
               ),
-            )
-            .toList(),
+          decorationBuilder: (context, _) => $fieldDecoration(
+            context,
+            hint: hintText,
+            enabled: _isInteractive,
+            error: field.errorText,
+          ),
+          menuStyle: _buildMenuStyle(context),
+          focusNode: focusNode,
+          selectOnly: true,
+          enableSearch: false,
+          expandedInsets: isExpanded ? EdgeInsets.zero : null,
+          dropdownMenuEntries: items
+              .map(
+                (item) => DropdownMenuEntry<T>(
+                  value: item.value,
+                  label: item.effectiveSemanticLabel,
+                  labelWidget: item.label,
+                  enabled: item.enabled,
+                  style: const ButtonStyle(
+                    textStyle: WidgetStatePropertyAll(AppTextStyle.bodyMedium),
+                  ),
+                ),
+              )
+              .toList(),
 
-        onSelected: _isInteractive
-            ? (value) {
-                field.didChange(value);
-                onChanged?.call(value);
-              }
-            : null,
+          onSelected: _isInteractive
+              ? (value) {
+                  field.didChange(value);
+                  onChanged?.call(value);
+                }
+              : null,
+        ),
       ),
     );
   }
 
   Color? _effectiveIconColor(BuildContext context) =>
       _isInteractive ? iconEnabledColor : iconDisabledColor;
-
-  InputDecoration _buildDecoration(
-    BuildContext context,
-    MenuController menuController,
-  ) {
-    return decoration ??
-        InputDecoration(
-          labelText: labelText,
-          hintText: hintText,
-          filled: filled,
-          fillColor: fillColor,
-          contentPadding:
-              contentPadding ??
-              const EdgeInsets.symmetric(
-                horizontal: AppSpacing.s8,
-              ),
-        );
-  }
-
-  InputDecorationThemeData _buildInputDecorationTheme(BuildContext context) {
-    final ambientTheme = Theme.of(context).inputDecorationTheme;
-
-    return ambientTheme.copyWith(
-      filled: filled ?? ambientTheme.filled,
-      fillColor: fillColor ?? ambientTheme.fillColor,
-      contentPadding: contentPadding ?? ambientTheme.contentPadding,
-    );
-  }
 
   MenuStyle _buildMenuStyle(BuildContext context) {
     return MenuStyle(

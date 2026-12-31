@@ -155,13 +155,7 @@ class _TitleDetailEditDialogState extends State<TitleDetailEditDialog> {
                     minLines: 1,
                     maxLines: 3,
                     onChanged: (_) => setState(() {}),
-                    suffixIcon: _url.text.isEmpty
-                        ? null
-                        : SaIconButton.standard(
-                            icon: AppIcons.close,
-                            tooltip: commonT.clear,
-                            onPressed: saving ? null : () => setState(_url.clear),
-                          ),
+                    clearLabel: commonT.clear,
                   ),
                 ],
                 if (mutation case TitleMutation$Failure(:final session, :final failure)
